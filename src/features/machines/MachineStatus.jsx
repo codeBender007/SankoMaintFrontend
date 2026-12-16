@@ -80,11 +80,13 @@ const MachineStatus = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [mainCategoryOptions, setMainCategoryOptions] = useState([]);
-  const [immMachinesFromApi, setImmMachinesFromApi] = useState([]);
-  const [allSubMachines, setAllSubMachines] = useState([]);
+  const [filter1MainMachine, setFilter1MainMachine] = useState('');
+  const [machinesForFilter1, setMachinesForFilter1] = useState([]);
+  const [isFilter1Loading, setIsFilter1Loading] = useState(false);
 
-  const [selectedMainMachineId, setSelectedMainMachineId] = useState('');
-  const [selectedSubMachineKey, setSelectedSubMachineKey] = useState('');
+  const [filter2MachineId, setFilter2MachineId] = useState('');
+  const [allSubMachines, setAllSubMachines] = useState([]);
+  const [filter3SubMachineId, setFilter3SubMachineId] = useState('');
   const [isSubLoading, setIsSubLoading] = useState(false);
 
   // Bulk selection & Sub-Machines Modal
@@ -122,22 +124,16 @@ const MachineStatus = () => {
     { key: 'maxLoad', label: 'MAX CONNECTED LOAD' },
   ];
 
-  // Fetch distinct main categories, Injection Moulding Machines, and all sub-machines
+  // Fetch 1st filter options (GET /api/machines/main-machines) and all auxiliary sub-machines (GET /api/machines/sub-machines)
   const loadFilterData = useCallback(async () => {
     setIsSubLoading(true);
     try {
-      const [mainRes, immRes, subRes] = await Promise.all([
+      const [mainRes, subRes] = await Promise.all([
         fetchMainMachines().catch(() => ({ main_machines: [] })),
-        fetchMachinesByMainMachine('INJECTION MOULDING MACHINE', {
-          includeSubMachines: true,
-        }).catch(() => ({ machines: [] })),
         fetchSubMachines().catch(() => ({ sub_machines: [] })),
       ]);
       setMainCategoryOptions(
         Array.isArray(mainRes?.main_machines) ? mainRes.main_machines : []
-      );
-      setImmMachinesFromApi(
-        Array.isArray(immRes?.machines) ? immRes.machines : []
       );
       setAllSubMachines(
         Array.isArray(subRes?.sub_machines) ? subRes.sub_machines : []
@@ -145,26 +141,20 @@ const MachineStatus = () => {
     } finally {
       setIsSubLoading(false);
     }
-  }, [fetchMainMachines, fetchMachinesByMainMachine, fetchSubMachines]);
+  }, [fetchMainMachines, fetchSubMachines]);
 
   useEffect(() => {
     let active = true;
     const init = async () => {
       setIsSubLoading(true);
       try {
-        const [mainRes, immRes, subRes] = await Promise.all([
+        const [mainRes, subRes] = await Promise.all([
           fetchMainMachines().catch(() => ({ main_machines: [] })),
-          fetchMachinesByMainMachine('INJECTION MOULDING MACHINE', {
-            includeSubMachines: true,
-          }).catch(() => ({ machines: [] })),
           fetchSubMachines().catch(() => ({ sub_machines: [] })),
         ]);
         if (active) {
           setMainCategoryOptions(
             Array.isArray(mainRes?.main_machines) ? mainRes.main_machines : []
-          );
-          setImmMachinesFromApi(
-            Array.isArray(immRes?.machines) ? immRes.machines : []
           );
           setAllSubMachines(
             Array.isArray(subRes?.sub_machines) ? subRes.sub_machines : []
@@ -178,7 +168,46 @@ const MachineStatus = () => {
     return () => {
       active = false;
     };
-  }, [fetchMainMachines, fetchMachinesByMainMachine, fetchSubMachines]);
+  }, [fetchMainMachines, fetchSubMachines]);
+
+  // Fetch 2nd filter machines whenever 1st filter changes (GET /api/machines/by-main-machine)
+  useEffect(() => {
+    let active = true;
+    const loadByMain = async () => {
+      if (!filter1MainMachine) {
+        setMachinesForFilter1([]);
+        return;
+      }
+      setIsFilter1Loading(true);
+      try {
+        const res = await fetchMachinesByMainMachine(filter1MainMachine, {
+          includeSubMachines: true,
+        });
+        if (active) {
+          setMachinesForFilter1(
+            Array.isArray(res?.machines) ? res.machines : []
+          );
+        }
+      } catch (err) {
+        if (active) {
+          setMachinesForFilter1([]);
+          notify({
+            type: 'error',
+            title: 'Filter Load Failed',
+            message:
+              err?.message || 'Unable to load machines for selected category.',
+            route: '/machines',
+          });
+        }
+      } finally {
+        if (active) setIsFilter1Loading(false);
+      }
+    };
+    loadByMain();
+    return () => {
+      active = false;
+    };
+  }, [filter1MainMachine, fetchMachinesByMainMachine, notify]);
 
   const mainMachineOptions =
     mainCategoryOptions.length > 0
@@ -208,10 +237,21 @@ const MachineStatus = () => {
     ? machineFilterOptions.makes.filter(Boolean)
     : [];
 
-  const isInjectionMouldingCategory = (machine) =>
-    String(machine?.equipmentType ?? machine?.MainMachine ?? '')
-      .trim()
-      .toLowerCase() === 'injection moulding machine';
+  const MAIN_GROUP_KEYS = new Set([
+    'injection moulding machine',
+    'utilities',
+    'assembly',
+    'aseembly',
+  ]);
+
+  const mainGroupFilterOptions = mainMachineOptions.filter((cat) =>
+    MAIN_GROUP_KEYS.has(String(cat ?? '').trim().toLowerCase())
+  );
+
+  const isImmSelected = filter1MainMachine
+    .trim()
+    .toLowerCase()
+    .includes('injection moulding');
 
   const getMachineSrNo = (machine) =>
     String(machine?.machineSrNo ?? machine?.MachineSrNo ?? '').trim();
@@ -223,56 +263,78 @@ const MachineStatus = () => {
     return trimmed.toLowerCase();
   };
 
-  // Populate Machine dropdown with all Injection Moulding Machines from live API
-  const machineDropdownList =
-    immMachinesFromApi.length > 0
-      ? immMachinesFromApi
-      : machines.filter(isInjectionMouldingCategory);
+  const selectedFilter2Machine =
+    machinesForFilter1.find((m) => m.id === filter2MachineId) || null;
 
-  const selectedMainMachine =
-    machineDropdownList.find((m) => m.id === selectedMainMachineId) || null;
-
-  const selectedMainSrNo = selectedMainMachine
-    ? normalizeSrNo(getMachineSrNo(selectedMainMachine))
+  const selectedFilter2SrNo = selectedFilter2Machine
+    ? normalizeSrNo(getMachineSrNo(selectedFilter2Machine))
     : '';
 
-  // Match Sub-Machines across all sub-machines & other categories sharing the same Machine SR No
-  const matchingSubMachines = (() => {
-    if (!selectedMainMachine || !selectedMainSrNo) return [];
+  // 3rd Filter: For Injection Moulding + selected 2nd filter machine,
+  // match all auxiliary machines whose Machine SR No matches the selected IMM machine's SR No.
+  // For Utilities / Assembly, keep 3rd filter empty.
+  const matchingAuxiliaryMachines = (() => {
+    if (!isImmSelected || !selectedFilter2Machine || !selectedFilter2SrNo) {
+      return [];
+    }
 
-    const fromSubApi = allSubMachines
-      .filter((s) => normalizeSrNo(getMachineSrNo(s)) === selectedMainSrNo)
-      .map((s) => ({
-        ...s,
-        filterKey: `sub-${s.id}`,
-        equipmentType: s.subCategory || 'Sub-Machine',
-        category: '—',
-        isSubMachine: true,
-      }));
+    const byKey = new Map();
+    const subCandidates = [
+      ...allSubMachines,
+      ...(Array.isArray(selectedFilter2Machine.subMachines)
+        ? selectedFilter2Machine.subMachines
+        : []),
+    ];
 
-    const fromMainApiOtherCats = machines
-      .filter(
-        (m) =>
-          !isInjectionMouldingCategory(m) &&
-          normalizeSrNo(getMachineSrNo(m)) === selectedMainSrNo
-      )
-      .map((m) => ({
-        ...m,
-        filterKey: `main-${m.id}`,
-        isSubMachine: false,
-      }));
+    subCandidates.forEach((s) => {
+      if (normalizeSrNo(getMachineSrNo(s)) === selectedFilter2SrNo) {
+        const key = `sub-${s.id}`;
+        if (!byKey.has(key)) {
+          byKey.set(key, {
+            ...s,
+            filterKey: key,
+            equipmentType: s.subCategory || 'Auxiliary Machine',
+            category: '—',
+            isSubMachine: true,
+          });
+        }
+      }
+    });
 
-    return [...fromSubApi, ...fromMainApiOtherCats];
+    machines.forEach((m) => {
+      const groupKey = String(m?.equipmentType ?? m?.MainMachine ?? '')
+        .trim()
+        .toLowerCase();
+      if (
+        !MAIN_GROUP_KEYS.has(groupKey) &&
+        normalizeSrNo(getMachineSrNo(m)) === selectedFilter2SrNo
+      ) {
+        const key = `main-${m.id}`;
+        if (!byKey.has(key)) {
+          byKey.set(key, {
+            ...m,
+            filterKey: key,
+            isSubMachine: false,
+          });
+        }
+      }
+    });
+
+    return Array.from(byKey.values());
   })();
 
-  const selectedSubItem =
-    matchingSubMachines.find((s) => s.filterKey === selectedSubMachineKey) ||
+  const selectedFilter3Item =
+    matchingAuxiliaryMachines.find((s) => s.filterKey === filter3SubMachineId) ||
     null;
 
   const baseDisplayRows = (() => {
-    if (!selectedMainMachine) return machines;
-    if (selectedSubItem) return [selectedSubItem];
-    return [selectedMainMachine, ...matchingSubMachines];
+    if (!filter1MainMachine) return machines;
+    if (!selectedFilter2Machine) return machinesForFilter1;
+    if (isImmSelected) {
+      if (selectedFilter3Item) return [selectedFilter3Item];
+      return [selectedFilter2Machine, ...matchingAuxiliaryMachines];
+    }
+    return [selectedFilter2Machine];
   })();
 
   const filteredMachines = baseDisplayRows.filter((machine) => {
@@ -305,13 +367,19 @@ const MachineStatus = () => {
   } = usePagination(
     filteredMachines,
     10,
-    `${searchQuery}|${selectedMainMachineId}|${selectedSubMachineKey}`
+    `${searchQuery}|${filter1MainMachine}|${filter2MachineId}|${filter3SubMachineId}`
   );
 
   const handleRefreshAll = async () => {
     setSelectedMachineIds([]);
     await refreshMachines();
     await loadFilterData();
+    if (filter1MainMachine) {
+      const res = await fetchMachinesByMainMachine(filter1MainMachine, {
+        includeSubMachines: true,
+      });
+      setMachinesForFilter1(Array.isArray(res?.machines) ? res.machines : []);
+    }
   };
 
   const handleBulkDeleteSelected = async () => {
@@ -369,7 +437,10 @@ const MachineStatus = () => {
     setModalError('');
     setIsCustomMainMachine(false);
     const defaultCategory =
-      selectedMainMachine?.equipmentType || mainMachineOptions[0] || '';
+      filter1MainMachine ||
+      selectedFilter2Machine?.equipmentType ||
+      mainMachineOptions[0] ||
+      '';
     setFormData(emptyForm(machines, defaultCategory));
     setIsMachineModalOpen(true);
   };
@@ -655,51 +726,87 @@ const MachineStatus = () => {
                 placeholder="Search ID, machine name, model, make, serial..."
                 className="w-full sm:w-64"
               />
+              {/* 1st Filter: Main Machine (Injection Moulding, Utilities, Assembly) */}
               <select
-                value={selectedMainMachineId}
+                value={filter1MainMachine}
                 onChange={(e) => {
-                  setSelectedMainMachineId(e.target.value);
-                  setSelectedSubMachineKey('');
+                  setFilter1MainMachine(e.target.value);
+                  setFilter2MachineId('');
+                  setFilter3SubMachineId('');
                 }}
-                aria-label="Machine"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-72"
+                aria-label="Main Machine"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-60"
               >
-                <option value="">
-                  Machine: All ({machineDropdownList.length})
-                </option>
-                {machineDropdownList.map((machine) => {
-                  const srNo = getMachineSrNo(machine);
-                  return (
-                    <option key={machine.id} value={machine.id}>
-                      {machine.name}
-                      {srNo ? ` (SR No: ${srNo})` : ''}
-                    </option>
-                  );
-                })}
+                <option value="">Select Main Machine</option>
+                {mainGroupFilterOptions.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
+
+              {/* 2nd Filter: Machines in Selected Main Machine Group */}
               <select
-                value={selectedSubMachineKey}
-                onChange={(e) => setSelectedSubMachineKey(e.target.value)}
-                disabled={
-                  !selectedMainMachine ||
-                  isSubLoading ||
-                  matchingSubMachines.length === 0
-                }
-                aria-label="Sub-Machine"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-72"
+                value={filter2MachineId}
+                onChange={(e) => {
+                  setFilter2MachineId(e.target.value);
+                  setFilter3SubMachineId('');
+                }}
+                disabled={!filter1MainMachine || isFilter1Loading}
+                aria-label="Machine"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-64"
               >
-                {!selectedMainMachine ? (
-                  <option value="">Sub-Machine (Select Machine)</option>
-                ) : isSubLoading ? (
-                  <option value="">Loading sub-machines...</option>
-                ) : matchingSubMachines.length === 0 ? (
-                  <option value="">No matching sub-machines</option>
+                {!filter1MainMachine ? (
+                  <option value="">Select Main Machine First</option>
+                ) : isFilter1Loading ? (
+                  <option value="">Loading machines...</option>
                 ) : (
                   <>
                     <option value="">
-                      Sub-Machine: All ({matchingSubMachines.length} matching SR No: {getMachineSrNo(selectedMainMachine)})
+                      {isImmSelected
+                        ? `Select Injection Moulding Machine (${machinesForFilter1.length})`
+                        : `Select Machine (${machinesForFilter1.length})`}
                     </option>
-                    {matchingSubMachines.map((item) => (
+                    {machinesForFilter1.map((machine) => {
+                      const srNo = getMachineSrNo(machine);
+                      return (
+                        <option key={machine.id} value={machine.id}>
+                          {machine.name}
+                          {srNo ? ` (SR No: ${srNo})` : ''}
+                        </option>
+                      );
+                    })}
+                  </>
+                )}
+              </select>
+
+              {/* 3rd Filter: Auxiliary / Sub-Machines matching Machine SR No (only for Injection Moulding) */}
+              <select
+                value={filter3SubMachineId}
+                onChange={(e) => setFilter3SubMachineId(e.target.value)}
+                disabled={
+                  !isImmSelected ||
+                  !selectedFilter2Machine ||
+                  isSubLoading ||
+                  matchingAuxiliaryMachines.length === 0
+                }
+                aria-label="Auxiliary Machine"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-72"
+              >
+                {filter1MainMachine && !isImmSelected ? (
+                  <option value="">Not Applicable</option>
+                ) : !isImmSelected || !selectedFilter2Machine ? (
+                  <option value="">Auxiliary Machine</option>
+                ) : isSubLoading ? (
+                  <option value="">Loading auxiliary machines...</option>
+                ) : matchingAuxiliaryMachines.length === 0 ? (
+                  <option value="">No matching auxiliary machines</option>
+                ) : (
+                  <>
+                    <option value="">
+                      Select Auxiliary Machine ({matchingAuxiliaryMachines.length} matching SR No: {getMachineSrNo(selectedFilter2Machine)})
+                    </option>
+                    {matchingAuxiliaryMachines.map((item) => (
                       <option key={item.filterKey} value={item.filterKey}>
                         {item.name}
                         {item.equipmentType ? ` — ${item.equipmentType}` : ''}
@@ -714,7 +821,7 @@ const MachineStatus = () => {
 
         {/* Table */}
         <div className="overflow-x-auto">
-          {isMachinesLoading ? (
+          {isMachinesLoading || isFilter1Loading ? (
             <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
               <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
               <span>Loading machines from database...</span>
@@ -750,12 +857,11 @@ const MachineStatus = () => {
                 {paginatedMachines.map((machine, index) => (
                   <tr
                     key={machine.filterKey || `${machine.isSubMachine ? 'sub' : 'main'}-${machine.id}`}
-                    className={`transition-colors ${
-                      !machine.isSubMachine &&
-                      selectedMainMachine?.id === machine.id
-                        ? 'bg-[#eef4ff]/70 hover:bg-[#eef4ff]'
-                        : 'hover:bg-[#f8fafc]'
-                    }`}
+                    className={`transition-colors ${!machine.isSubMachine &&
+                      selectedFilter2Machine?.id === machine.id
+                      ? 'bg-[#eef4ff]/70 hover:bg-[#eef4ff]'
+                      : 'hover:bg-[#f8fafc]'
+                      }`}
                   >
                     {canDeleteMachine && (
                       <td className="py-3.5 px-4">
