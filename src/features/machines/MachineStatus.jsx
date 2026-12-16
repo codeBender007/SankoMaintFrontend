@@ -57,7 +57,7 @@ const MachineStatus = () => {
     bulkDeleteMachines,
     fetchMainMachines,
     fetchMachinesByMainMachine,
-    fetchMachineSubMachines,
+    fetchSubMachines,
     machineChecksheets,
   } = useMachines();
   const { hasPermission } = useAuth();
@@ -79,15 +79,12 @@ const MachineStatus = () => {
   ).length;
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedMainCategory, setSelectedMainCategory] = useState('');
   const [mainCategoryOptions, setMainCategoryOptions] = useState([]);
-  const [categoryMachines, setCategoryMachines] = useState([]);
-  const [isCategoryLoading, setIsCategoryLoading] = useState(false);
+  const [immMachinesFromApi, setImmMachinesFromApi] = useState([]);
+  const [allSubMachines, setAllSubMachines] = useState([]);
 
   const [selectedMainMachineId, setSelectedMainMachineId] = useState('');
-  const [selectedSubCategory, setSelectedSubCategory] = useState('');
-  const [subCategoryOptions, setSubCategoryOptions] = useState([]);
-  const [subCategoryMachines, setSubCategoryMachines] = useState([]);
+  const [selectedSubMachineKey, setSelectedSubMachineKey] = useState('');
   const [isSubLoading, setIsSubLoading] = useState(false);
 
   // Bulk selection & Sub-Machines Modal
@@ -125,103 +122,63 @@ const MachineStatus = () => {
     { key: 'maxLoad', label: 'MAX CONNECTED LOAD' },
   ];
 
-  // Fetch distinct main categories from GET /api/machines/main-machines
-  const loadMainCategories = useCallback(async () => {
+  // Fetch distinct main categories, Injection Moulding Machines, and all sub-machines
+  const loadFilterData = useCallback(async () => {
+    setIsSubLoading(true);
     try {
-      const res = await fetchMainMachines();
-      const list = Array.isArray(res?.main_machines) ? res.main_machines : [];
-      setMainCategoryOptions(list);
-    } catch {
-      setMainCategoryOptions([]);
+      const [mainRes, immRes, subRes] = await Promise.all([
+        fetchMainMachines().catch(() => ({ main_machines: [] })),
+        fetchMachinesByMainMachine('INJECTION MOULDING MACHINE', {
+          includeSubMachines: true,
+        }).catch(() => ({ machines: [] })),
+        fetchSubMachines().catch(() => ({ sub_machines: [] })),
+      ]);
+      setMainCategoryOptions(
+        Array.isArray(mainRes?.main_machines) ? mainRes.main_machines : []
+      );
+      setImmMachinesFromApi(
+        Array.isArray(immRes?.machines) ? immRes.machines : []
+      );
+      setAllSubMachines(
+        Array.isArray(subRes?.sub_machines) ? subRes.sub_machines : []
+      );
+    } finally {
+      setIsSubLoading(false);
     }
-  }, [fetchMainMachines]);
+  }, [fetchMainMachines, fetchMachinesByMainMachine, fetchSubMachines]);
 
   useEffect(() => {
     let active = true;
     const init = async () => {
+      setIsSubLoading(true);
       try {
-        const res = await fetchMainMachines();
+        const [mainRes, immRes, subRes] = await Promise.all([
+          fetchMainMachines().catch(() => ({ main_machines: [] })),
+          fetchMachinesByMainMachine('INJECTION MOULDING MACHINE', {
+            includeSubMachines: true,
+          }).catch(() => ({ machines: [] })),
+          fetchSubMachines().catch(() => ({ sub_machines: [] })),
+        ]);
         if (active) {
           setMainCategoryOptions(
-            Array.isArray(res?.main_machines) ? res.main_machines : []
+            Array.isArray(mainRes?.main_machines) ? mainRes.main_machines : []
+          );
+          setImmMachinesFromApi(
+            Array.isArray(immRes?.machines) ? immRes.machines : []
+          );
+          setAllSubMachines(
+            Array.isArray(subRes?.sub_machines) ? subRes.sub_machines : []
           );
         }
-      } catch {
-        if (active) setMainCategoryOptions([]);
+      } finally {
+        if (active) setIsSubLoading(false);
       }
     };
     init();
     return () => {
       active = false;
     };
-  }, [fetchMainMachines]);
-
-  // Fetch machines for selected Main Category via GET /api/machines/by-main-machine
-  useEffect(() => {
-    let active = true;
-    const loadByMain = async () => {
-      if (!selectedMainCategory) {
-        setCategoryMachines([]);
-        return;
-      }
-      setIsCategoryLoading(true);
-      try {
-        const res = await fetchMachinesByMainMachine(selectedMainCategory, {
-          includeSubMachines: true,
-        });
-        if (active) {
-          setCategoryMachines(res?.machines || []);
-        }
-      } catch (err) {
-        if (active) {
-          notify({
-            type: 'error',
-            title: 'Filter Failed',
-            message: err?.message || 'Unable to filter by Main Category.',
-            route: '/machines',
-          });
-          setCategoryMachines([]);
-        }
-      } finally {
-        if (active) setIsCategoryLoading(false);
-      }
-    };
-    loadByMain();
-    return () => {
-      active = false;
-    };
-  }, [selectedMainCategory, fetchMachinesByMainMachine, notify]);
-
-  // Fetch sub-machines for selected machine via GET /api/machines/{machine_id}/sub-machines
-  useEffect(() => {
-    let active = true;
-    const loadSubs = async () => {
-      if (!selectedMainMachineId) {
-        setSubCategoryOptions([]);
-        setSubCategoryMachines([]);
-        return;
-      }
-      setIsSubLoading(true);
-      try {
-        const res = await fetchMachineSubMachines(selectedMainMachineId);
-        if (active) {
-          setSubCategoryOptions(res?.sub_categories || []);
-          setSubCategoryMachines(res?.sub_machines || []);
-        }
-      } catch {
-        if (active) {
-          setSubCategoryOptions([]);
-          setSubCategoryMachines([]);
-        }
-      } finally {
-        if (active) setIsSubLoading(false);
-      }
-    };
-    loadSubs();
-    return () => {
-      active = false;
-    };
-  }, [selectedMainMachineId, fetchMachineSubMachines]);
+  }, [fetchMainMachines, fetchMachinesByMainMachine, fetchSubMachines]);
 
   const mainMachineOptions =
     mainCategoryOptions.length > 0
@@ -251,35 +208,81 @@ const MachineStatus = () => {
     ? machineFilterOptions.makes.filter(Boolean)
     : [];
 
+  const isInjectionMouldingCategory = (machine) =>
+    String(machine?.equipmentType ?? machine?.MainMachine ?? '')
+      .trim()
+      .toLowerCase() === 'injection moulding machine';
+
   const getMachineSrNo = (machine) =>
     String(machine?.machineSrNo ?? machine?.MachineSrNo ?? '').trim();
 
-  const activeMachineList = selectedMainCategory ? categoryMachines : machines;
+  const normalizeSrNo = (val) => {
+    const trimmed = String(val ?? '').trim();
+    if (!trimmed) return '';
+    if (/^\d+$/.test(trimmed)) return String(Number(trimmed));
+    return trimmed.toLowerCase();
+  };
+
+  // Populate Machine dropdown with all Injection Moulding Machines from live API
+  const machineDropdownList =
+    immMachinesFromApi.length > 0
+      ? immMachinesFromApi
+      : machines.filter(isInjectionMouldingCategory);
 
   const selectedMainMachine =
-    activeMachineList.find((m) => m.id === selectedMainMachineId) || null;
+    machineDropdownList.find((m) => m.id === selectedMainMachineId) || null;
 
-  const filteredMachines = activeMachineList.filter((machine) => {
-    if (selectedMainMachineId && machine.id !== selectedMainMachineId) {
-      return false;
-    }
+  const selectedMainSrNo = selectedMainMachine
+    ? normalizeSrNo(getMachineSrNo(selectedMainMachine))
+    : '';
 
-    if (selectedSubCategory) {
-      const subs = Array.isArray(machine.subMachines) ? machine.subMachines : [];
-      const hasMatchingSub = subs.some(
-        (s) =>
-          String(s.subCategory ?? '').trim().toLowerCase() ===
-          selectedSubCategory.trim().toLowerCase()
-      );
-      if (!hasMatchingSub) return false;
-    }
+  // Match Sub-Machines across all sub-machines & other categories sharing the same Machine SR No
+  const matchingSubMachines = (() => {
+    if (!selectedMainMachine || !selectedMainSrNo) return [];
 
+    const fromSubApi = allSubMachines
+      .filter((s) => normalizeSrNo(getMachineSrNo(s)) === selectedMainSrNo)
+      .map((s) => ({
+        ...s,
+        filterKey: `sub-${s.id}`,
+        equipmentType: s.subCategory || 'Sub-Machine',
+        category: '—',
+        isSubMachine: true,
+      }));
+
+    const fromMainApiOtherCats = machines
+      .filter(
+        (m) =>
+          !isInjectionMouldingCategory(m) &&
+          normalizeSrNo(getMachineSrNo(m)) === selectedMainSrNo
+      )
+      .map((m) => ({
+        ...m,
+        filterKey: `main-${m.id}`,
+        isSubMachine: false,
+      }));
+
+    return [...fromSubApi, ...fromMainApiOtherCats];
+  })();
+
+  const selectedSubItem =
+    matchingSubMachines.find((s) => s.filterKey === selectedSubMachineKey) ||
+    null;
+
+  const baseDisplayRows = (() => {
+    if (!selectedMainMachine) return machines;
+    if (selectedSubItem) return [selectedSubItem];
+    return [selectedMainMachine, ...matchingSubMachines];
+  })();
+
+  const filteredMachines = baseDisplayRows.filter((machine) => {
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
       [
         machine.id,
         machine.name,
+        machine.equipmentType,
         machine.model,
         machine.make,
         machine.serialNo,
@@ -302,19 +305,13 @@ const MachineStatus = () => {
   } = usePagination(
     filteredMachines,
     10,
-    `${searchQuery}|${selectedMainCategory}|${selectedMainMachineId}|${selectedSubCategory}`
+    `${searchQuery}|${selectedMainMachineId}|${selectedSubMachineKey}`
   );
 
   const handleRefreshAll = async () => {
     setSelectedMachineIds([]);
     await refreshMachines();
-    await loadMainCategories();
-    if (selectedMainCategory) {
-      const res = await fetchMachinesByMainMachine(selectedMainCategory, {
-        includeSubMachines: true,
-      });
-      setCategoryMachines(res?.machines || []);
-    }
+    await loadFilterData();
   };
 
   const handleBulkDeleteSelected = async () => {
@@ -354,7 +351,9 @@ const MachineStatus = () => {
   };
 
   const handleToggleSelectAllOnPage = () => {
-    const pageIds = paginatedMachines.map((m) => m.id);
+    const pageIds = paginatedMachines
+      .filter((m) => !m.isSubMachine)
+      .map((m) => m.id);
     const allSelected =
       pageIds.length > 0 && pageIds.every((id) => selectedMachineIds.includes(id));
     if (allSelected) {
@@ -370,10 +369,7 @@ const MachineStatus = () => {
     setModalError('');
     setIsCustomMainMachine(false);
     const defaultCategory =
-      selectedMainCategory ||
-      selectedMainMachine?.equipmentType ||
-      mainMachineOptions[0] ||
-      '';
+      selectedMainMachine?.equipmentType || mainMachineOptions[0] || '';
     setFormData(emptyForm(machines, defaultCategory));
     setIsMachineModalOpen(true);
   };
@@ -509,8 +505,8 @@ const MachineStatus = () => {
       const detail = err?.data?.detail;
       setModalError(
         (typeof detail === 'string' && detail) ||
-          err?.message ||
-          'Failed to save machine record.'
+        err?.message ||
+        'Failed to save machine record.'
       );
     } finally {
       setIsSubmitting(false);
@@ -660,37 +656,18 @@ const MachineStatus = () => {
                 className="w-full sm:w-64"
               />
               <select
-                value={selectedMainCategory}
-                onChange={(e) => {
-                  setSelectedMainCategory(e.target.value);
-                  setSelectedMainMachineId('');
-                  setSelectedSubCategory('');
-                }}
-                aria-label="Main Category"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-56"
-              >
-                <option value="">
-                  Main Category: All ({machines.length})
-                </option>
-                {mainMachineOptions.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-              <select
                 value={selectedMainMachineId}
                 onChange={(e) => {
                   setSelectedMainMachineId(e.target.value);
-                  setSelectedSubCategory('');
+                  setSelectedSubMachineKey('');
                 }}
                 aria-label="Machine"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-64"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-72"
               >
                 <option value="">
-                  All Machines ({activeMachineList.length})
+                  Machine: All ({machineDropdownList.length})
                 </option>
-                {activeMachineList.map((machine) => {
+                {machineDropdownList.map((machine) => {
                   const srNo = getMachineSrNo(machine);
                   return (
                     <option key={machine.id} value={machine.id}>
@@ -701,30 +678,31 @@ const MachineStatus = () => {
                 })}
               </select>
               <select
-                value={selectedSubCategory}
-                onChange={(e) => setSelectedSubCategory(e.target.value)}
+                value={selectedSubMachineKey}
+                onChange={(e) => setSelectedSubMachineKey(e.target.value)}
                 disabled={
-                  !selectedMainMachineId ||
+                  !selectedMainMachine ||
                   isSubLoading ||
-                  subCategoryOptions.length === 0
+                  matchingSubMachines.length === 0
                 }
-                aria-label="Sub-Category"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-64"
+                aria-label="Sub-Machine"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-72"
               >
-                {!selectedMainMachineId ? (
-                  <option value="">Sub-Category (Select Machine)</option>
+                {!selectedMainMachine ? (
+                  <option value="">Sub-Machine (Select Machine)</option>
                 ) : isSubLoading ? (
-                  <option value="">Loading sub-categories...</option>
-                ) : subCategoryOptions.length === 0 ? (
-                  <option value="">No sub-machines linked</option>
+                  <option value="">Loading sub-machines...</option>
+                ) : matchingSubMachines.length === 0 ? (
+                  <option value="">No matching sub-machines</option>
                 ) : (
                   <>
                     <option value="">
-                      Sub-Category: All ({subCategoryMachines.length})
+                      Sub-Machine: All ({matchingSubMachines.length} matching SR No: {getMachineSrNo(selectedMainMachine)})
                     </option>
-                    {subCategoryOptions.map((subCat) => (
-                      <option key={subCat} value={subCat}>
-                        {subCat}
+                    {matchingSubMachines.map((item) => (
+                      <option key={item.filterKey} value={item.filterKey}>
+                        {item.name}
+                        {item.equipmentType ? ` — ${item.equipmentType}` : ''}
                       </option>
                     ))}
                   </>
@@ -736,7 +714,7 @@ const MachineStatus = () => {
 
         {/* Table */}
         <div className="overflow-x-auto">
-          {isMachinesLoading || isCategoryLoading ? (
+          {isMachinesLoading ? (
             <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
               <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
               <span>Loading machines from database...</span>
@@ -771,8 +749,9 @@ const MachineStatus = () => {
               <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
                 {paginatedMachines.map((machine, index) => (
                   <tr
-                    key={machine.id}
+                    key={machine.filterKey || `${machine.isSubMachine ? 'sub' : 'main'}-${machine.id}`}
                     className={`transition-colors ${
+                      !machine.isSubMachine &&
                       selectedMainMachine?.id === machine.id
                         ? 'bg-[#eef4ff]/70 hover:bg-[#eef4ff]'
                         : 'hover:bg-[#f8fafc]'
@@ -780,12 +759,16 @@ const MachineStatus = () => {
                   >
                     {canDeleteMachine && (
                       <td className="py-3.5 px-4">
-                        <input
-                          type="checkbox"
-                          checked={selectedMachineIds.includes(machine.id)}
-                          onChange={() => handleToggleSelectMachine(machine.id)}
-                          aria-label={`Select ${machine.name || machine.id}`}
-                        />
+                        {!machine.isSubMachine && (
+                          <input
+                            type="checkbox"
+                            checked={selectedMachineIds.includes(machine.id)}
+                            onChange={() =>
+                              handleToggleSelectMachine(machine.id)
+                            }
+                            aria-label={`Select ${machine.name || machine.id}`}
+                          />
+                        )}
                       </td>
                     )}
                     {TABLE_COLUMNS.map((col) => {
@@ -849,43 +832,65 @@ const MachineStatus = () => {
                       );
                     })}
                     <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSubModalState({ isOpen: true, machine })
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-all cursor-pointer"
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        <span>Sub ({machine.subMachineCount ?? 0})</span>
-                      </button>
-                      {canEditMachine && (
+                      {machine.isSubMachine ? (
                         <button
                           type="button"
-                          onClick={() => handleOpenEditModal(machine)}
-                          aria-label={`Edit ${machine.name || machine.id}`}
+                          onClick={() =>
+                            setSubModalState({
+                              isOpen: true,
+                              machine:
+                                machines.find(
+                                  (m) =>
+                                    String(m.id) === String(machine.machineId)
+                                ) || null,
+                            })
+                          }
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit</span>
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>Manage Sub-Machine</span>
                         </button>
-                      )}
-                      {canDeleteMachine && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteError('');
-                            setDeletingMachine(machine);
-                          }}
-                          aria-label={`Delete ${machine.name || machine.id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
-                        </button>
-                      )}
-                      {!canEditMachine && !canDeleteMachine && (
-                        <span className="text-xs text-[#94a3b8]">—</span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSubModalState({ isOpen: true, machine })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                          >
+                            <Layers className="w-3.5 h-3.5" />
+                            <span>Sub ({machine.subMachineCount ?? 0})</span>
+                          </button>
+                          {canEditMachine && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(machine)}
+                              aria-label={`Edit ${machine.name || machine.id}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                          )}
+                          {canDeleteMachine && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError('');
+                                setDeletingMachine(machine);
+                              }}
+                              aria-label={`Delete ${machine.name || machine.id}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                          {!canEditMachine && !canDeleteMachine && (
+                            <span className="text-xs text-[#94a3b8]">—</span>
+                          )}
+                        </>
                       )}
                     </td>
                   </tr>
