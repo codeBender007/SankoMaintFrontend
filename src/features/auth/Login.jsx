@@ -73,6 +73,11 @@ const Login = () => {
                 alt="Sanko Gosei Ltd."
                 className="h-16 w-auto max-w-[210px] object-contain object-left mix-blend-multiply"
               />
+              <img
+                src={loginLogo}
+                alt="Sanko Gosei Ltd."
+                className="h-16 w-auto max-w-[210px] object-contain object-left mix-blend-multiply"
+              />
             </div>
 
             {/* Blue Horizontal Accent Bar */}
