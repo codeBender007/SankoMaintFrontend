@@ -301,17 +301,36 @@ export const machineService = {
     mainMachine,
     { includeSubMachines = true } = {}
   ) {
-    const qs = buildQueryString({
-      main_machine: mainMachine,
-      include_sub_machines: includeSubMachines,
-    });
-    const res = await apiClient.get(`/api/machines/by-main-machine${qs}`);
-    const rawMachines = Array.isArray(res?.machines) ? res.machines : [];
-    return {
-      main_machine: res?.main_machine ?? mainMachine ?? null,
-      total: res?.total ?? rawMachines.length,
-      machines: rawMachines.map(normalizeMachine).filter(Boolean),
-    };
+    try {
+      const qs = buildQueryString({
+        main_machine: mainMachine,
+        include_sub_machines: includeSubMachines,
+      });
+      const res = await apiClient.get(`/api/machines/by-main-machine${qs}`);
+      const rawMachines = Array.isArray(res?.machines) ? res.machines : [];
+      return {
+        main_machine: res?.main_machine ?? mainMachine ?? null,
+        total: res?.total ?? rawMachines.length,
+        machines: rawMachines.map(normalizeMachine).filter(Boolean),
+      };
+    } catch (err) {
+      // If running against a backend instance where /by-main-machine hits /{machine_id} (422/404),
+      // fall back to GET /api/machines?main_machine=...&include_sub_machines=...
+      const status = err?.statusCode ?? err?.status;
+      if (status === 422 || status === 404) {
+        const fallback = await this.fetchMachines({
+          main_machine: mainMachine,
+          include_sub_machines: includeSubMachines,
+          page_size: 500,
+        });
+        return {
+          main_machine: mainMachine ?? null,
+          total: fallback.machines.length,
+          machines: fallback.machines,
+        };
+      }
+      throw err;
+    }
   },
 
   async fetchMachineById(id) {
