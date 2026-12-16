@@ -288,13 +288,38 @@ export const machineService = {
   },
 
   async fetchMainMachines() {
-    const res = await apiClient.get('/api/machines/main-machines');
-    return {
-      total: res?.total ?? 0,
-      main_machines: Array.isArray(res?.main_machines)
+    try {
+      const res = await apiClient.get('/api/machines/main-machines');
+      const list = Array.isArray(res?.main_machines)
         ? res.main_machines.filter(Boolean)
-        : [],
-    };
+        : Array.isArray(res)
+          ? res.filter(Boolean)
+          : [];
+      return {
+        total: res?.total ?? list.length,
+        main_machines: list,
+      };
+    } catch (err) {
+      const status = err?.statusCode ?? err?.status;
+      if (status === 422 || status === 404) {
+        const fallback = await this.fetchMachines({ page_size: 500 });
+        const fromFilters = Array.isArray(fallback?.filters?.main_machines)
+          ? fallback.filters.main_machines.filter(Boolean)
+          : [];
+        const list =
+          fromFilters.length > 0
+            ? fromFilters
+            : Array.from(
+                new Set(
+                  fallback.machines
+                    .map((m) => String(m.equipmentType ?? '').trim())
+                    .filter(Boolean)
+                )
+              );
+        return { total: list.length, main_machines: list };
+      }
+      throw err;
+    }
   },
 
   async fetchMachinesByMainMachine(
@@ -394,7 +419,15 @@ export const machineService = {
   async fetchSubMachines(params = {}) {
     const qs = buildQueryString(params);
     const res = await apiClient.get(`/api/machines/sub-machines${qs}`);
-    const rawSubs = Array.isArray(res?.sub_machines) ? res.sub_machines : [];
+    const rawSubs = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.sub_machines)
+        ? res.sub_machines
+        : Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
     return {
       total: res?.total ?? rawSubs.length,
       machine_id: res?.machine_id ?? null,

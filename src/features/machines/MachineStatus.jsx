@@ -209,12 +209,21 @@ const MachineStatus = () => {
     };
   }, [filter1MainMachine, fetchMachinesByMainMachine, notify]);
 
-  const mainMachineOptions =
-    mainCategoryOptions.length > 0
-      ? mainCategoryOptions
-      : Array.isArray(machineFilterOptions?.main_machines)
-        ? machineFilterOptions.main_machines.filter(Boolean)
-        : [];
+  const mainMachineOptions = (() => {
+    if (mainCategoryOptions.length > 0) return mainCategoryOptions;
+    if (
+      Array.isArray(machineFilterOptions?.main_machines) &&
+      machineFilterOptions.main_machines.length > 0
+    ) {
+      return machineFilterOptions.main_machines.filter(Boolean);
+    }
+    const seen = new Set();
+    machines.forEach((m) => {
+      const val = String(m?.equipmentType ?? m?.MainMachine ?? '').trim();
+      if (val) seen.add(val);
+    });
+    return Array.from(seen).sort((a, b) => a.localeCompare(b));
+  })();
 
   const formCategoryOptions =
     formData.MainMachine && !mainMachineOptions.includes(formData.MainMachine)
@@ -237,16 +246,19 @@ const MachineStatus = () => {
     ? machineFilterOptions.makes.filter(Boolean)
     : [];
 
-  const MAIN_GROUP_KEYS = new Set([
-    'injection moulding machine',
-    'utilities',
-    'assembly',
-    'aseembly',
-  ]);
+  const isMainGroupName = (name) => {
+    const lower = String(name ?? '').trim().toLowerCase();
+    return (
+      lower.includes('injection moulding') ||
+      lower.includes('utilities') ||
+      lower.includes('assembly') ||
+      lower.includes('aseembly')
+    );
+  };
 
-  const mainGroupFilterOptions = mainMachineOptions.filter((cat) =>
-    MAIN_GROUP_KEYS.has(String(cat ?? '').trim().toLowerCase())
-  );
+  const matchedMainGroups = mainMachineOptions.filter(isMainGroupName);
+  const mainGroupFilterOptions =
+    matchedMainGroups.length > 0 ? matchedMainGroups : mainMachineOptions;
 
   const isImmSelected = filter1MainMachine
     .trim()
@@ -302,11 +314,9 @@ const MachineStatus = () => {
     });
 
     machines.forEach((m) => {
-      const groupKey = String(m?.equipmentType ?? m?.MainMachine ?? '')
-        .trim()
-        .toLowerCase();
+      const groupName = m?.equipmentType ?? m?.MainMachine ?? '';
       if (
-        !MAIN_GROUP_KEYS.has(groupKey) &&
+        !isMainGroupName(groupName) &&
         normalizeSrNo(getMachineSrNo(m)) === selectedFilter2SrNo
       ) {
         const key = `main-${m.id}`;
