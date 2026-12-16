@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
+  Printer,
   CheckCircle2,
   ShieldCheck,
 } from 'lucide-react';
@@ -10,80 +11,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
-import { calculateDowntimeMinutes, formatDowntime } from './breakdownData';
 import { RCA_STATUS_VARIANTS } from './rcaData';
-
-const ACCENT_CLASS = {
-  primary: 'bg-[#0b57d0]',
-  success: 'bg-[#15803d]',
-  warning: 'bg-[#d97706]',
-  default: 'bg-[#94a3b8]',
-};
-
-const Section = ({ title, accent = 'default', children }) => (
-  <section className="border-b border-[#f1f5f9] last:border-b-0">
-    <div className="flex items-center gap-2 px-5 sm:px-6 py-3 bg-[#f8fafc] border-b border-[#f1f5f9]">
-      <span
-        className={`w-1 h-3.5 rounded-full ${ACCENT_CLASS[accent] || ACCENT_CLASS.default}`}
-      />
-      <h3 className="text-[13px] font-extrabold text-[#0f172a] tracking-tight">
-        {title}
-      </h3>
-    </div>
-    <div className="px-5 sm:px-6 py-4">{children}</div>
-  </section>
-);
-
-const DetailItem = ({ label, value, tone = 'default', children }) => {
-  const toneClass =
-    tone === 'primary'
-      ? 'text-[#0b57d0]'
-      : tone === 'danger'
-        ? 'text-[#b91c1c]'
-        : 'text-[#0f172a]';
-
-  return (
-    <div>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-        {label}
-      </p>
-      {children || (
-        <p className={`text-sm font-bold mt-1 break-words ${toneClass}`}>
-          {value || '—'}
-        </p>
-      )}
-    </div>
-  );
-};
-
-const TextBlock = ({ label, value, highlight = false }) => {
-  if (!value) return null;
-
-  return (
-    <div
-      className={
-        highlight
-          ? 'p-3.5 rounded-xl bg-[#eef4ff]/60 border border-[#dce7ff]'
-          : ''
-      }
-    >
-      <p
-        className={`text-[11px] font-bold uppercase tracking-wider ${
-          highlight ? 'text-[#0b57d0]' : 'text-[#64748b]'
-        }`}
-      >
-        {label}
-      </p>
-      <p
-        className={`text-sm leading-relaxed mt-1 ${
-          highlight ? 'font-semibold text-[#0f172a]' : 'text-[#334155]'
-        }`}
-      >
-        {value}
-      </p>
-    </div>
-  );
-};
+import {
+  buildProblemAnalysisSheetFromReport,
+  exportProblemAnalysisSheetToExcel,
+} from './problemAnalysisSheetData';
+import ProblemAnalysisSheet from './ProblemAnalysisSheet';
 
 const RCAReportView = () => {
   const navigate = useNavigate();
@@ -106,41 +39,26 @@ const RCAReportView = () => {
   if (!report) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-4">
-        <p className="text-sm font-semibold text-[#64748b]">RCA Report not found.</p>
+        <p className="text-sm font-semibold text-[#64748b]">
+          RCA Report not found.
+        </p>
         <button
           type="button"
           onClick={() => navigate('/breakdowns/rca')}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to RCA Register</span>
+          <span>Back to RCA Reports Register</span>
         </button>
       </div>
     );
   }
 
-  const downtimeMins = breakdown
-    ? calculateDowntimeMinutes(
-        breakdown.breakdownStartTime,
-        breakdown.actualRepairCompletionTime
-      )
-    : null;
-
   const isClosed = report.status === 'Closed';
   const canAdminApprove =
     hasPermission('breakdowns.close') && report.status === 'Pending Admin Review';
 
-  const whyAnswers = [
-    { label: 'Why 1', value: report.why1 },
-    { label: 'Why 2', value: report.why2 },
-    { label: 'Why 3', value: report.why3 },
-    { label: 'Why 4', value: report.why4 },
-  ].filter((item) => item.value);
-
-  const hasPreventiveActions =
-    report.inspectionControlPlan ||
-    report.processControlPlan ||
-    report.preventionPlan;
+  const reportSheet = buildProblemAnalysisSheetFromReport(report, breakdown);
 
   const handleApproveClose = () => {
     if (!canAdminApprove) return;
@@ -162,207 +80,69 @@ const RCAReportView = () => {
   };
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      {/* Top Bar */}
-      <div className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <button
-            type="button"
-            onClick={() => navigate('/breakdowns/rca')}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b57d0] hover:text-[#0947ab] mb-2 cursor-pointer print:hidden"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to RCA Register</span>
-          </button>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
-              RCA Report
-            </h2>
-            <StatusBadge
-              status={report.status}
-              variant={RCA_STATUS_VARIANTS[report.status] || 'blue'}
-              showDot
-            />
-          </div>
-          <p className="text-xs font-medium text-[#64748b] mt-1">
-            RCA ID: <strong className="text-[#0b57d0]">{report.rcaId}</strong> •{' '}
-            Breakdown ID:{' '}
-            <strong className="text-[#0f172a]">{report.breakdownId}</strong>
-          </p>
-        </div>
-
+    <div className="space-y-4">
+      {/* Top Action Bar (hidden when printing) */}
+      <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => window.print()}
-          className="h-10 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer self-start md:self-center print:hidden"
+          onClick={() => navigate('/breakdowns/rca')}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b57d0] hover:text-[#0947ab] cursor-pointer w-fit"
         >
-          <Download className="w-4 h-4" />
-          <span>Download Report (PDF)</span>
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to RCA Reports Register</span>
         </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+            {report.rcaId}
+          </span>
+          <StatusBadge
+            status={report.status}
+            variant={RCA_STATUS_VARIANTS[report.status] || 'blue'}
+            showDot
+          />
+          <button
+            type="button"
+            onClick={() =>
+              exportProblemAnalysisSheetToExcel(
+                reportSheet,
+                report.rcaId || 'Problem_Analysis_Sheet'
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:bg-[#f8fafc] text-[#334155] text-xs font-bold cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-all cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print / PDF</span>
+          </button>
+        </div>
       </div>
 
+      {/* Approval Confirmation Banner */}
       {justApproved && (
-        <div className="p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold flex items-center gap-2.5">
+        <div className="print:hidden p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
-            RCA Report {report.rcaId} and linked Breakdown {report.breakdownId} have been approved and formally Closed.
+            RCA Report {report.rcaId} has been formally approved and closed.
+            Breakdown {report.breakdownId} is now closed.
           </span>
         </div>
       )}
 
-      {/* Report Content */}
-      <div className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
-        {/* 1. Machine & Breakdown Information */}
-        <Section title="Machine & Breakdown Information" accent="primary">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            <DetailItem
-              label="Machine Name"
-              value={breakdown?.machineName || report.productName}
-            />
-            <DetailItem
-              label="Machine ID"
-              value={breakdown?.machineId}
-              tone="primary"
-            />
-            <DetailItem label="Breakdown ID" value={report.breakdownId} />
-            <DetailItem label="Breakdown Date" value={breakdown?.breakdownDate} />
-            <DetailItem
-              label="Total Downtime"
-              value={formatDowntime(downtimeMins)}
-              tone="danger"
-            />
-          </div>
-        </Section>
-
-        {/* 2. Problem Description */}
-        <Section title="Problem Description">
-          <div className="space-y-4">
-            <TextBlock
-              label="Problem Description"
-              value={report.problemDescription}
-            />
-            <TextBlock
-              label="Failure / Defect Details"
-              value={report.failureDetails}
-            />
-            <DetailItem
-              label="Breakdown Category"
-              value={report.breakdownCategory}
-            />
-          </div>
-        </Section>
-
-        {/* 3. Root Cause */}
-        <Section title="Root Cause" accent="primary">
-          <div className="space-y-4">
-            {whyAnswers.length > 0 && (
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                  Why Analysis
-                </p>
-                <ol className="mt-2 space-y-1.5">
-                  {whyAnswers.map((item, index) => (
-                    <li
-                      key={item.label}
-                      className="flex items-start gap-2.5 text-sm leading-relaxed"
-                    >
-                      <span className="mt-0.5 w-5 h-5 rounded-full bg-[#eef4ff] text-[#0b57d0] text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                        {index + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <span className="font-bold text-[#475569]">
-                          {item.label}:{' '}
-                        </span>
-                        <span className="text-[#334155]">{item.value}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            <TextBlock
-              label="Final Root Cause"
-              value={report.finalRootCause}
-              highlight
-            />
-          </div>
-        </Section>
-
-        {/* 4. Corrective Action */}
-        <Section title="Corrective Action" accent="success">
-          <div className="space-y-4">
-            <TextBlock
-              label="Corrective Action"
-              value={report.permanentCountermeasure}
-            />
-            <TextBlock
-              label="Temporary Countermeasure"
-              value={report.temporaryCountermeasure}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <DetailItem
-                label="Responsible Person"
-                value={report.responsiblePerson}
-              />
-              <DetailItem
-                label="Target Completion Date"
-                value={report.targetCompletionDate || report.targetDate}
-                tone="primary"
-              />
-            </div>
-
-            {hasPreventiveActions && (
-              <div className="pt-4 border-t border-[#f1f5f9] space-y-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-1 h-3.5 rounded-full bg-[#d97706]" />
-                  <p className="text-xs font-extrabold text-[#0f172a]">
-                    Preventive Action
-                  </p>
-                </div>
-                <TextBlock
-                  label="Inspection Control Plan"
-                  value={report.inspectionControlPlan}
-                />
-                <TextBlock
-                  label="Process Control Plan"
-                  value={report.processControlPlan}
-                />
-                <TextBlock
-                  label="Prevention Plan"
-                  value={report.preventionPlan}
-                />
-              </div>
-            )}
-          </div>
-        </Section>
-
-        {/* 5. Engineer & RCA Status */}
-        <Section title="Engineer & RCA Status">
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-              <DetailItem
-                label="Engineer"
-                value={report.submittedBy || breakdown?.assignedEngineer}
-              />
-              <DetailItem label="Submission Date" value={report.submissionDate} />
-              <DetailItem label="RCA Status">
-                <div className="mt-1">
-                  <StatusBadge
-                    status={report.status}
-                    variant={RCA_STATUS_VARIANTS[report.status] || 'blue'}
-                    showDot
-                  />
-                </div>
-              </DetailItem>
-            </div>
-
-            <TextBlock label="Engineer Remarks" value={report.engineerRemarks} />
-          </div>
-        </Section>
+      {/* Exact PROBLEM ANALYSIS SHEET (Read-Only for Admin View Report) */}
+      <div className="bg-white border border-[#cbd5e1] shadow-xs overflow-hidden">
+        <ProblemAnalysisSheet sheet={reportSheet} isReadOnly />
       </div>
 
       {/* Admin Review & Approval */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-4 text-xs">
+      <section className="print:hidden bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-4 text-xs">
         <div className="flex items-center justify-between border-b border-[#f1f5f9] pb-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-[#0b57d0]" />
@@ -380,7 +160,10 @@ const RCAReportView = () => {
         {isClosed ? (
           <div className="space-y-3">
             <div className="p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <DetailItem label="Approval Status">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                  Approval Status
+                </p>
                 <div className="mt-1">
                   <StatusBadge
                     status="Closed"
@@ -388,18 +171,28 @@ const RCAReportView = () => {
                     showDot
                   />
                 </div>
-              </DetailItem>
-              <DetailItem
-                label="Approved & Closed By"
-                value={report.closedBy}
-              />
-              <DetailItem
-                label="Closure Date & Time"
-                value={report.closedAt}
-              />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                  Approved &amp; Closed By
+                </p>
+                <p className="text-sm font-bold mt-1 text-[#0f172a]">
+                  {report.closedBy || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                  Closure Date &amp; Time
+                </p>
+                <p className="text-sm font-bold mt-1 text-[#0f172a]">
+                  {report.closedAt || '—'}
+                </p>
+              </div>
             </div>
             <div>
-              <p className="font-bold text-[#334155] mb-1">Admin Review Remarks</p>
+              <p className="font-bold text-[#334155] mb-1">
+                Admin Review Remarks
+              </p>
               <p className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#edf1f7] text-[#334155] leading-relaxed">
                 {report.adminRemarks || 'No admin remarks provided.'}
               </p>
@@ -438,7 +231,8 @@ const RCAReportView = () => {
               </div>
             ) : (
               <p className="text-xs font-semibold text-[#64748b]">
-                Only an Administrator can approve and close submitted RCA reports.
+                Only an Administrator can approve and close submitted RCA
+                reports.
               </p>
             )}
           </div>

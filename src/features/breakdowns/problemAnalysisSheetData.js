@@ -1,3 +1,5 @@
+import * as XLSX from 'xlsx';
+
 export const PROBLEM_ANALYSIS_STORAGE_KEY = 'sanko_gosei_problem_analysis_sheets_v1';
 
 export const createDefaultProblemAnalysisSheet = () => ({
@@ -168,3 +170,175 @@ export const createDefaultProblemAnalysisSheet = () => ({
   approvedByQaHod: 'Approved by QA HOD -',
 });
 
+
+export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) => {
+  if (report?.problemAnalysisSheet) {
+    return report.problemAnalysisSheet;
+  }
+
+  const base = createDefaultProblemAnalysisSheet();
+  if (!report) return base;
+
+  const isClosed = report.status === 'Closed';
+  return {
+    ...base,
+    problemDescription:
+      report.problemDescription ||
+      breakdown?.problemDescription ||
+      base.problemDescription,
+    dateOfOccurrence:
+      breakdown?.breakdownDate ||
+      report.submissionDate ||
+      base.dateOfOccurrence,
+    teamMembers: report.submittedBy
+      ? `Maintenance: ${report.submittedBy}; Production / QA representatives nominated for verification.`
+      : base.teamMembers,
+    photoLeftUrl: report.beforeImageUrl || report.defectImageUrl || null,
+    photoRightUrl: report.afterImageUrl || null,
+    immediateActions: [
+      {
+        sno: '1',
+        action: report.temporaryCountermeasure || '',
+        responsibility: report.responsiblePerson || report.submittedBy || '',
+        date: report.submissionDate || breakdown?.breakdownDate || '',
+      },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+    ],
+    fiveWhy: {
+      occurrence: [
+        report.why1 || '',
+        report.why2 || '',
+        report.why3 || '',
+        report.why4 || '',
+        report.finalRootCause || '',
+      ],
+      outflow: base.fiveWhy.outflow,
+    },
+    capaActions: [
+      {
+        sno: '1',
+        action: report.permanentCountermeasure || '',
+        responsibility: report.responsiblePerson || report.submittedBy || '',
+        date: report.targetCompletionDate || report.targetDate || 'TBD',
+      },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+      { sno: '', action: '', responsibility: '', date: '' },
+    ],
+    verificationCheckpoints: [
+      {
+        processDocument: 'PFD',
+        description:
+          report.inspectionControlPlan ||
+          base.verificationCheckpoints[0].description,
+        targetDate: report.targetCompletionDate || 'TBD',
+        status: isClosed ? 'CLOSED' : 'OPEN',
+      },
+      {
+        processDocument: 'PFMEA',
+        description: base.verificationCheckpoints[1].description,
+        targetDate: report.targetCompletionDate || 'TBD',
+        status: isClosed ? 'CLOSED' : 'OPEN',
+      },
+      {
+        processDocument: 'PCS',
+        description:
+          report.processControlPlan ||
+          base.verificationCheckpoints[2].description,
+        targetDate: report.targetCompletionDate || 'TBD',
+        status: isClosed ? 'CLOSED' : 'OPEN',
+      },
+      {
+        processDocument: 'SOP / WI',
+        description: base.verificationCheckpoints[3].description,
+        targetDate: report.targetCompletionDate || 'TBD',
+        status: isClosed ? 'CLOSED' : 'OPEN',
+      },
+      {
+        processDocument: 'Standard Process Parameter Sheet',
+        description: base.verificationCheckpoints[4].description,
+        targetDate: report.targetCompletionDate || 'TBD',
+        status: isClosed ? 'CLOSED' : 'OPEN',
+      },
+      { processDocument: '', description: '', targetDate: '', status: '' },
+      { processDocument: '', description: '', targetDate: '', status: '' },
+    ],
+    horizontalDeployment: report.preventionPlan || base.horizontalDeployment,
+    overallStatus: isClosed ? 'CLOSED' : 'OPEN',
+    revisionRowCurrent: {
+      revisionNo: report.engineerRemarks || base.revisionRowCurrent.revisionNo,
+      revisionDetails:
+        report.failureDetails || base.revisionRowCurrent.revisionDetails,
+      revisionDate:
+        report.submissionDate || base.revisionRowCurrent.revisionDate,
+      revisedBy: report.submittedBy || base.revisionRowCurrent.revisedBy,
+      approvedBy: isClosed
+        ? report.closedBy || 'Approved'
+        : base.revisionRowCurrent.approvedBy,
+    },
+    preparedBy: report.submittedBy
+      ? `Prepared By - ${report.submittedBy}`
+      : base.preparedBy,
+    approvedByQaHod:
+      isClosed && report.closedBy
+        ? `Approved by QA HOD - ${report.closedBy}`
+        : base.approvedByQaHod,
+  };
+};
+
+export const exportProblemAnalysisSheetToExcel = (
+  sheet,
+  filename = 'Problem_Analysis_Sheet'
+) => {
+  const wb = XLSX.utils.book_new();
+  const rows = [
+    ['PROBLEM ANALYSIS SHEET', '', sheet.docNo],
+    ['', '', sheet.revNo],
+    ['', '', sheet.revDate],
+    ['PROBLEM DESCRIPTION :-', sheet.problemDescription],
+    ['DATE OF OCCURRENCE :-', sheet.dateOfOccurrence],
+    ['TEAM MEMBERS :-', sheet.teamMembers],
+    [],
+    ['IMMEDIATE ACTION'],
+    ['S.NO.', 'IMMEDIATE ACTION', 'RESPONSIBILITY', 'DATE'],
+    ...sheet.immediateActions.map((r) => [
+      r.sno,
+      r.action,
+      r.responsibility,
+      r.date,
+    ]),
+    [],
+    ['5-WHY ANALYSIS', '1', '2', '3', '4', '5'],
+    ['OCCURRENCE', ...sheet.fiveWhy.occurrence],
+    ['OUTFLOW', ...sheet.fiveWhy.outflow],
+    [],
+    ['CORRECTIVE AND PREVENTIVE ACTION'],
+    ['S.NO.', 'CORRECTIVE AND PREVENTIVE ACTION', 'RESPONSIBILITY', 'DATE'],
+    ...sheet.capaActions.map((r) => [r.sno, r.action, r.responsibility, r.date]),
+    [],
+    [
+      'VERIFICATION / CHECK POINT (Implementation of countermeasures in process & documentation with data)',
+    ],
+    [
+      'Process Documents',
+      'Description / Standardization',
+      'Target Date',
+      'Status',
+    ],
+    ...sheet.verificationCheckpoints.map((r) => [
+      r.processDocument,
+      r.description,
+      r.targetDate,
+      r.status,
+    ]),
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, 'Problem Analysis Sheet');
+  XLSX.writeFile(wb, `${filename}.xlsx`);
+};
