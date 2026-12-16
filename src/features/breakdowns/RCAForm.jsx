@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,41 +6,24 @@ import {
   Send,
   Lock,
   AlertTriangle,
+  Upload,
+  X,
+  Printer,
+  Download,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
+import sankoLogo from '../../assets/images/sanko-logo.png';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
-import {
-  calculateDowntimeMinutes,
-  formatDowntime,
-} from './breakdownData';
 import { RCA_STATUS_VARIANTS, createEmptyRcaDraft } from './rcaData';
+import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
-const inputClass =
-  'w-full px-3 py-2.5 bg-white border border-[#d6deeb] rounded-xl text-sm text-[#0f172a] placeholder-[#94a3b8] focus:outline-none focus:border-[#0b57d0] disabled:bg-[#f8fafc] disabled:text-[#475569]';
-
-const textareaClass = `${inputClass} resize-y leading-relaxed`;
-
-const SectionHeading = ({ title, description }) => (
-  <div>
-    <h3 className="text-sm font-extrabold text-[#0f172a]">{title}</h3>
-    {description && (
-      <p className="text-xs font-medium text-[#64748b] mt-0.5">{description}</p>
-    )}
-  </div>
-);
-
-const InfoItem = ({ label, value }) => (
-  <div>
-    <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-      {label}
-    </p>
-    <p className="text-sm font-bold text-[#0f172a] mt-1 break-words">
-      {value || '—'}
-    </p>
-  </div>
-);
+const cellInputCls =
+  'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 disabled:cursor-default';
+const cellTextareaCls =
+  'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 resize-none disabled:cursor-default';
 
 const RCAForm = () => {
   const navigate = useNavigate();
@@ -61,21 +44,35 @@ const RCAForm = () => {
     rcaEligibleBreakdowns[0] ||
     null;
 
-  const existingReport = breakdown ? getRcaByBreakdownId(breakdown.breakdownId) : null;
+  const existingReport = breakdown
+    ? getRcaByBreakdownId(breakdown.breakdownId)
+    : null;
 
   const [formData, setFormData] = useState(() => {
-    if (existingReport) return { ...existingReport };
+    if (existingReport) {
+      return {
+        ...existingReport,
+        problemAnalysisSheet:
+          existingReport.problemAnalysisSheet ||
+          createDefaultProblemAnalysisSheet(),
+      };
+    }
     if (breakdown) {
-      return createEmptyRcaDraft(
-        breakdown,
-        getNextRcaId(),
-        user?.fullName || user?.name || ''
-      );
+      return {
+        ...createEmptyRcaDraft(
+          breakdown,
+          getNextRcaId(),
+          user?.fullName || user?.name || ''
+        ),
+        problemAnalysisSheet: createDefaultProblemAnalysisSheet(),
+      };
     }
     return null;
   });
 
   const [errorMsg, setErrorMsg] = useState('');
+  const leftPhotoInputRef = useRef(null);
+  const rightPhotoInputRef = useRef(null);
 
   if (!breakdown || !formData) {
     return (
@@ -95,21 +92,135 @@ const RCAForm = () => {
     );
   }
 
-  const downtimeMins = calculateDowntimeMinutes(
-    breakdown.breakdownStartTime,
-    breakdown.actualRepairCompletionTime
-  );
   const currentStatus = existingReport
     ? existingReport.status
     : formData.status || 'RCA Required';
   const isSubmittedOrClosed =
     currentStatus === 'Pending Admin Review' || currentStatus === 'Closed';
-  const canEditRca = hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
+  const canEditRca =
+    hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
   const isReadOnly = !canEditRca;
+
+  const sheet =
+    formData.problemAnalysisSheet || createDefaultProblemAnalysisSheet();
+
+  const updateSheet = (updater) => {
+    setFormData((prev) => {
+      const currentSheet =
+        prev.problemAnalysisSheet || createDefaultProblemAnalysisSheet();
+      const nextSheet =
+        typeof updater === 'function' ? updater(currentSheet) : updater;
+      return {
+        ...prev,
+        problemAnalysisSheet: nextSheet,
+      };
+    });
+  };
+
+  const handleToggleFoundAt = (field) => {
+    if (isReadOnly) return;
+    updateSheet((prev) => ({
+      ...prev,
+      foundAt: {
+        ...prev.foundAt,
+        [field]: !prev.foundAt[field],
+      },
+    }));
+  };
+
+  const handlePhotoUpload = (side, file) => {
+    if (!file || isReadOnly) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateSheet((prev) => ({
+        ...prev,
+        [side === 'left' ? 'photoLeftUrl' : 'photoRightUrl']: reader.result,
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleImmediateActionChange = (index, field, value) => {
+    updateSheet((prev) => {
+      const next = [...prev.immediateActions];
+      next[index] = { ...next[index], [field]: value };
+      return { ...prev, immediateActions: next };
+    });
+  };
+
+  const handleFiveWhyChange = (track, index, value) => {
+    updateSheet((prev) => {
+      const nextTrack = [...prev.fiveWhy[track]];
+      nextTrack[index] = value;
+      return {
+        ...prev,
+        fiveWhy: {
+          ...prev.fiveWhy,
+          [track]: nextTrack,
+        },
+      };
+    });
+  };
+
+  const handleCapaChange = (index, field, value) => {
+    updateSheet((prev) => {
+      const next = [...prev.capaActions];
+      next[index] = { ...next[index], [field]: value };
+      return { ...prev, capaActions: next };
+    });
+  };
+
+  const handleVerificationChange = (index, field, value) => {
+    updateSheet((prev) => {
+      const next = [...prev.verificationCheckpoints];
+      next[index] = { ...next[index], [field]: value };
+      return { ...prev, verificationCheckpoints: next };
+    });
+  };
+
+  const syncPayloadFromSheet = () => ({
+    ...formData,
+    problemDescription: sheet.problemDescription || formData.problemDescription,
+    failureDetails:
+      sheet.revisionRowCurrent?.revisionDetails ||
+      formData.failureDetails ||
+      sheet.problemDescription,
+    why1: sheet.fiveWhy.occurrence[0] || formData.why1,
+    why2: sheet.fiveWhy.occurrence[1] || formData.why2,
+    why3: sheet.fiveWhy.occurrence[2] || formData.why3,
+    why4: sheet.fiveWhy.occurrence[3] || formData.why4,
+    finalRootCause:
+      sheet.fiveWhy.occurrence[4] ||
+      formData.finalRootCause ||
+      sheet.fiveWhy.occurrence[0],
+    temporaryCountermeasure:
+      sheet.immediateActions[0]?.action || formData.temporaryCountermeasure,
+    permanentCountermeasure:
+      sheet.capaActions
+        .map((c) => c.action)
+        .filter(Boolean)
+        .join('\n') || formData.permanentCountermeasure,
+    responsiblePerson:
+      sheet.immediateActions[0]?.responsibility || formData.responsiblePerson,
+    targetCompletionDate:
+      sheet.capaActions[0]?.date ||
+      formData.targetCompletionDate ||
+      sheet.dateOfOccurrence,
+    inspectionControlPlan:
+      sheet.verificationCheckpoints[0]?.description ||
+      formData.inspectionControlPlan,
+    processControlPlan:
+      sheet.verificationCheckpoints[2]?.description ||
+      formData.processControlPlan,
+    preventionPlan: sheet.horizontalDeployment || formData.preventionPlan,
+    engineerRemarks:
+      sheet.revisionRowCurrent?.revisionNo || formData.engineerRemarks,
+    problemAnalysisSheet: sheet,
+  });
 
   const handleSaveDraft = () => {
     setErrorMsg('');
-    const saved = saveRcaReport(formData, 'Draft');
+    const saved = saveRcaReport(syncPayloadFromSheet(), 'Draft');
     setFormData(saved);
     notify({
       type: 'info',
@@ -121,21 +232,15 @@ const RCAForm = () => {
 
   const handleSubmitRca = (e) => {
     e.preventDefault();
-    if (
-      !formData.failureDetails.trim() ||
-      !formData.why1.trim() ||
-      !formData.finalRootCause.trim() ||
-      !formData.permanentCountermeasure.trim() ||
-      !formData.targetCompletionDate
-    ) {
+    if (!sheet.problemDescription.trim()) {
       setErrorMsg(
-        'Please complete Failure Details, Why It Happened, Root Cause, Corrective Action, and Target Completion Date before submitting.'
+        'Please complete Problem Description before submitting the RCA sheet.'
       );
       return;
     }
 
     setErrorMsg('');
-    const submitted = saveRcaReport(formData, 'Submit');
+    const submitted = saveRcaReport(syncPayloadFromSheet(), 'Submit');
     setFormData(submitted);
     notify({
       type: 'success',
@@ -146,10 +251,63 @@ const RCAForm = () => {
     });
   };
 
+  const handleExportExcel = () => {
+    const wb = XLSX.utils.book_new();
+    const rows = [
+      ['PROBLEM ANALYSIS SHEET', '', sheet.docNo],
+      ['', '', sheet.revNo],
+      ['', '', sheet.revDate],
+      ['PROBLEM DESCRIPTION :-', sheet.problemDescription],
+      ['DATE OF OCCURRENCE :-', sheet.dateOfOccurrence],
+      ['TEAM MEMBERS :-', sheet.teamMembers],
+      [],
+      ['IMMEDIATE ACTION'],
+      ['S.NO.', 'IMMEDIATE ACTION', 'RESPONSIBILITY', 'DATE'],
+      ...sheet.immediateActions.map((r) => [
+        r.sno,
+        r.action,
+        r.responsibility,
+        r.date,
+      ]),
+      [],
+      ['5-WHY ANALYSIS', '1', '2', '3', '4', '5'],
+      ['OCCURRENCE', ...sheet.fiveWhy.occurrence],
+      ['OUTFLOW', ...sheet.fiveWhy.outflow],
+      [],
+      ['CORRECTIVE AND PREVENTIVE ACTION'],
+      ['S.NO.', 'CORRECTIVE AND PREVENTIVE ACTION', 'RESPONSIBILITY', 'DATE'],
+      ...sheet.capaActions.map((r) => [
+        r.sno,
+        r.action,
+        r.responsibility,
+        r.date,
+      ]),
+      [],
+      [
+        'VERIFICATION / CHECK POINT (Implementation of countermeasures in process & documentation with data)',
+      ],
+      [
+        'Process Documents',
+        'Description / Standardization',
+        'Target Date',
+        'Status',
+      ],
+      ...sheet.verificationCheckpoints.map((r) => [
+        r.processDocument,
+        r.description,
+        r.targetDate,
+        r.status,
+      ]),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Problem Analysis Sheet');
+    XLSX.writeFile(wb, `${formData.rcaId || 'Problem_Analysis_Sheet'}.xlsx`);
+  };
+
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
+    <div className="space-y-4">
       {/* Top Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => navigate('/breakdowns/rca')}
@@ -168,19 +326,35 @@ const RCAForm = () => {
             variant={RCA_STATUS_VARIANTS[currentStatus] || 'blue'}
             showDot
           />
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:bg-[#f8fafc] text-[#334155] text-xs font-bold cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:bg-[#f8fafc] text-[#334155] text-xs font-bold cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print</span>
+          </button>
         </div>
       </div>
 
       {/* Error Banner */}
       {errorMsg && (
-        <div className="p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2.5">
+        <div className="print:hidden p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {isReadOnly && (
-        <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-[#334155] text-xs font-semibold flex items-center gap-2">
+        <div className="print:hidden p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-[#334155] text-xs font-semibold flex items-center gap-2">
           <Lock className="w-4 h-4 text-[#0b57d0] shrink-0" />
           <span>
             {isSubmittedOrClosed
@@ -192,273 +366,1061 @@ const RCAForm = () => {
 
       <form
         onSubmit={handleSubmitRca}
-        className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden"
+        className="bg-white border border-[#cbd5e1] shadow-xs overflow-hidden"
       >
-        {/* Form Header */}
-        <div className="px-5 sm:px-6 py-5 border-b border-[#f1f5f9]">
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
-            Root Cause Analysis
-          </h2>
-          <p className="text-xs font-medium text-[#64748b] mt-1">
-            Explain the root cause and corrective action for this breakdown.
-          </p>
-        </div>
+        {/* Exact PROBLEM ANALYSIS SHEET */}
+        <div className="overflow-x-auto p-1">
+          <div className="min-w-[1220px] bg-white text-black font-sans select-text">
+            {/* ==================== TOP HEADER + METADATA + FOUND AT ==================== */}
+            <table className="w-full border-collapse table-fixed">
+              <colgroup>
+                <col className="w-[14%]" />
+                <col className="w-[68%]" />
+                <col className="w-[18%]" />
+              </colgroup>
+              <tbody>
+                <tr>
+                  <td
+                    rowSpan={3}
+                    className="border border-[#d1d5db] align-middle p-2"
+                  >
+                    <img
+                      src={sankoLogo}
+                      alt="Sanko Gosei Logo"
+                      className="h-10 w-auto object-contain"
+                    />
+                  </td>
+                  <td
+                    rowSpan={3}
+                    className="border border-black text-center align-middle font-bold text-[19px] tracking-wide"
+                  >
+                    PROBLEM ANALYSIS SHEET
+                  </td>
+                  <td className="border border-black bg-[#ffff00] px-1.5 py-0.5">
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.docNo}
+                      onChange={(e) =>
+                        updateSheet({ ...sheet, docNo: e.target.value })
+                      }
+                      className={`${cellInputCls} font-medium`}
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-black bg-[#ffff00] px-1.5 py-0.5">
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.revNo}
+                      onChange={(e) =>
+                        updateSheet({ ...sheet, revNo: e.target.value })
+                      }
+                      className={`${cellInputCls} font-medium`}
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-black bg-[#ffff00] px-1.5 py-0.5">
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.revDate}
+                      onChange={(e) =>
+                        updateSheet({ ...sheet, revDate: e.target.value })
+                      }
+                      className={`${cellInputCls} font-medium`}
+                    />
+                  </td>
+                </tr>
 
-        {/* Linked Breakdown Information (auto-filled) */}
-        <div className="px-5 sm:px-6 py-5 bg-[#f8fafc] border-b border-[#f1f5f9]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#64748b]" />
-              <h3 className="text-sm font-extrabold text-[#0f172a]">
-                Breakdown Information
-              </h3>
-              <span className="px-2 py-0.5 rounded-md bg-[#e2e8f0] text-[#475569] text-[10px] font-extrabold uppercase tracking-wider">
-                Auto-filled
-              </span>
-            </div>
-            <span className="text-[11px] font-semibold text-[#64748b]">
-              Read-only · pulled from the breakdown record
-            </span>
-          </div>
+                <tr>
+                  <td className="border border-[#d1d5db] border-t-black px-2 py-1.5 text-[11px] font-bold align-middle">
+                    PROBLEM DESCRIPTION :-
+                  </td>
+                  <td className="border border-black px-1.5 py-1 align-top">
+                    <textarea
+                      rows={3}
+                      disabled={isReadOnly}
+                      value={sheet.problemDescription}
+                      onChange={(e) =>
+                        updateSheet({
+                          ...sheet,
+                          problemDescription: e.target.value,
+                        })
+                      }
+                      className={cellTextareaCls}
+                    />
+                  </td>
+                  <td
+                    rowSpan={2}
+                    className="border-2 border-black p-0 align-top"
+                  >
+                    <table className="w-full h-full border-collapse table-fixed">
+                      <tbody>
+                        <tr>
+                          <td
+                            colSpan={3}
+                            className="border-b border-black text-center text-[11px] font-medium py-1"
+                          >
+                            FOUND AT:
+                          </td>
+                        </tr>
+                        <tr>
+                          {['INCOMING', 'FINAL', 'OTHERS'].map((item) => (
+                            <td
+                              key={item}
+                              className="border-b border-r last:border-r-0 border-[#d1d5db] px-1.5 py-1 text-[10px]"
+                            >
+                              <label className="inline-flex items-center gap-1 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  disabled={isReadOnly}
+                                  checked={Boolean(sheet.foundAt[item])}
+                                  onChange={() => handleToggleFoundAt(item)}
+                                  className="w-3 h-3 accent-[#0b57d0]"
+                                />
+                                <span>{item}</span>
+                              </label>
+                            </td>
+                          ))}
+                        </tr>
+                        <tr>
+                          <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px]">
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={isReadOnly}
+                                checked={Boolean(sheet.foundAt.INPROCESS)}
+                                onChange={() =>
+                                  handleToggleFoundAt('INPROCESS')
+                                }
+                                className="w-3 h-3 accent-[#0b57d0]"
+                              />
+                              <span>INPROCESS</span>
+                            </label>
+                          </td>
+                          <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px]">
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={isReadOnly}
+                                checked={Boolean(sheet.foundAt.CUSTOMER)}
+                                onChange={() => handleToggleFoundAt('CUSTOMER')}
+                                className="w-3 h-3 accent-[#0b57d0]"
+                              />
+                              <span>CUSTOMER</span>
+                            </label>
+                          </td>
+                          <td className="px-1.5 py-1 text-[10px]">&nbsp;</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <InfoItem label="Machine Name" value={breakdown.machineName} />
-            <InfoItem label="Machine ID" value={breakdown.machineId} />
-            <InfoItem label="Breakdown ID" value={breakdown.breakdownId} />
-            <InfoItem label="Breakdown Date" value={breakdown.breakdownDate} />
-            <InfoItem label="Category" value={breakdown.category} />
-            <InfoItem label="Total Downtime" value={formatDowntime(downtimeMins)} />
-          </div>
+                <tr>
+                  <td className="border border-[#d1d5db] px-2 py-1 text-[11px] font-bold align-middle">
+                    DATE OF OCCURRENCE :-
+                  </td>
+                  <td className="border border-[#d1d5db] px-1.5 py-1 align-middle">
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.dateOfOccurrence}
+                      onChange={(e) =>
+                        updateSheet({
+                          ...sheet,
+                          dateOfOccurrence: e.target.value,
+                        })
+                      }
+                      className={cellInputCls}
+                    />
+                  </td>
+                </tr>
 
-          {breakdown.problemDescription && (
-            <div className="mt-4 pt-4 border-t border-[#e2e8f0]">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                Problem Description
-              </p>
-              <p className="text-sm font-medium text-[#334155] leading-relaxed mt-1">
-                {breakdown.problemDescription}
-              </p>
-            </div>
-          )}
-        </div>
+                <tr>
+                  <td className="border border-[#d1d5db] px-2 py-1.5 text-[11px] font-bold align-middle">
+                    TEAM MEMBERS :-
+                  </td>
+                  <td className="border border-[#d1d5db] px-1.5 py-1 align-middle">
+                    <textarea
+                      rows={2}
+                      disabled={isReadOnly}
+                      value={sheet.teamMembers}
+                      onChange={(e) =>
+                        updateSheet({ ...sheet, teamMembers: e.target.value })
+                      }
+                      className={cellTextareaCls}
+                    />
+                  </td>
+                  <td className="border border-[#d1d5db]" />
+                </tr>
+              </tbody>
+            </table>
 
-        {/* Editable RCA Details */}
-        <div className="px-5 sm:px-6 py-3 bg-white border-b border-[#f1f5f9] flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex items-center gap-2">
-            <span className="w-1 h-3.5 rounded-full bg-[#0b57d0]" />
-            <h3 className="text-sm font-extrabold text-[#0f172a]">
-              RCA Details
-            </h3>
-          </div>
-          <span className="text-[11px] font-semibold text-[#64748b]">
-            <span className="text-[#dc2626]">*</span> Required field
-          </span>
-        </div>
+            {/* ==================== PROBLEM SKETCH / PHOTO + IMMEDIATE ACTION ==================== */}
+            <div className="grid grid-cols-12 gap-3 mt-1">
+              <div className="col-span-7 border-2 border-black flex flex-col">
+                <div className="text-center text-[13px] font-bold py-1 border-b border-[#e5e7eb]">
+                  PROBLEM SKETCH / PHOTO
+                </div>
+                <div className="grid grid-cols-2 gap-4 p-3 flex-1 min-h-[170px] items-center">
+                  <div className="relative h-36 border border-dashed border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc] overflow-hidden group">
+                    <input
+                      ref={leftPhotoInputRef}
+                      type="file"
+                      accept="image/*"
+                      disabled={isReadOnly}
+                      className="hidden"
+                      onChange={(e) =>
+                        handlePhotoUpload('left', e.target.files?.[0])
+                      }
+                    />
+                    {sheet.photoLeftUrl ? (
+                      <>
+                        <img
+                          src={sheet.photoLeftUrl}
+                          alt="Problem Sketch Left"
+                          className="w-full h-full object-contain"
+                        />
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSheet({ ...sheet, photoLeftUrl: null })
+                            }
+                            title="Remove photo"
+                            className="print:hidden absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      !isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={() => leftPhotoInputRef.current?.click()}
+                          className="print:hidden flex flex-col items-center gap-1 text-[11px] text-[#64748b] hover:text-[#0b57d0] cursor-pointer"
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>Upload HMI / Problem Photo 1</span>
+                        </button>
+                      )
+                    )}
+                  </div>
 
-        <div className="px-5 sm:px-6 py-5 space-y-6">
-          {/* Failure Details */}
-          <section className="space-y-3">
-            <SectionHeading
-              title="Failure Details"
-              description="Describe what failed and what was observed."
-            />
-            <div>
-              <label
-                htmlFor="failureDetails"
-                className="block text-xs font-bold text-[#334155] mb-1.5"
-              >
-                Failure / Defect Details <span className="text-[#dc2626]">*</span>
-              </label>
-              <textarea
-                id="failureDetails"
-                rows={3}
-                disabled={isReadOnly}
-                value={formData.failureDetails}
-                onChange={(e) =>
-                  setFormData({ ...formData, failureDetails: e.target.value })
-                }
-                placeholder="Describe the failure symptoms, affected component, and operational impact..."
-                className={textareaClass}
-              />
-            </div>
-          </section>
-
-          <div className="border-t border-[#f1f5f9]" />
-
-          {/* Root Cause */}
-          <section className="space-y-4">
-            <SectionHeading
-              title="Root Cause"
-              description="Identify why the breakdown happened."
-            />
-            <div>
-              <label
-                htmlFor="why1"
-                className="block text-xs font-bold text-[#334155] mb-1.5"
-              >
-                Why Did It Happen? <span className="text-[#dc2626]">*</span>
-              </label>
-              <textarea
-                id="why1"
-                rows={3}
-                disabled={isReadOnly}
-                value={formData.why1}
-                onChange={(e) =>
-                  setFormData({ ...formData, why1: e.target.value })
-                }
-                placeholder="Explain the direct reason for the failure..."
-                className={textareaClass}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="finalRootCause"
-                className="block text-xs font-bold text-[#334155] mb-1.5"
-              >
-                Root Cause <span className="text-[#dc2626]">*</span>
-              </label>
-              <textarea
-                id="finalRootCause"
-                rows={3}
-                disabled={isReadOnly}
-                value={formData.finalRootCause}
-                onChange={(e) =>
-                  setFormData({ ...formData, finalRootCause: e.target.value })
-                }
-                placeholder="Summarize the verified fundamental root cause..."
-                className={textareaClass}
-              />
-            </div>
-          </section>
-
-          <div className="border-t border-[#f1f5f9]" />
-
-          {/* Corrective Action */}
-          <section className="space-y-4">
-            <SectionHeading
-              title="Corrective Action"
-              description="What was done to fix the issue and prevent recurrence?"
-            />
-            <div>
-              <label
-                htmlFor="permanentCountermeasure"
-                className="block text-xs font-bold text-[#334155] mb-1.5"
-              >
-                Corrective Action <span className="text-[#dc2626]">*</span>
-              </label>
-              <textarea
-                id="permanentCountermeasure"
-                rows={3}
-                disabled={isReadOnly}
-                value={formData.permanentCountermeasure}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    permanentCountermeasure: e.target.value,
-                  })
-                }
-                placeholder="Describe the permanent fix applied to eliminate recurrence..."
-                className={textareaClass}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="temporaryCountermeasure"
-                className="block text-xs font-bold text-[#334155] mb-1.5"
-              >
-                Temporary Countermeasure{' '}
-                <span className="font-medium text-[#64748b]">(Optional)</span>
-              </label>
-              <textarea
-                id="temporaryCountermeasure"
-                rows={2}
-                disabled={isReadOnly}
-                value={formData.temporaryCountermeasure}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    temporaryCountermeasure: e.target.value,
-                  })
-                }
-                placeholder="Immediate containment action taken to resume production..."
-                className={textareaClass}
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="responsiblePerson"
-                  className="block text-xs font-bold text-[#334155] mb-1.5"
-                >
-                  Responsible Person <span className="text-[#dc2626]">*</span>
-                </label>
-                <input
-                  id="responsiblePerson"
-                  type="text"
-                  disabled={isReadOnly}
-                  value={formData.responsiblePerson}
-                  onChange={(e) =>
-                    setFormData({ ...formData, responsiblePerson: e.target.value })
-                  }
-                  className={inputClass}
-                />
+                  <div className="relative h-36 border border-dashed border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc] overflow-hidden group">
+                    <input
+                      ref={rightPhotoInputRef}
+                      type="file"
+                      accept="image/*"
+                      disabled={isReadOnly}
+                      className="hidden"
+                      onChange={(e) =>
+                        handlePhotoUpload('right', e.target.files?.[0])
+                      }
+                    />
+                    {sheet.photoRightUrl ? (
+                      <>
+                        <img
+                          src={sheet.photoRightUrl}
+                          alt="Problem Sketch Right"
+                          className="w-full h-full object-contain"
+                        />
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSheet({ ...sheet, photoRightUrl: null })
+                            }
+                            title="Remove photo"
+                            className="print:hidden absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      !isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={() => rightPhotoInputRef.current?.click()}
+                          className="print:hidden flex flex-col items-center gap-1 text-[11px] text-[#64748b] hover:text-[#0b57d0] cursor-pointer"
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>Upload Sketch / Photo 2</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
               </div>
-              <div>
-                <label
-                  htmlFor="targetCompletionDate"
-                  className="block text-xs font-bold text-[#334155] mb-1.5"
-                >
-                  Target Completion Date{' '}
-                  <span className="text-[#dc2626]">*</span>
-                </label>
-                <input
-                  id="targetCompletionDate"
-                  type="date"
-                  disabled={isReadOnly}
-                  value={formData.targetCompletionDate}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      targetCompletionDate: e.target.value,
-                    })
-                  }
-                  className={inputClass}
-                />
+
+              <div className="col-span-5 border-2 border-black">
+                <table className="w-full h-full border-collapse table-fixed">
+                  <colgroup>
+                    <col className="w-[12%]" />
+                    <col className="w-[46%]" />
+                    <col className="w-[24%]" />
+                    <col className="w-[18%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="border-b border-black text-[12px] font-bold text-center">
+                      <th className="border-r border-black py-1.5 px-1">
+                        S.NO.
+                      </th>
+                      <th className="border-r border-black py-1.5 px-1">
+                        IMMEDIATE ACTION
+                      </th>
+                      <th className="border-r border-black py-1.5 px-1">
+                        RESPONSIBILITY
+                      </th>
+                      <th className="py-1.5 px-1">DATE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheet.immediateActions.map((row, idx) => (
+                      <tr
+                        key={idx}
+                        className="border-b last:border-b-0 border-black"
+                      >
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.sno}
+                            onChange={(e) =>
+                              handleImmediateActionChange(
+                                idx,
+                                'sno',
+                                e.target.value
+                              )
+                            }
+                            className={`${cellInputCls} font-bold`}
+                          />
+                        </td>
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <textarea
+                            rows={idx === 0 ? 3 : 1}
+                            disabled={isReadOnly}
+                            value={row.action}
+                            onChange={(e) =>
+                              handleImmediateActionChange(
+                                idx,
+                                'action',
+                                e.target.value
+                              )
+                            }
+                            className={cellTextareaCls}
+                          />
+                        </td>
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.responsibility}
+                            onChange={(e) =>
+                              handleImmediateActionChange(
+                                idx,
+                                'responsibility',
+                                e.target.value
+                              )
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                        <td className="px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.date}
+                            onChange={(e) =>
+                              handleImmediateActionChange(
+                                idx,
+                                'date',
+                                e.target.value
+                              )
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
-          </section>
 
-          <div className="border-t border-[#f1f5f9]" />
+            {/* ==================== 5-WHY ANALYSIS ==================== */}
+            <div className="mt-2 border border-black">
+              <table className="w-full border-collapse table-fixed">
+                <colgroup>
+                  <col className="w-[15%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[17%]" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th
+                      colSpan={6}
+                      className="border-b border-black text-center text-[12px] font-bold py-1.5"
+                    >
+                      5-WHY ANALYSIS
+                    </th>
+                  </tr>
+                  <tr className="border-b border-black text-[12px] font-bold text-center">
+                    <th className="border-r border-black py-1" />
+                    <th className="border-r border-black py-1">1</th>
+                    <th className="border-r border-black py-1">2</th>
+                    <th className="border-r border-black py-1">3</th>
+                    <th className="border-r border-black py-1">4</th>
+                    <th className="py-1">5</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-black">
+                    <td className="border-r border-black px-2 py-2 text-[11px] font-bold align-middle">
+                      OCCURRENCE
+                    </td>
+                    {sheet.fiveWhy.occurrence.map((val, idx) => (
+                      <td
+                        key={idx}
+                        className="border-r last:border-r-0 border-black p-1.5 align-middle"
+                      >
+                        <textarea
+                          rows={4}
+                          disabled={isReadOnly}
+                          value={val}
+                          onChange={(e) =>
+                            handleFiveWhyChange(
+                              'occurrence',
+                              idx,
+                              e.target.value
+                            )
+                          }
+                          className={cellTextareaCls}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="border-r border-black px-2 py-2 text-[11px] font-bold align-middle">
+                      OUTFLOW
+                    </td>
+                    {sheet.fiveWhy.outflow.map((val, idx) => (
+                      <td
+                        key={idx}
+                        className="border-r last:border-r-0 border-black p-1.5 align-middle"
+                      >
+                        <textarea
+                          rows={4}
+                          disabled={isReadOnly}
+                          value={val}
+                          onChange={(e) =>
+                            handleFiveWhyChange('outflow', idx, e.target.value)
+                          }
+                          className={cellTextareaCls}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-          {/* Optional Remarks */}
-          <section>
-            <label
-              htmlFor="engineerRemarks"
-              className="block text-xs font-bold text-[#334155] mb-1.5"
-            >
-              Additional Remarks{' '}
-              <span className="font-medium text-[#64748b]">(Optional)</span>
-            </label>
-            <textarea
-              id="engineerRemarks"
-              rows={2}
-              disabled={isReadOnly}
-              value={formData.engineerRemarks}
-              onChange={(e) =>
-                setFormData({ ...formData, engineerRemarks: e.target.value })
-              }
-              placeholder="Add any additional observations or follow-up notes..."
-              className={textareaClass}
-            />
-          </section>
+            {/* ==================== CORRECTIVE AND PREVENTIVE ACTION + VERIFICATION / CHECK POINT ==================== */}
+            <div className="grid grid-cols-12 gap-3 mt-2">
+              <div className="col-span-7 border-2 border-black">
+                <table className="w-full h-full border-collapse table-fixed">
+                  <colgroup>
+                    <col className="w-[11%]" />
+                    <col className="w-[53%]" />
+                    <col className="w-[23%]" />
+                    <col className="w-[13%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="border-b border-black text-[12px] font-bold text-center">
+                      <th className="border-r border-black py-2 px-1">S.NO.</th>
+                      <th className="border-r border-black py-2 px-1">
+                        CORRECTIVE AND PREVENTIVE ACTION
+                      </th>
+                      <th className="border-r border-black py-2 px-1">
+                        RESPONSIBILITY
+                      </th>
+                      <th className="py-2 px-1">DATE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheet.capaActions.map((row, idx) => (
+                      <tr
+                        key={idx}
+                        className="border-b last:border-b-0 border-black"
+                      >
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.sno}
+                            onChange={(e) =>
+                              handleCapaChange(idx, 'sno', e.target.value)
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <textarea
+                            rows={idx < 5 ? 3 : 1}
+                            disabled={isReadOnly}
+                            value={row.action}
+                            onChange={(e) =>
+                              handleCapaChange(idx, 'action', e.target.value)
+                            }
+                            className={cellTextareaCls}
+                          />
+                        </td>
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.responsibility}
+                            onChange={(e) =>
+                              handleCapaChange(
+                                idx,
+                                'responsibility',
+                                e.target.value
+                              )
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                        <td className="px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.date}
+                            onChange={(e) =>
+                              handleCapaChange(idx, 'date', e.target.value)
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="col-span-5 border-2 border-black">
+                <table className="w-full h-full border-collapse table-fixed">
+                  <colgroup>
+                    <col className="w-[18%]" />
+                    <col className="w-[50%]" />
+                    <col className="w-[16%]" />
+                    <col className="w-[16%]" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th
+                        colSpan={4}
+                        className="border-b border-black py-1 px-1 text-center text-[11px] font-bold"
+                      >
+                        VERIFICATION / CHECK POINT (Implementation of
+                        countermeasures in process &amp; documentation with data)
+                      </th>
+                    </tr>
+                    <tr className="border-b border-black text-[11px] font-semibold text-center">
+                      <th className="border-r border-black py-1 px-1">
+                        Process Documents
+                      </th>
+                      <th className="border-r border-black py-1 px-1">
+                        Description / Standardization
+                      </th>
+                      <th className="border-r border-black py-1 px-1">
+                        Target Date
+                      </th>
+                      <th className="py-1 px-1">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheet.verificationCheckpoints.map((row, idx) => (
+                      <tr
+                        key={idx}
+                        className="border-b last:border-b-0 border-black"
+                      >
+                        <td className="border-r border-black px-1 py-1 text-center align-middle">
+                          <textarea
+                            rows={idx === 4 ? 2 : 1}
+                            disabled={isReadOnly}
+                            value={row.processDocument}
+                            onChange={(e) =>
+                              handleVerificationChange(
+                                idx,
+                                'processDocument',
+                                e.target.value
+                              )
+                            }
+                            className={`${cellTextareaCls} text-center`}
+                          />
+                        </td>
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <textarea
+                            rows={idx < 5 ? 3 : 1}
+                            disabled={isReadOnly}
+                            value={row.description}
+                            onChange={(e) =>
+                              handleVerificationChange(
+                                idx,
+                                'description',
+                                e.target.value
+                              )
+                            }
+                            className={`${cellTextareaCls} font-semibold`}
+                          />
+                        </td>
+                        <td className="border-r border-black px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.targetDate}
+                            onChange={(e) =>
+                              handleVerificationChange(
+                                idx,
+                                'targetDate',
+                                e.target.value
+                              )
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                        <td className="px-1 py-1 align-middle">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={row.status}
+                            onChange={(e) =>
+                              handleVerificationChange(
+                                idx,
+                                'status',
+                                e.target.value
+                              )
+                            }
+                            className={cellInputCls}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* ==================== EFFECTIVENESS CHECK + HORIZONTAL DEPLOYMENT + STATUS + REVISION ==================== */}
+            <div className="mt-2 border border-black">
+              <table className="w-full border-collapse table-fixed">
+                <colgroup>
+                  <col className="w-[30%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[35%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[7.5%]" />
+                </colgroup>
+                <tbody>
+                  <tr className="border-b border-black">
+                    <td
+                      colSpan={3}
+                      className="border-r border-black text-center text-[11px] font-bold py-1"
+                    >
+                      Effectiveness Check
+                    </td>
+                    <td
+                      rowSpan={3}
+                      className="border-r border-black px-2 py-1.5 align-middle"
+                    >
+                      <textarea
+                        rows={3}
+                        disabled={isReadOnly}
+                        value={sheet.horizontalDeployment}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            horizontalDeployment: e.target.value,
+                          })
+                        }
+                        className={`${cellTextareaCls} font-bold`}
+                      />
+                    </td>
+                    <td
+                      colSpan={2}
+                      className="text-center text-[11px] font-bold py-1"
+                    >
+                      STATUS
+                    </td>
+                  </tr>
+                  <tr className="border-b border-black text-[10px]">
+                    <td className="border-r border-black text-center py-0.5">
+                      Month -1
+                    </td>
+                    <td className="border-r border-black text-center py-0.5">
+                      Month -2
+                    </td>
+                    <td className="border-r border-black text-center py-0.5">
+                      Month -3
+                    </td>
+                    <td
+                      rowSpan={2}
+                      onClick={() =>
+                        !isReadOnly &&
+                        updateSheet({ ...sheet, overallStatus: 'OPEN' })
+                      }
+                      className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${
+                        !isReadOnly ? 'cursor-pointer' : ''
+                      } ${
+                        sheet.overallStatus === 'OPEN' ? 'bg-[#eef4ff]/60' : ''
+                      }`}
+                    >
+                      OPEN – pending action verification
+                    </td>
+                    <td
+                      rowSpan={2}
+                      onClick={() =>
+                        !isReadOnly &&
+                        updateSheet({ ...sheet, overallStatus: 'CLOSED' })
+                      }
+                      className={`p-1.5 text-[10px] font-bold align-middle ${
+                        !isReadOnly ? 'cursor-pointer' : ''
+                      } ${
+                        sheet.overallStatus === 'CLOSED'
+                          ? 'bg-[#dcfce7]/60'
+                          : ''
+                      }`}
+                    >
+                      CLOSED – only after effectiveness evidence
+                    </td>
+                  </tr>
+                  <tr className="border-b border-black">
+                    <td className="border-r border-black px-1 py-1">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.effectivenessCheck.month1}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            effectivenessCheck: {
+                              ...sheet.effectivenessCheck,
+                              month1: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1 py-1">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.effectivenessCheck.month2}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            effectivenessCheck: {
+                              ...sheet.effectivenessCheck,
+                              month2: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1 py-1">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.effectivenessCheck.month3}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            effectivenessCheck: {
+                              ...sheet.effectivenessCheck,
+                              month3: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <table className="w-full border-collapse table-fixed">
+                <colgroup>
+                  <col className="w-[30%]" />
+                  <col className="w-[27%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[15%]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-black text-[11px] font-bold text-center">
+                    <th className="border-r border-black py-1 px-1">
+                      Revision No.
+                    </th>
+                    <th className="border-r border-black py-1 px-1">
+                      Revision Details
+                    </th>
+                    <th className="border-r border-black py-1 px-1">
+                      Revision Date
+                    </th>
+                    <th className="border-r border-black py-1 px-1">
+                      Revised By
+                    </th>
+                    <th className="py-1 px-1">Approved By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-black bg-[#ffff00]">
+                    <td className="border-r border-black px-1 py-1 text-center">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowYellow.revisionNo}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowYellow: {
+                              ...sheet.revisionRowYellow,
+                              revisionNo: e.target.value,
+                            },
+                          })
+                        }
+                        className={`${cellInputCls} text-center`}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1 py-1 text-center">
+                      <textarea
+                        rows={2}
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowYellow.revisionDetails}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowYellow: {
+                              ...sheet.revisionRowYellow,
+                              revisionDetails: e.target.value,
+                            },
+                          })
+                        }
+                        className={`${cellTextareaCls} text-center`}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1 py-1 text-center">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowYellow.revisionDate}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowYellow: {
+                              ...sheet.revisionRowYellow,
+                              revisionDate: e.target.value,
+                            },
+                          })
+                        }
+                        className={`${cellInputCls} text-center`}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1 py-1 text-center">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowYellow.revisedBy}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowYellow: {
+                              ...sheet.revisionRowYellow,
+                              revisedBy: e.target.value,
+                            },
+                          })
+                        }
+                        className={`${cellInputCls} text-center`}
+                      />
+                    </td>
+                    <td className="px-1 py-1 text-center">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowYellow.approvedBy}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowYellow: {
+                              ...sheet.revisionRowYellow,
+                              approvedBy: e.target.value,
+                            },
+                          })
+                        }
+                        className={`${cellInputCls} text-center`}
+                      />
+                    </td>
+                  </tr>
+
+                  <tr className="border-b border-black">
+                    <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                      <textarea
+                        rows={3}
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowCurrent.revisionNo}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowCurrent: {
+                              ...sheet.revisionRowCurrent,
+                              revisionNo: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellTextareaCls}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                      <textarea
+                        rows={3}
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowCurrent.revisionDetails}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowCurrent: {
+                              ...sheet.revisionRowCurrent,
+                              revisionDetails: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellTextareaCls}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowCurrent.revisionDate}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowCurrent: {
+                              ...sheet.revisionRowCurrent,
+                              revisionDate: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowCurrent.revisedBy}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowCurrent: {
+                              ...sheet.revisionRowCurrent,
+                              revisedBy: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                    <td className="px-1.5 py-1.5 align-middle">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.revisionRowCurrent.approvedBy}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            revisionRowCurrent: {
+                              ...sheet.revisionRowCurrent,
+                              approvedBy: e.target.value,
+                            },
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td
+                      colSpan={2}
+                      className="border-r border-black px-2 py-1.5"
+                    >
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.preparedBy}
+                        onChange={(e) =>
+                          updateSheet({ ...sheet, preparedBy: e.target.value })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                    <td
+                      colSpan={2}
+                      className="border-r border-black bg-[#ffff00] px-2 py-1.5"
+                    >
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.verifiedByHod}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            verifiedByHod: e.target.value,
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                    <td className="bg-[#ffff00] px-2 py-1.5">
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={sheet.approvedByQaHod}
+                        onChange={(e) =>
+                          updateSheet({
+                            ...sheet,
+                            approvedByQaHod: e.target.value,
+                          })
+                        }
+                        className={cellInputCls}
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         {/* Form Footer Actions */}
         {!isReadOnly && (
-          <div className="px-5 sm:px-6 py-4 bg-[#f8fafc] border-t border-[#f1f5f9] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="print:hidden px-5 sm:px-6 py-4 bg-[#f8fafc] border-t border-[#f1f5f9] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
             <p className="text-[11px] font-semibold text-[#64748b]">
-              <span className="text-[#dc2626]">*</span> Required fields must be
-              completed before submitting.
+              Save as draft to continue later, or submit the Problem Analysis
+              Sheet for Admin review.
             </p>
             <div className="flex items-center gap-2 sm:gap-3">
               <button

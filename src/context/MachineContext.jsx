@@ -156,6 +156,66 @@ export const MachineProvider = ({ children }) => {
     return res;
   };
 
+  const fetchMainMachines = useCallback(
+    () => machineService.fetchMainMachines(),
+    []
+  );
+
+  const fetchMachinesByMainMachine = useCallback(
+    (mainMachine, opts) =>
+      machineService.fetchMachinesByMainMachine(mainMachine, opts),
+    []
+  );
+
+  const fetchSubMachines = useCallback(
+    (params) => machineService.fetchSubMachines(params),
+    []
+  );
+
+  const fetchMachineSubMachines = useCallback(
+    (machineId, params) =>
+      machineService.fetchMachineSubMachines(machineId, params),
+    []
+  );
+
+  const fetchSubMachineById = useCallback(
+    (subMachineId) => machineService.fetchSubMachineById(subMachineId),
+    []
+  );
+
+  const createSubMachine = async (payload) => {
+    const created = await machineService.createSubMachine(payload);
+    await refreshMachines();
+    return created;
+  };
+
+  const createMachineSubMachine = async (machineId, payload) => {
+    const created = await machineService.createMachineSubMachine(
+      machineId,
+      payload
+    );
+    await refreshMachines();
+    return created;
+  };
+
+  const updateSubMachine = async (subMachineId, payload) => {
+    const updated = await machineService.updateSubMachine(subMachineId, payload);
+    await refreshMachines();
+    return updated;
+  };
+
+  const deleteSubMachine = async (subMachineId) => {
+    const res = await machineService.deleteSubMachine(subMachineId);
+    await refreshMachines();
+    return res;
+  };
+
+  const bulkDeleteSubMachines = async (subMachineIds = []) => {
+    const res = await machineService.bulkDeleteSubMachines(subMachineIds);
+    await refreshMachines();
+    return res;
+  };
+
   // Admin / Engineer: create a new machine inspection schedule
   const addInspectionSchedule = (schedulePayload, actor) => {
     const duplicate = findDuplicateActiveSchedule(
@@ -403,6 +463,16 @@ export const MachineProvider = ({ children }) => {
         changeMachineStatus,
         deactivateMachine,
         bulkDeleteMachines,
+        fetchMainMachines,
+        fetchMachinesByMainMachine,
+        fetchSubMachines,
+        fetchMachineSubMachines,
+        fetchSubMachineById,
+        createSubMachine,
+        createMachineSubMachine,
+        updateSubMachine,
+        deleteSubMachine,
+        bulkDeleteSubMachines,
         machineChecksheets,
         inspectionSchedules,
         inspectionTasks,

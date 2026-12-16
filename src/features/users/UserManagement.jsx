@@ -190,7 +190,6 @@ const UserManagement = () => {
       setSelectedUser(refreshedSelection);
     }
   };
-
   // Null-safe client-side search & filter
   const filteredUsers = users.filter((emp) => {
     const query = searchQuery.trim().toLowerCase();
@@ -653,11 +652,10 @@ const UserManagement = () => {
                             type="button"
                             disabled={isToggling}
                             onClick={() => handleToggleStatus(emp)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                              emp.status === 'Active'
-                                ? 'bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white'
-                                : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
-                            }`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${emp.status === 'Active'
+                              ? 'bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white'
+                              : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
+                              }`}
                           >
                             {isToggling ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1028,11 +1026,10 @@ const UserManagement = () => {
                 type="button"
                 disabled={togglingUserId === selectedUser.userId}
                 onClick={() => handleToggleStatus(selectedUser)}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                  selectedUser.status === 'Active'
-                    ? 'bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white'
-                    : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
-                }`}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${selectedUser.status === 'Active'
+                  ? 'bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white'
+                  : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
+                  }`}
               >
                 {togglingUserId === selectedUser.userId ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
