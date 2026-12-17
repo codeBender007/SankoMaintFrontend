@@ -149,16 +149,22 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const activeRole = role?.roleName || user?.roleName || null;
+  const isTechnicianRole =
+    String(activeRole || '').trim().toLowerCase() === 'technician';
+
   // Check permissions strictly against the backend permissions array
+  // Technicians no longer have access to Breakdown Management or RCA Management
   const hasPermission = useCallback(
     (permissionKey) => {
       if (!permissionKey) return true;
+      if (isTechnicianRole && String(permissionKey).startsWith('breakdowns.')) {
+        return false;
+      }
       return permissions.includes(permissionKey);
     },
-    [permissions]
+    [permissions, isTechnicianRole]
   );
-
-  const activeRole = role?.roleName || user?.roleName || null;
 
   return (
     <AuthContext.Provider

@@ -57,6 +57,7 @@ const mainMenus = [
             path: '/breakdowns',
             icon: AlertTriangle,
             permission: 'breakdowns.view',
+            excludedRoles: ['Technician'],
           },
           {
             name: 'RCA Management',
@@ -68,6 +69,7 @@ const mainMenus = [
             ],
             icon: FileText,
             anyPermissions: ['breakdowns.submit_rca', 'breakdowns.close'],
+            excludedRoles: ['Technician'],
           },
         ],
       },
@@ -86,11 +88,13 @@ const mainMenus = [
             name: 'Breakdown Management',
             path: '/assets/moulds/breakdowns',
             icon: AlertTriangle,
+            excludedRoles: ['Technician'],
           },
           {
             name: 'RCA Management',
             path: '/assets/moulds/rca',
             icon: FileText,
+            excludedRoles: ['Technician'],
           },
         ],
       },
@@ -178,7 +182,7 @@ const mainMenus = [
 const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { hasPermission, logout } = useAuth();
+  const { activeRole, hasPermission, logout } = useAuth();
 
   const handleLogout = async () => {
     setIsMobileOpen(false);
@@ -186,7 +190,15 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
     navigate('/login', { replace: true });
   };
 
+  const normalizedRole = String(activeRole || '').trim().toLowerCase();
+
   const isItemPermitted = (item) => {
+    if (
+      Array.isArray(item.excludedRoles) &&
+      item.excludedRoles.some((r) => String(r).trim().toLowerCase() === normalizedRole)
+    ) {
+      return false;
+    }
     if (Array.isArray(item.anyPermissions) && item.anyPermissions.length > 0) {
       return item.anyPermissions.some((key) => hasPermission(key));
     }

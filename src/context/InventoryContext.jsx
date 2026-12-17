@@ -55,9 +55,9 @@ export const InventoryProvider = ({ children }) => {
     }
   };
 
-  // Deduct spare parts used during a PM checklist submission and log ledger
-  const deductSparePartsForPm = ({
-    pmId,
+  // Shared helper to deduct spare parts from React state and log ledger entries
+  const deductSpareParts = ({
+    referenceId,
     machineId,
     completionDate,
     sparePartsUsed = [],
@@ -84,7 +84,7 @@ export const InventoryProvider = ({ children }) => {
           description: part.description,
           transactionType: 'Stock Deducted',
           quantity: actualDeducted,
-          reference: `${pmId} (${machineId})`,
+          reference: `${referenceId} (${machineId})`,
           dateTime: completionDate,
         });
       }
@@ -99,6 +99,34 @@ export const InventoryProvider = ({ children }) => {
     }
   };
 
+  // Deduct spare parts used during a PM checklist submission and log ledger
+  const deductSparePartsForPm = ({
+    pmId,
+    machineId,
+    completionDate,
+    sparePartsUsed = [],
+  }) =>
+    deductSpareParts({
+      referenceId: pmId,
+      machineId,
+      completionDate,
+      sparePartsUsed,
+    });
+
+  // Deduct spare parts used during a Technician breakdown repair update
+  const deductSparePartsForBreakdown = ({
+    breakdownId,
+    machineId,
+    completionDate,
+    sparePartsUsed = [],
+  }) =>
+    deductSpareParts({
+      referenceId: breakdownId,
+      machineId,
+      completionDate,
+      sparePartsUsed,
+    });
+
   return (
     <InventoryContext.Provider
       value={{
@@ -106,6 +134,7 @@ export const InventoryProvider = ({ children }) => {
         stockLedger,
         saveSparePart,
         deductSparePartsForPm,
+        deductSparePartsForBreakdown,
       }}
     >
       {children}

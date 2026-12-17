@@ -1,65 +1,15 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import {
   initialBreakdownRecords,
   calculateDowntimeMinutes,
 } from '../features/breakdowns/breakdownData';
 import { initialRcaReports } from '../features/breakdowns/rcaData';
-import { loadFromStorage, saveToStorage } from '../utils/storage';
+import {
+  loadTempBreakdowns,
+  saveTempBreakdowns,
+} from '../features/breakdowns/breakdownService';
 
 const BreakdownContext = createContext(null);
-
-const BREAKDOWNS_STORAGE_KEY = 'sanko_gosei_breakdowns_v1';
-const RCA_REPORTS_STORAGE_KEY = 'sanko_gosei_rca_reports_v1';
-
-const loadInitialBreakdowns = () => {
-  const saved = loadFromStorage(BREAKDOWNS_STORAGE_KEY, null);
-  if (!Array.isArray(saved) || saved.length === 0) {
-    return initialBreakdownRecords;
-  }
-
-  const seenIds = new Set();
-  const validRecords = [];
-  for (const item of saved) {
-    if (
-      item &&
-      typeof item === 'object' &&
-      typeof item.breakdownId === 'string' &&
-      item.breakdownId.trim() &&
-      !seenIds.has(item.breakdownId)
-    ) {
-      seenIds.add(item.breakdownId);
-      validRecords.push(item);
-    }
-  }
-
-  return validRecords.length > 0 ? validRecords : initialBreakdownRecords;
-};
-
-const loadInitialRcaReports = () => {
-  const saved = loadFromStorage(RCA_REPORTS_STORAGE_KEY, null);
-  if (!Array.isArray(saved) || saved.length === 0) {
-    return initialRcaReports;
-  }
-
-  const seenIds = new Set();
-  const validReports = [];
-  for (const item of saved) {
-    if (
-      item &&
-      typeof item === 'object' &&
-      typeof item.rcaId === 'string' &&
-      item.rcaId.trim() &&
-      typeof item.breakdownId === 'string' &&
-      item.breakdownId.trim() &&
-      !seenIds.has(item.rcaId)
-    ) {
-      seenIds.add(item.rcaId);
-      validReports.push(item);
-    }
-  }
-
-  return validReports.length > 0 ? validReports : initialRcaReports;
-};
 
 const getNextSequenceNumber = (items, idField, fallbackBase = 0) => {
   let maxNum = fallbackBase;
@@ -96,33 +46,93 @@ const formatTodayDate = () => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-// Shared React state for Breakdown Management and RCA Management with localStorage persistence
+const normalizeBreakdownRecord = (raw) => {
+  const id = raw.id || raw.breakdownId || '';
+  const date = raw.date || raw.breakdownDate || formatTodayDate();
+  const startTime =
+    raw.startTime ||
+    raw.breakdownStartTime ||
+    (raw.time ? `${date}T${raw.time}` : `${date}T00:00`);
+  const time =
+    raw.time ||
+    (String(startTime).includes('T')
+      ? String(startTime).split('T')[1].slice(0, 5)
+      : '00:00');
+  const machineNameNo =
+    raw.machineNameNo ||
+    (raw.machineId && raw.machineName
+      ? `${raw.machineId} — ${raw.machineName}`
+      : raw.machineName || raw.machineId || '');
+
+  return {
+    ...raw,
+    id,
+    breakdownId: id,
+    machineNameNo,
+    date,
+    time,
+    startTime,
+    breakdownDate: date,
+    breakdownStartTime: startTime,
+    problemDescription: raw.problemDescription || '',
+    complainBy: raw.complainBy || raw.reportedBy || '',
+    attendedBy: raw.attendedBy || raw.assignedEngineer || '',
+    correctiveAction: raw.correctiveAction || '',
+    handoverDateTime: raw.handoverDateTime || raw.actualRepairCompletionTime || '',
+    productionInchargeSig: raw.productionInchargeSig || '',
+    maintenanceInchargeSig: raw.maintenanceInchargeSig || '',
+    category: raw.category === 'Major' ? 'Major' : 'Minor',
+    status: raw.status || 'Pending Engineer Update',
+    rca: raw.rca || null,
+  };
+};
+
+// Shared React state for Breakdown Management and RCA Management
+// TODO: Replace with backend API once endpoints are ready
 export const BreakdownProvider = ({ children }) => {
-  const [breakdowns, setBreakdowns] = useState(loadInitialBreakdowns);
-  const [rcaReports, setRcaReports] = useState(loadInitialRcaReports);
+  const [initialState] = useState(() => {
+    const loaded = loadTempBreakdowns({
+      breakdowns: initialBreakdownRecords,
+      rcaReports: initialRcaReports,
+    });
+    return {
+      breakdowns: loaded.breakdowns.map(normalizeBreakdownRecord),
+      rcaReports: loaded.rcaReports,
+    };
+  });
+  const [breakdowns, setBreakdowns] = useState(initialState.breakdowns);
+  const [rcaReports, setRcaReports] = useState(initialState.rcaReports);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    saveToStorage(BREAKDOWNS_STORAGE_KEY, breakdowns);
-  }, [breakdowns]);
+    saveTempBreakdowns({ breakdowns, rcaReports });
+  }, [breakdowns, rcaReports]);
 
   useEffect(() => {
-    saveToStorage(RCA_REPORTS_STORAGE_KEY, rcaReports);
-  }, [rcaReports]);
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const addBreakdown = (newBreakdown) => {
-    setBreakdowns((prev) => [newBreakdown, ...prev]);
+    setBreakdowns((prev) => [normalizeBreakdownRecord(newBreakdown), ...prev]);
   };
 
   const updateBreakdown = (breakdownId, updates) => {
     setBreakdowns((prev) =>
       prev.map((b) =>
-        b.breakdownId === breakdownId ? { ...b, ...updates } : b
+        b.breakdownId === breakdownId || b.id === breakdownId
+          ? normalizeBreakdownRecord({ ...b, ...updates })
+          : b
       )
     );
   };
 
   const deleteBreakdown = (breakdownId) => {
-    setBreakdowns((prev) => prev.filter((b) => b.breakdownId !== breakdownId));
+    setBreakdowns((prev) =>
+      prev.filter((b) => b.breakdownId !== breakdownId && b.id !== breakdownId)
+    );
     setRcaReports((prev) => prev.filter((r) => r.breakdownId !== breakdownId));
   };
 
@@ -157,7 +167,7 @@ export const BreakdownProvider = ({ children }) => {
         b.breakdownId === normalizedReport.breakdownId
           ? {
               ...b,
-              status: isSubmit ? 'Pending Admin Approval' : 'RCA Required',
+              status: isSubmit ? 'Pending Admin Approval' : 'Pending RCA',
               rca: {
                 rootCause: normalizedReport.finalRootCause,
                 whyHappened: normalizedReport.why4 || normalizedReport.why1,
@@ -214,6 +224,7 @@ export const BreakdownProvider = ({ children }) => {
           ? {
               ...b,
               status: 'Closed',
+              actualRepairCompletionTime: closedAt,
               adminRemarks: finalAdminRemarks,
               closedBy: adminName,
               closedAt,
@@ -227,9 +238,15 @@ export const BreakdownProvider = ({ children }) => {
 
   // Helper: breakdowns eligible for RCA (downtime strictly > 30 minutes)
   const rcaEligibleBreakdowns = breakdowns.filter((b) => {
+    const isFrozen = b.status === 'Closed' || b.status === 'Resolved';
+    const frozenEnd =
+      b.status === 'Resolved'
+        ? b.handoverDateTime || b.actualRepairCompletionTime
+        : b.closedAt || b.handoverDateTime || b.actualRepairCompletionTime;
     const mins = calculateDowntimeMinutes(
-      b.breakdownStartTime,
-      b.actualRepairCompletionTime
+      b.startTime || b.breakdownStartTime,
+      isFrozen ? frozenEnd : null,
+      isFrozen ? null : nowMs
     );
     return mins !== null && mins > 30;
   });
@@ -249,6 +266,7 @@ export const BreakdownProvider = ({ children }) => {
         breakdowns,
         rcaReports,
         rcaEligibleBreakdowns,
+        nowMs,
         addBreakdown,
         updateBreakdown,
         deleteBreakdown,

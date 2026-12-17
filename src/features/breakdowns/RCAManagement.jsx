@@ -15,7 +15,11 @@ import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
 import TablePagination from '../../components/common/TablePagination';
 import { usePagination } from '../../hooks/usePagination';
-import { calculateDowntimeMinutes } from './breakdownData';
+import {
+  calculateDowntimeMinutes,
+  formatDowntime,
+  formatDateTimeDisplay,
+} from './breakdownData';
 import { RCA_STATUS_VARIANTS } from './rcaData';
 
 const RCAManagement = () => {
@@ -53,7 +57,7 @@ const RCAManagement = () => {
       (b) =>
         Boolean(currentEngineerName) &&
         (b.assignedEngineer || '').trim().toLowerCase() ===
-          currentEngineerName.toLowerCase()
+        currentEngineerName.toLowerCase()
     )
     .map((b) => {
       const linkedRca = getRcaByBreakdownId(b.breakdownId);
@@ -429,12 +433,11 @@ const RCAManagement = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
-                    <th className="py-3.5 px-5 whitespace-nowrap">RCA ID</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">Breakdown ID</th>
-                    <th className="py-3.5 px-5 whitespace-nowrap">Machine ID</th>
-                    <th className="py-3.5 px-5 whitespace-nowrap">Machine Name</th>
-                    <th className="py-3.5 px-5 whitespace-nowrap">Breakdown Date</th>
-                    <th className="py-3.5 px-5 whitespace-nowrap">Assigned Engineer</th>
+                    <th className="py-3.5 px-5 whitespace-nowrap">Machine Name / SR No</th>
+                    <th className="py-3.5 px-5 whitespace-nowrap">Start Time</th>
+                    <th className="py-3.5 px-5 whitespace-nowrap">Live / Final Downtime</th>
+                    <th className="py-3.5 px-5 whitespace-nowrap">Engineer Update</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">RCA Status</th>
                     <th className="py-3.5 px-5 text-right whitespace-nowrap">Action</th>
                   </tr>
@@ -444,28 +447,48 @@ const RCAManagement = () => {
                     const isReadOnly =
                       row.rcaStatus === 'Pending Admin Review' ||
                       row.rcaStatus === 'Closed';
+                    const hasEngineerUpdate = Boolean(
+                      row.attendedBy || row.correctiveAction || row.handoverDateTime
+                    );
                     return (
                       <tr
                         key={row.breakdownId}
                         className="hover:bg-[#f8fafc]/80 transition-colors"
                       >
                         <td className="py-3.5 px-5 font-extrabold text-[#0b57d0] whitespace-nowrap">
-                          {row.linkedRca?.rcaId || '—'}
-                        </td>
-                        <td className="py-3.5 px-5 font-bold text-[#0f172a] whitespace-nowrap">
                           {row.breakdownId}
                         </td>
-                        <td className="py-3.5 px-5 font-bold text-[#0b57d0] whitespace-nowrap">
-                          {row.machineId}
-                        </td>
-                        <td className="py-3.5 px-5 font-semibold text-[#0f172a] whitespace-nowrap">
-                          {row.machineName}
+                        <td className="py-3.5 px-5 whitespace-nowrap">
+                          <div className="font-semibold text-[#0f172a]">
+                            {row.machineId} — {row.machineName}
+                          </div>
+                          {row.machineSrNo && (
+                            <div className="text-[11px] font-medium text-[#64748b]">
+                              SR No: {row.machineSrNo}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 px-5 text-[#475569] whitespace-nowrap">
-                          {row.breakdownDate}
+                          {formatDateTimeDisplay(row.startTime || row.breakdownStartTime)}
                         </td>
-                        <td className="py-3.5 px-5 font-medium text-[#334155] whitespace-nowrap">
-                          {row.assignedEngineer}
+                        <td className="py-3.5 px-5 whitespace-nowrap">
+                          <span className="font-extrabold text-[#dc2626]">
+                            {formatDowntime(row.downtimeMins)}
+                          </span>
+                          <span className="block text-[10px] font-bold text-[#64748b]">
+                            {row.isLiveDowntime ? 'Live' : 'Final'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-5 whitespace-nowrap">
+                          {hasEngineerUpdate ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e8f8ef] text-[#15803d] text-[11px] font-bold">
+                              Completed ({row.attendedBy || 'Engineer'})
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#fef3c7] text-[#b45309] text-[11px] font-bold">
+                              Pending
+                            </span>
+                          )}
                         </td>
                         <td className="py-3.5 px-5 whitespace-nowrap">
                           <StatusBadge
@@ -484,11 +507,10 @@ const RCAManagement = () => {
                                 )}`
                               )
                             }
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              isReadOnly
-                                ? 'bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155]'
-                                : 'bg-[#0b57d0] hover:bg-[#0947ab] text-white shadow-[0_4px_12px_rgba(11,87,208,0.2)]'
-                            }`}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isReadOnly
+                              ? 'bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155]'
+                              : 'bg-[#0b57d0] hover:bg-[#0947ab] text-white shadow-[0_4px_12px_rgba(11,87,208,0.2)]'
+                              }`}
                           >
                             {isReadOnly ? (
                               <>
@@ -510,8 +532,8 @@ const RCAManagement = () => {
                   })}
                   {engineerActionPlans.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
-                        No assigned breakdowns exceeding 30 minutes of downtime found.
+                      <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
+                        No pending Major (&gt; 30 mins) breakdowns requiring RCA found.
                       </td>
                     </tr>
                   )}

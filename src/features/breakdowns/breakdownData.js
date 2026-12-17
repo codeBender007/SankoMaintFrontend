@@ -1,5 +1,5 @@
-// Dummy Breakdown Management data and helpers for Maintenance 4.0 workflow
-// Frontend-only React state (no localStorage or backend APIs)
+// Breakdown Management data and helpers for Maintenance 4.0 workflow
+// Pure React state only (no localStorage or backend APIs)
 
 export const BREAKDOWN_ROLES = [
   'Technician',
@@ -10,27 +10,28 @@ export const BREAKDOWN_ROLES = [
 
 export const BREAKDOWN_STATUSES = [
   'All Status',
-  'Reported',
-  'Assigned',
-  'Under Inspection',
-  'Under Repair',
-  'RCA Required',
-  'RCA Submitted',
-  'Pending Admin Approval',
+  'Pending Engineer Update',
+  'Pending Prod Eng Sign-off',
   'Resolved',
+  'Pending RCA',
+  'Pending Admin Approval',
   'Closed',
 ];
 
 export const BREAKDOWN_STATUS_VARIANTS = {
+  'Pending Engineer Update': 'blue',
+  'Pending Prod Eng Sign-off': 'orange',
+  Resolved: 'green',
+  'Pending RCA': 'red',
+  'Pending Admin Approval': 'orange',
+  Closed: 'green',
+  // Legacy status fallbacks
   Reported: 'blue',
   Assigned: 'blue',
   'Under Inspection': 'orange',
   'Under Repair': 'orange',
   'RCA Required': 'red',
   'RCA Submitted': 'orange',
-  'Pending Admin Approval': 'orange',
-  Resolved: 'green',
-  Closed: 'green',
 };
 
 export const PRIORITY_VARIANTS = {
@@ -54,28 +55,38 @@ export const MACHINE_CATALOG = [
 ];
 
 export const ENGINEER_OPTIONS = [
-  'Karan Mehta',
-  'Rohan Sharma',
-  'Deepak Patel',
 ];
 
-export const CATEGORY_OPTIONS = [
-  'Mechanical',
-  'Electrical',
-  'Hydraulic',
-  'Pneumatic',
-  'Tooling',
-];
+export const CATEGORY_OPTIONS = ['Minor', 'Major'];
 
 export const PRIORITY_OPTIONS = ['Critical', 'High', 'Medium', 'Low'];
 
 // Calculate downtime strictly as: Actual Repair Completion Time - Breakdown Start Time
-export const calculateDowntimeMinutes = (startIso, completionIso) => {
-  if (!startIso || !completionIso) return null;
+// When completionIso is empty and fallbackNowMs is provided, computes live elapsed minutes.
+export const calculateDowntimeMinutes = (
+  startIso,
+  completionIso,
+  fallbackNowMs = null
+) => {
+  if (!startIso) return null;
   const start = new Date(startIso).getTime();
-  const end = new Date(completionIso).getTime();
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
-  return Math.round((end - start) / 60000);
+  if (Number.isNaN(start)) return null;
+  if (completionIso) {
+    const end = new Date(completionIso).getTime();
+    if (Number.isNaN(end) || end < start) return null;
+    return Math.round((end - start) / 60000);
+  }
+  if (fallbackNowMs !== null && fallbackNowMs !== undefined) {
+    return Math.max(0, Math.round((fallbackNowMs - start) / 60000));
+  }
+  return null;
+};
+
+export const getEffectiveBreakdownCategory = (item, downtimeMins) => {
+  if (downtimeMins !== null && downtimeMins !== undefined) {
+    return downtimeMins > 30 ? 'Major' : 'Minor';
+  }
+  return item?.category === 'Major' ? 'Major' : 'Minor';
 };
 
 // Display downtime in both minutes and hours
@@ -100,30 +111,164 @@ export const formatDateTimeDisplay = (isoStr) => {
   });
 };
 
+const minutesAgoLocalIso = (minsAgo) => {
+  const d = new Date(Date.now() - minsAgo * 60000);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+};
+
 export const initialBreakdownRecords = [
   {
+    id: 'BD-2026-039',
+    breakdownId: 'BD-2026-039',
+    machineId: 'IMM-02',
+    machineName: 'Sumitomo 220T High-Speed',
+    machineNameNo: 'IMM-02 — Sumitomo 220T High-Speed',
+    plantLine: 'Plant 1 • Line A - Automotive',
+    date: '2026-12-17',
+    time: '09:00',
+    startTime: '2026-12-17T09:00',
+    breakdownDate: '2026-12-17',
+    breakdownStartTime: '2026-12-17T09:00',
+    actualRepairCompletionTime: '2026-12-17T09:15',
+    problemDescription:
+      'Ejector blow valve air regulator pressure fluctuation causing intermittent part drop.',
+    complainBy: 'Priya Deshmukh',
+    attendedBy: 'Rohan Sharma',
+    correctiveAction:
+      'Replaced FRL diaphragm seal and verified steady 6 Bar air supply.',
+    handoverDateTime: '2026-12-17 09:15',
+    productionInchargeSig: 'Priya Deshmukh',
+    maintenanceInchargeSig: 'Rohan Sharma',
+    category: 'Minor',
+    status: 'Resolved',
+    assignedEngineer: 'Rohan Sharma',
+    rca: null,
+    adminRemarks: '',
+    closedBy: '',
+    closedAt: '',
+  },
+  {
+    id: 'BD-2026-042',
+    breakdownId: 'BD-2026-042',
+    machineId: 'IMM-01',
+    machineName: 'Toshiba 180T Injection',
+    machineNameNo: 'IMM-01 — Toshiba 180T Injection',
+    plantLine: 'Plant 1 • Line A - Automotive',
+    date: '2026-12-17',
+    time: '10:10',
+    startTime: '2026-12-17T10:10',
+    breakdownDate: '2026-12-17',
+    breakdownStartTime: '2026-12-17T10:10',
+    actualRepairCompletionTime: '2026-12-17T10:35',
+    problemDescription:
+      'Hopper loader vacuum sensor false-tripping during resin feed cycle.',
+    complainBy: 'Priya Deshmukh',
+    attendedBy: 'Karan Mehta',
+    correctiveAction:
+      'Cleaned capacitive level sensor lens, re-calibrated sensitivity, and tested 5 feed cycles.',
+    handoverDateTime: '2026-12-17 10:35',
+    productionInchargeSig: 'Priya Deshmukh',
+    maintenanceInchargeSig: 'Karan Mehta',
+    category: 'Minor',
+    status: 'Resolved',
+    assignedEngineer: 'Karan Mehta',
+    rca: null,
+    adminRemarks: '',
+    closedBy: '',
+    closedAt: '',
+  },
+  {
+    id: 'BD-2026-043',
+    breakdownId: 'BD-2026-043',
+    machineId: 'IMM-03',
+    machineName: 'Fanuc Roboshot 150T',
+    machineNameNo: 'IMM-03 — Fanuc Roboshot 150T',
+    plantLine: 'Plant 1 • Line A - Automotive',
+    date: minutesAgoLocalIso(45).slice(0, 10),
+    time: minutesAgoLocalIso(45).slice(11, 16),
+    startTime: minutesAgoLocalIso(45),
+    breakdownDate: minutesAgoLocalIso(45).slice(0, 10),
+    breakdownStartTime: minutesAgoLocalIso(45),
+    actualRepairCompletionTime: '',
+    problemDescription:
+      'Safety gate interlock cam misaligned causing intermittent mold-close cycle abort.',
+    complainBy: 'Priya Deshmukh',
+    attendedBy: '',
+    correctiveAction: '',
+    handoverDateTime: '',
+    productionInchargeSig: '',
+    maintenanceInchargeSig: '',
+    category: 'Major',
+    status: 'Pending Engineer Update',
+    assignedEngineer: 'Rohan Sharma',
+    rca: null,
+    adminRemarks: '',
+    closedBy: '',
+    closedAt: '',
+  },
+  {
+    id: 'BD-2026-040',
+    breakdownId: 'BD-2026-040',
+    machineId: 'IMM-08',
+    machineName: 'Sumitomo 180T Electric',
+    machineNameNo: 'IMM-08 — Sumitomo 180T Electric',
+    plantLine: 'Plant 1 • Line D - Precision Gear',
+    date: minutesAgoLocalIso(65).slice(0, 10),
+    time: minutesAgoLocalIso(65).slice(11, 16),
+    startTime: minutesAgoLocalIso(65),
+    breakdownDate: minutesAgoLocalIso(65).slice(0, 10),
+    breakdownStartTime: minutesAgoLocalIso(65),
+    actualRepairCompletionTime: minutesAgoLocalIso(0),
+    problemDescription:
+      'Barrel Heater Zone-2 K-type thermocouple open circuit alarm halting injection cycle.',
+    complainBy: 'Priya Deshmukh',
+    attendedBy: 'Karan Mehta',
+    correctiveAction:
+      'Installed new K-type thermocouple (SP-302) and tightened ceramic terminal block.',
+    handoverDateTime: minutesAgoLocalIso(0).replace('T', ' '),
+    productionInchargeSig: 'Priya Deshmukh',
+    maintenanceInchargeSig: 'Karan Mehta',
+    category: 'Major',
+    status: 'Pending RCA',
+    assignedEngineer: 'Karan Mehta',
+    rca: null,
+    adminRemarks: '',
+    closedBy: '',
+    closedAt: '',
+  },
+  {
+    id: 'BD-2026-041',
     breakdownId: 'BD-2026-041',
     machineId: 'IMM-04',
     machineName: 'Toshiba 250T Servo',
+    machineNameNo: 'IMM-04 — Toshiba 250T Servo',
     plantLine: 'Plant 1 • Line B - Interior Trim',
-    breakdownDate: '2026-11-20',
-    breakdownStartTime: '2026-11-20T10:15',
-    repairStartTime: '2026-11-20T10:35',
-    actualRepairCompletionTime: '2026-11-20T12:35',
-    category: 'Hydraulic',
-    priority: 'Critical',
+    date: minutesAgoLocalIso(90).slice(0, 10),
+    time: minutesAgoLocalIso(90).slice(11, 16),
+    startTime: minutesAgoLocalIso(90),
+    breakdownDate: minutesAgoLocalIso(90).slice(0, 10),
+    breakdownStartTime: minutesAgoLocalIso(90),
+    actualRepairCompletionTime: minutesAgoLocalIso(0),
     problemDescription:
       'Main proportional pressure valve solenoid coil overheated causing sudden clamping pressure drop.',
-    reportedBy: 'Suresh Nair',
-    reportedByRole: 'Technician',
-    assignedEngineer: 'Karan Mehta',
+    complainBy: 'Priya Deshmukh',
+    attendedBy: 'Karan Mehta',
+    correctiveAction:
+      'Replaced failed 24V solenoid coil (SP-512) and air-cleaned oil cooler fins.',
+    handoverDateTime: minutesAgoLocalIso(0).replace('T', ' '),
+    productionInchargeSig: 'Priya Deshmukh',
+    maintenanceInchargeSig: 'Karan Mehta',
+    category: 'Major',
     status: 'Pending Admin Approval',
-    engineerRemarks:
-      'Replaced 24V proportional pressure relief solenoid coil (SP-512) and verified clamping pressure stability at 145 Bar.',
-    imageName: 'IMM04_SOLENOID_VALVE.JPG',
-    imageUrl: null,
+    assignedEngineer: 'Karan Mehta',
     rca: {
-      rootCause: 'Proportional pressure valve 24V solenoid coil insulation degradation.',
+      rootCause:
+        'Proportional pressure valve 24V solenoid coil insulation degradation.',
       whyHappened:
         'Extended high-duty clamping cycles combined with clogged oil cooler fins caused elevated hydraulic manifold heat.',
       correctiveAction:
@@ -131,148 +276,10 @@ export const initialBreakdownRecords = [
       preventiveAction:
         'Add bi-weekly infrared thermal check of solenoid coils and cooler fin cleaning to PM checklist.',
       responsiblePerson: 'Karan Mehta',
-      rcaDate: '2026-11-20',
-      engineerRemarks: 'Submitted to Plant Admin for final verification and closure.',
+      rcaDate: minutesAgoLocalIso(0).slice(0, 10),
+      engineerRemarks:
+        'Submitted to Plant Admin for final verification and closure.',
     },
-    adminRemarks: '',
-    closedBy: '',
-    closedAt: '',
-  },
-  {
-    breakdownId: 'BD-2026-040',
-    machineId: 'IMM-08',
-    machineName: 'Sumitomo 180T Electric',
-    plantLine: 'Plant 1 • Line D - Precision Gear',
-    breakdownDate: '2026-11-20',
-    breakdownStartTime: '2026-11-20T11:40',
-    repairStartTime: '2026-11-20T11:55',
-    actualRepairCompletionTime: '2026-11-20T12:35',
-    category: 'Electrical',
-    priority: 'High',
-    problemDescription:
-      'Barrel Heater Zone-2 K-type thermocouple open circuit alarm halting injection cycle.',
-    reportedBy: 'Priya Deshmukh',
-    reportedByRole: 'Production Engineer',
-    assignedEngineer: 'Karan Mehta',
-    status: 'RCA Required',
-    engineerRemarks:
-      'Replaced faulty thermocouple sensor (SP-302) and verified Zone-2 stabilization at 220 °C. Downtime exceeded 30 minutes; RCA pending submission.',
-    imageName: 'IMM08_THERMOCOUPLE_ALARM.JPG',
-    imageUrl: null,
-    rca: null,
-    adminRemarks: '',
-    closedBy: '',
-    closedAt: '',
-  },
-  {
-    breakdownId: 'BD-2026-039',
-    machineId: 'IMM-02',
-    machineName: 'Sumitomo 220T High-Speed',
-    plantLine: 'Plant 1 • Line A - Automotive',
-    breakdownDate: '2026-11-19',
-    breakdownStartTime: '2026-11-19T15:10',
-    repairStartTime: '2026-11-19T15:15',
-    actualRepairCompletionTime: '2026-11-19T15:35',
-    category: 'Pneumatic',
-    priority: 'Medium',
-    problemDescription:
-      'Ejector blow valve air regulator pressure fluctuation causing intermittent part drop.',
-    reportedBy: 'Suresh Nair',
-    reportedByRole: 'Technician',
-    assignedEngineer: 'Rohan Sharma',
-    status: 'Resolved',
-    engineerRemarks:
-      'Replaced damaged FRL diaphragm seal and verified 6 Bar line pressure within 25 minutes.',
-    imageName: '',
-    imageUrl: null,
-    rca: null,
-    adminRemarks: '',
-    closedBy: '',
-    closedAt: '',
-  },
-  {
-    breakdownId: 'BD-2026-038',
-    machineId: 'IMM-06',
-    machineName: 'JSW 450T Heavy Mold',
-    plantLine: 'Plant 1 • Line C - Bumper Line',
-    breakdownDate: '2026-11-18',
-    breakdownStartTime: '2026-11-18T09:20',
-    repairStartTime: '2026-11-18T09:35',
-    actualRepairCompletionTime: '2026-11-18T11:05',
-    category: 'Tooling',
-    priority: 'Critical',
-    problemDescription:
-      'Hot runner gate pin sticking on cavity #2 causing short-shot molding defects.',
-    reportedBy: 'Priya Deshmukh',
-    reportedByRole: 'Production Engineer',
-    assignedEngineer: 'Rohan Sharma',
-    status: 'Closed',
-    engineerRemarks:
-      'Cleaned carbonized resin from valve bushing #2, polished pin, and verified 10 consecutive trial shots.',
-    imageName: 'IMM06_GATE_PIN_CLEANED.JPG',
-    imageUrl: null,
-    rca: {
-      rootCause: 'Carbonized resin buildup inside hot runner valve bushing #2.',
-      whyHappened:
-        'Purge cycle was skipped during prior grade changeover, leaving residual polymer at 265 °C.',
-      correctiveAction: 'Dismantled hot half, cleaned bushing, and polished gate pin.',
-      preventiveAction:
-        'Enforce mandatory purge checklist sign-off before every resin grade changeover.',
-      responsiblePerson: 'Rohan Sharma',
-      rcaDate: '2026-11-18',
-      engineerRemarks: 'Trial parts cleared by QC; submitted to Admin.',
-    },
-    adminRemarks:
-      'RCA reviewed and changeover SOP updated across Line C. Case formally closed.',
-    closedBy: 'Rajesh Kumar (Admin)',
-    closedAt: '2026-11-18 16:20',
-  },
-  {
-    breakdownId: 'BD-2026-042',
-    machineId: 'IMM-01',
-    machineName: 'Toshiba 180T Injection',
-    plantLine: 'Plant 1 • Line A - Automotive',
-    breakdownDate: '2026-11-21',
-    breakdownStartTime: '2026-11-21T08:45',
-    repairStartTime: '',
-    actualRepairCompletionTime: '',
-    category: 'Mechanical',
-    priority: 'High',
-    problemDescription:
-      'Abnormal knocking noise near toggle link lubrication manifold during mold closing stroke.',
-    reportedBy: 'Suresh Nair',
-    reportedByRole: 'Technician',
-    assignedEngineer: 'Unassigned',
-    status: 'Reported',
-    engineerRemarks: '',
-    imageName: '',
-    imageUrl: null,
-    rca: null,
-    adminRemarks: '',
-    closedBy: '',
-    closedAt: '',
-  },
-  {
-    breakdownId: 'BD-2026-043',
-    machineId: 'IMM-05',
-    machineName: 'Nissei 350T Precision',
-    plantLine: 'Plant 1 • Line B - Interior Trim',
-    breakdownDate: '2026-11-21',
-    breakdownStartTime: '2026-11-21T09:10',
-    repairStartTime: '2026-11-21T09:25',
-    actualRepairCompletionTime: '',
-    category: 'Hydraulic',
-    priority: 'Medium',
-    problemDescription:
-      'Slow screw recovery pressure during high-viscosity ABS molding batch.',
-    reportedBy: 'Priya Deshmukh',
-    reportedByRole: 'Production Engineer',
-    assignedEngineer: 'Karan Mehta',
-    status: 'Under Repair',
-    engineerRemarks: 'Checking back-pressure relief cartridge and hydraulic motor drain line.',
-    imageName: '',
-    imageUrl: null,
-    rca: null,
     adminRemarks: '',
     closedBy: '',
     closedAt: '',

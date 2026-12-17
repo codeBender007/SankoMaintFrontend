@@ -30,14 +30,20 @@ import MouldBreakdownPage from '../features/assets/moulds/MouldBreakdownPage';
 import MouldRCAPage from '../features/assets/moulds/MouldRCAPage';
 
 // Route-level permission guard driven by backend permissions in AuthContext
-const PermissionRoute = ({ permission, anyPermissions, children }) => {
+const PermissionRoute = ({ permission, anyPermissions, excludedRoles, children }) => {
   const { activeRole, hasPermission } = useAuth();
   const navigate = useNavigate();
 
+  const normalizedRole = String(activeRole || '').trim().toLowerCase();
+  const isRoleExcluded =
+    Array.isArray(excludedRoles) &&
+    excludedRoles.some((r) => String(r).trim().toLowerCase() === normalizedRole);
+
   const isAllowed =
-    Array.isArray(anyPermissions) && anyPermissions.length > 0
+    !isRoleExcluded &&
+    (Array.isArray(anyPermissions) && anyPermissions.length > 0
       ? anyPermissions.some((key) => hasPermission(key))
-      : hasPermission(permission);
+      : hasPermission(permission));
 
   if (isAllowed) {
     return children;
@@ -119,7 +125,7 @@ const AppRoutes = () => (
         <Route
           path="/assets/moulds/breakdowns"
           element={
-            <PermissionRoute permission="breakdowns.view">
+            <PermissionRoute permission="breakdowns.view" excludedRoles={['Technician']}>
               <MouldBreakdownPage />
             </PermissionRoute>
           }
@@ -129,6 +135,7 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               anyPermissions={['breakdowns.submit_rca', 'breakdowns.close']}
+              excludedRoles={['Technician']}
             >
               <MouldRCAPage />
             </PermissionRoute>
@@ -185,7 +192,7 @@ const AppRoutes = () => (
         <Route
           path="/breakdowns"
           element={
-            <PermissionRoute permission="breakdowns.view">
+            <PermissionRoute permission="breakdowns.view" excludedRoles={['Technician']}>
               <BreakdownManagement />
             </PermissionRoute>
           }
@@ -195,6 +202,7 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               anyPermissions={['breakdowns.submit_rca', 'breakdowns.close']}
+              excludedRoles={['Technician']}
             >
               <RCAManagement />
             </PermissionRoute>
@@ -203,7 +211,7 @@ const AppRoutes = () => (
         <Route
           path="/breakdowns/rca/form"
           element={
-            <PermissionRoute permission="breakdowns.submit_rca">
+            <PermissionRoute permission="breakdowns.submit_rca" excludedRoles={['Technician']}>
               <RCAForm />
             </PermissionRoute>
           }
@@ -213,6 +221,7 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               anyPermissions={['breakdowns.submit_rca', 'breakdowns.close']}
+              excludedRoles={['Technician']}
             >
               <RCAReportView />
             </PermissionRoute>
