@@ -287,7 +287,7 @@ export const BreakdownProvider = ({ children }) => {
     return normalizedReport;
   };
 
-  // Admin: Approve RCA & close the underlying breakdown via PATCH /api/breakdowns/{id}/close
+  // Admin: Approve & Close RCA (unlocks Production Engineer final sign-off for Major breakdowns)
   const approveAndCloseRca = async (
     rcaId,
     adminRemarks = '',
@@ -300,13 +300,13 @@ export const BreakdownProvider = ({ children }) => {
 
     const finalAdminRemarks =
       (adminRemarks || '').trim() ||
-      'Root cause analysis and corrective/preventive actions verified. Formally closed by Admin.';
+      'Root cause analysis and corrective/preventive actions verified. Approved by Admin.';
 
-    const result = await closeBreakdown(targetReport.breakdownId, {
+    await updateBreakdown(targetReport.breakdownId, {
       adminRemarks: finalAdminRemarks,
     });
 
-    const closedAt = result?.breakdown?.closedAt || formatNowTimestamp();
+    const closedAt = formatNowTimestamp();
 
     setRcaReports((prev) =>
       prev.map((r) =>
@@ -315,7 +315,7 @@ export const BreakdownProvider = ({ children }) => {
               ...r,
               status: 'Closed',
               adminRemarks: finalAdminRemarks,
-              closedBy: result?.breakdown?.closedBy || adminName,
+              closedBy: adminName,
               closedAt,
             }
           : r
@@ -325,7 +325,70 @@ export const BreakdownProvider = ({ children }) => {
     return true;
   };
 
-  const visibleBreakdowns = isAuthenticated && canViewBreakdowns ? breakdowns : [];
+  const mergeBreakdownWithRca = (b, rcaList) => {
+    const linked = rcaList.find((r) => r.breakdownId === b.breakdownId);
+    if (!linked) return b;
+
+    const rcaSummary = {
+      rootCause: linked.finalRootCause,
+      whyHappened: linked.why4 || linked.why1,
+      correctiveAction: linked.permanentCountermeasure,
+      preventiveAction: linked.preventionPlan,
+      responsiblePerson: linked.responsiblePerson,
+      rcaDate: linked.submissionDate || formatTodayDate(),
+      engineerRemarks: linked.engineerRemarks,
+    };
+
+    if (b.status === 'Closed') {
+      return { ...b, rca: rcaSummary };
+    }
+
+    if (linked.status === 'Pending Admin Review') {
+      return {
+        ...b,
+        status: 'Pending Admin Approval',
+        rca: rcaSummary,
+      };
+    }
+
+    if (linked.status === 'Closed') {
+      if (b.productionInchargeSig) {
+        return {
+          ...b,
+          status: 'Closed',
+          adminRemarks: b.adminRemarks || linked.adminRemarks || '',
+          closedBy: b.closedBy || linked.closedBy || '',
+          closedAt: b.closedAt || linked.closedAt || '',
+          rca: rcaSummary,
+        };
+      }
+      return {
+        ...b,
+        status:
+          b.status === 'Pending Engineer Update'
+            ? b.status
+            : 'Pending Prod Eng Sign-off',
+        adminRemarks: b.adminRemarks || linked.adminRemarks || '',
+        rca: rcaSummary,
+      };
+    }
+
+    if (linked.status === 'Draft') {
+      return {
+        ...b,
+        status:
+          b.status === 'Pending Engineer Update' ? b.status : 'Pending RCA',
+        rca: rcaSummary,
+      };
+    }
+
+    return { ...b, rca: rcaSummary };
+  };
+
+  const visibleBreakdowns =
+    isAuthenticated && canViewBreakdowns
+      ? breakdowns.map((b) => mergeBreakdownWithRca(b, rcaReports))
+      : [];
 
   // Helper: breakdowns eligible for RCA (> 30 minutes / Major, not yet Closed/Resolved)
   const rcaEligibleBreakdowns = visibleBreakdowns.filter((b) => {

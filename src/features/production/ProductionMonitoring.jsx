@@ -27,11 +27,11 @@ const PRODUCTION_PLANS_STORAGE_KEY = 'sanko_gosei_production_plans_v1';
 const isValidMonitoringRecord = (item) =>
   Boolean(
     item &&
-      typeof item === 'object' &&
-      typeof item.id === 'string' &&
-      item.id.trim() &&
-      typeof item.machineId === 'string' &&
-      item.machineId.trim()
+    typeof item === 'object' &&
+    typeof item.id === 'string' &&
+    item.id.trim() &&
+    typeof item.machineId === 'string' &&
+    item.machineId.trim()
   );
 
 const loadInitialMonitoringRecords = () => {

@@ -379,7 +379,7 @@ const RCAManagement = () => {
                   {adminRegisterRows.length === 0 && (
                     <tr>
                       <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
-                        No submitted RCA reports match your current filters.
+                        Pending Engineer RCA submission — no submitted RCA reports yet.
                       </td>
                     </tr>
                   )}

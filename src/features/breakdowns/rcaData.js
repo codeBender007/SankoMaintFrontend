@@ -116,22 +116,19 @@ export const initialRcaReports = [
   },
 ];
 
-export const createEmptyRcaDraft = (breakdown, nextRcaId, engineerName) => ({
+export const createEmptyRcaDraft = (breakdown, nextRcaId, engineerName = '') => ({
   rcaId: nextRcaId,
   breakdownId: breakdown.breakdownId,
-  productName: breakdown.machineName,
+  productName: breakdown.machineName || '',
   status: 'Draft',
-  submittedBy:
-    breakdown.assignedEngineer && breakdown.assignedEngineer !== 'Unassigned'
-      ? breakdown.assignedEngineer
-      : engineerName,
+  submittedBy: engineerName || '',
   submissionDate: '',
   targetDate: '',
-  problemDescription: breakdown.problemDescription || '',
-  breakdownCategory: breakdown.category || 'Mechanical',
+  problemDescription: '',
+  breakdownCategory: '',
   failureDetails: '',
-  defectImageName: breakdown.imageName || '',
-  defectImageUrl: breakdown.imageUrl || null,
+  defectImageName: '',
+  defectImageUrl: null,
   why1: '',
   why2: '',
   why3: '',
@@ -139,10 +136,7 @@ export const createEmptyRcaDraft = (breakdown, nextRcaId, engineerName) => ({
   finalRootCause: '',
   temporaryCountermeasure: '',
   permanentCountermeasure: '',
-  responsiblePerson:
-    breakdown.assignedEngineer && breakdown.assignedEngineer !== 'Unassigned'
-      ? breakdown.assignedEngineer
-      : engineerName,
+  responsiblePerson: '',
   targetCompletionDate: '',
   inspectionControlPlan: '',
   processControlPlan: '',
@@ -153,7 +147,7 @@ export const createEmptyRcaDraft = (breakdown, nextRcaId, engineerName) => ({
   afterImageUrl: null,
   preventionImageName: '',
   preventionImageUrl: null,
-  engineerRemarks: breakdown.engineerRemarks || '',
+  engineerRemarks: '',
   adminRemarks: '',
   closedBy: '',
   closedAt: '',

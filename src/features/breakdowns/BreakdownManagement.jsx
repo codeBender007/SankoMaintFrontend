@@ -15,6 +15,7 @@ import {
   Wrench,
   RefreshCw,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
@@ -327,6 +328,12 @@ const BreakdownManagement = () => {
   // Step 3: Production Engineer (or Admin) opens Breakdown Call Slip for final sign-off
   const handleOpenProdSignoff = (item) => {
     if (!isProductionEngineerRole && !isAdmin) return;
+    const isItemMajor =
+      Boolean(item.requiresRca) || item.category === 'Major';
+    const linkedRca = getRcaByBreakdownId(item.breakdownId);
+    if (isItemMajor && linkedRca?.status !== 'Closed') {
+      return;
+    }
     const currentUserName = user?.fullName || user?.name || '';
     setSlipError('');
     setCallSlipMode('prod_signoff');
@@ -410,14 +417,16 @@ const BreakdownManagement = () => {
             (reportForm.attendedBy || targetItem.attendedBy || '').trim() ||
             currentUserName,
         });
+        const requiresRcaFlow = Boolean(res?.breakdown?.requiresRca);
         handleCloseCallSlipModal();
         notify({
           type: 'success',
           title: 'Engineer Update Submitted',
-          message:
-            res?.message ||
-            `${editingBreakdownId} sent for Production Engineer sign-off.`,
-          roles: ['Production Engineer', 'Admin'],
+          message: requiresRcaFlow
+            ? `${editingBreakdownId} repair saved (> 30 mins). Waiting for RCA & Admin Approval before Production Engineer sign-off.`
+            : res?.message ||
+              `${editingBreakdownId} sent for Production Engineer sign-off.`,
+          roles: ['Production Engineer', 'Engineer', 'Admin'],
           route: '/breakdowns',
         });
       } catch (err) {
@@ -676,15 +685,15 @@ const BreakdownManagement = () => {
               </div>
 
               {(searchQuery || selectedDate) && (
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
             </div>
 
             <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold">
@@ -743,6 +752,22 @@ const BreakdownManagement = () => {
                   item.status === 'Under Repair';
                 const isAwaitingProdSignoff =
                   item.status === 'Pending Prod Eng Sign-off';
+                const isMajorBreakdown =
+                  exceeds30 || effectiveCategory === 'Major';
+                const isRcaApproved = linkedRca?.status === 'Closed';
+                const isWaitingRcaApproval =
+                  isMajorBreakdown &&
+                  !isRcaApproved &&
+                  item.status !== 'Closed' &&
+                  item.status !== 'Resolved' &&
+                  (isAwaitingProdSignoff ||
+                    item.status === 'Pending Admin Approval' ||
+                    item.status === 'Pending RCA');
+                const canProdSignOff =
+                  isAwaitingProdSignoff && (!isMajorBreakdown || isRcaApproved);
+                const displayedStatus = isWaitingRcaApproval
+                  ? 'Waiting for RCA & Admin Approval'
+                  : item.status;
 
                 return (
                   <tr
@@ -803,8 +828,10 @@ const BreakdownManagement = () => {
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <StatusBadge
-                        status={item.status}
-                        variant={BREAKDOWN_STATUS_VARIANTS[item.status] || 'blue'}
+                        status={displayedStatus}
+                        variant={
+                          BREAKDOWN_STATUS_VARIANTS[displayedStatus] || 'blue'
+                        }
                         showDot
                         className="px-2.5 py-0.5 text-xs"
                       />
@@ -822,7 +849,7 @@ const BreakdownManagement = () => {
                       )}
 
                       {(isProductionEngineerRole || isAdmin) &&
-                        isAwaitingProdSignoff && (
+                        canProdSignOff && (
                           <button
                             type="button"
                             onClick={() => handleOpenProdSignoff(item)}
@@ -831,6 +858,14 @@ const BreakdownManagement = () => {
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Sign Off Slip</span>
                           </button>
+                        )}
+
+                      {(isProductionEngineerRole || isAdmin) &&
+                        isWaitingRcaApproval && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f1f5f9] text-[#64748b] text-[11px] font-bold">
+                            <Lock className="w-3 h-3" />
+                            <span>Waiting for RCA &amp; Admin Approval</span>
+                          </span>
                         )}
 
                       {item.status !== 'Closed' &&

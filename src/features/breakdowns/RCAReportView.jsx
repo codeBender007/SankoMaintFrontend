@@ -20,13 +20,21 @@ const RCAReportView = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rcaIdParam = searchParams.get('rcaId');
+  const breakdownIdParam = searchParams.get('breakdownId');
 
   const { user, hasPermission } = useAuth();
   const { breakdowns, rcaReports, approveAndCloseRca } = useBreakdowns();
   const { notify } = useNotifications();
 
-  const report =
-    rcaReports.find((r) => r.rcaId === rcaIdParam) || rcaReports[0] || null;
+  const matchedReport = rcaIdParam
+    ? rcaReports.find((r) => r.rcaId === rcaIdParam) || null
+    : breakdownIdParam
+      ? rcaReports.find((r) => r.breakdownId === breakdownIdParam) || null
+      : null;
+
+  const isUnsubmittedOrMissing =
+    !matchedReport || matchedReport.status === 'Draft';
+  const report = isUnsubmittedOrMissing ? null : matchedReport;
   const breakdown = report
     ? breakdowns.find((b) => b.breakdownId === report.breakdownId) || null
     : null;
@@ -39,8 +47,11 @@ const RCAReportView = () => {
   if (!report) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-4">
-        <p className="text-sm font-semibold text-[#64748b]">
-          RCA Report not found.
+        <p className="text-sm font-bold text-[#0f172a]">
+          Pending Engineer RCA submission
+        </p>
+        <p className="text-xs font-medium text-[#64748b]">
+          No submitted Problem Analysis Sheet is available for Admin review yet.
         </p>
         <button
           type="button"
@@ -75,9 +86,9 @@ const RCAReportView = () => {
         notify({
           type: 'success',
           title: 'RCA Approved & Closed',
-          message: `RCA Report ${report.rcaId} for ${report.breakdownId} approved and closed.`,
+          message: `RCA Report ${report.rcaId} for ${report.breakdownId} approved. Production Engineer final sign-off is now unlocked.`,
           roles: ['Admin', 'Engineer', 'Production Engineer'],
-          route: '/breakdowns/rca',
+          route: '/breakdowns',
         });
       }
     } catch (err) {
@@ -128,7 +139,8 @@ const RCAReportView = () => {
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
             RCA Report {report.rcaId} has been formally approved and closed.
-            Breakdown {report.breakdownId} is now closed.
+            Production Engineer final sign-off is now unlocked for breakdown{' '}
+            {report.breakdownId}.
           </span>
         </div>
       )}

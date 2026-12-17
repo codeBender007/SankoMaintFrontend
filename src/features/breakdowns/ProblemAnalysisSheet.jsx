@@ -747,10 +747,13 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                 </td>
                 <td
                   rowSpan={3}
-                  className="border-r border-black px-2 py-1.5 align-middle"
+                  className="border-r border-black px-2 py-1.5 align-top"
                 >
+                  <div className="text-[11px] font-bold text-black mb-0.5">
+                    Horizontal Deployment -
+                  </div>
                   <textarea
-                    rows={3}
+                    rows={2}
                     disabled={isReadOnly}
                     value={sheet.horizontalDeployment}
                     onChange={(e) =>
@@ -783,24 +786,32 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                   rowSpan={2}
                   onClick={() =>
                     !isReadOnly &&
-                    updateSheet({ ...sheet, overallStatus: 'OPEN' })
+                    updateSheet({
+                      ...sheet,
+                      overallStatus:
+                        sheet.overallStatus === 'OPEN' ? '' : 'OPEN',
+                    })
                   }
                   className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${!isReadOnly ? 'cursor-pointer' : ''
                     } ${sheet.overallStatus === 'OPEN' ? 'bg-[#eef4ff]/60' : ''}`}
                 >
-                  OPEN – pending action verification
+                  OPEN -
                 </td>
                 <td
                   rowSpan={2}
                   onClick={() =>
                     !isReadOnly &&
-                    updateSheet({ ...sheet, overallStatus: 'CLOSED' })
+                    updateSheet({
+                      ...sheet,
+                      overallStatus:
+                        sheet.overallStatus === 'CLOSED' ? '' : 'CLOSED',
+                    })
                   }
                   className={`p-1.5 text-[10px] font-bold align-middle ${!isReadOnly ? 'cursor-pointer' : ''
                     } ${sheet.overallStatus === 'CLOSED' ? 'bg-[#dcfce7]/60' : ''
                     }`}
                 >
-                  CLOSED – only after effectiveness evidence
+                  CLOSED -
                 </td>
               </tr>
               <tr className="border-b border-black">
@@ -1059,46 +1070,61 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
 
               <tr>
                 <td colSpan={2} className="border-r border-black px-2 py-1.5">
-                  <input
-                    type="text"
-                    disabled={isReadOnly}
-                    value={sheet.preparedBy}
-                    onChange={(e) =>
-                      updateSheet({ ...sheet, preparedBy: e.target.value })
-                    }
-                    className={cellInputCls}
-                  />
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-medium whitespace-nowrap">
+                      Prepared By -
+                    </span>
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.preparedBy}
+                      onChange={(e) =>
+                        updateSheet({ ...sheet, preparedBy: e.target.value })
+                      }
+                      className={cellInputCls}
+                    />
+                  </div>
                 </td>
                 <td
                   colSpan={2}
                   className="border-r border-black bg-[#ffff00] px-2 py-1.5"
                 >
-                  <input
-                    type="text"
-                    disabled={isReadOnly}
-                    value={sheet.verifiedByHod}
-                    onChange={(e) =>
-                      updateSheet({
-                        ...sheet,
-                        verifiedByHod: e.target.value,
-                      })
-                    }
-                    className={cellInputCls}
-                  />
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-medium whitespace-nowrap">
+                      Verified By Prod. HOD / Maintenance HOD-
+                    </span>
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.verifiedByHod}
+                      onChange={(e) =>
+                        updateSheet({
+                          ...sheet,
+                          verifiedByHod: e.target.value,
+                        })
+                      }
+                      className={cellInputCls}
+                    />
+                  </div>
                 </td>
                 <td className="bg-[#ffff00] px-2 py-1.5">
-                  <input
-                    type="text"
-                    disabled={isReadOnly}
-                    value={sheet.approvedByQaHod}
-                    onChange={(e) =>
-                      updateSheet({
-                        ...sheet,
-                        approvedByQaHod: e.target.value,
-                      })
-                    }
-                    className={cellInputCls}
-                  />
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-medium whitespace-nowrap">
+                      Approved by QA HOD -
+                    </span>
+                    <input
+                      type="text"
+                      disabled={isReadOnly}
+                      value={sheet.approvedByQaHod}
+                      onChange={(e) =>
+                        updateSheet({
+                          ...sheet,
+                          approvedByQaHod: e.target.value,
+                        })
+                      }
+                      className={cellInputCls}
+                    />
+                  </div>
                 </td>
               </tr>
             </tbody>

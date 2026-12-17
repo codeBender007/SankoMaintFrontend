@@ -19,6 +19,7 @@ export const BREAKDOWN_STATUSES = [
 export const BREAKDOWN_STATUS_VARIANTS = {
   'Pending Engineer Update': 'blue',
   'Pending Prod Eng Sign-off': 'orange',
+  'Waiting for RCA & Admin Approval': 'orange',
   Resolved: 'green',
   'Pending RCA': 'red',
   'Pending Admin Approval': 'orange',
