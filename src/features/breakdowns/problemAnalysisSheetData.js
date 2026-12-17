@@ -8,7 +8,7 @@ export const createDefaultProblemAnalysisSheet = () => ({
   revDate: 'Rev. Date- 18.09.2026',
 
   problemDescription:
-    'IMM-07 - Toshiba 650 Ton injection moulding machine. During start-up on 19.10.2026, die-height movement was unavailable. HMI recorded Injection Servo Error and INJ & 6C External Contactor Tripped.',
+    'IMM-07 - Toshiba 850 Ton injection moulding machine. During start-up on 19.10.2026, die-height movement was unavailable. HMI recorded Injection Servo Error and INJ & 6C External Contactor Tripped.',
   dateOfOccurrence: '19.10.2026',
   teamMembers:
     'Maintenance: Prakash; Production / QA representatives to be nominated for verification.',
@@ -28,7 +28,7 @@ export const createDefaultProblemAnalysisSheet = () => ({
     {
       sno: '1',
       action:
-        '6C overload relay reset and Toshiba SU481A-B servo power module replaced. Machine restored to working condition. Old module',
+        '6C overload relay reset and Toshiba SU481A-B servo power module replaced. Machine restored to working condition. Old module later bench-tested',
       responsibility: 'Maintenance - Prakash',
       date: '19.10.2026',
     },

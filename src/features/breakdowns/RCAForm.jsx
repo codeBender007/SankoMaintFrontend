@@ -9,10 +9,8 @@ import {
   Upload,
   X,
   Printer,
-  Download,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import sankoLogo from '../../assets/images/sanko-logo.png';
+import sankoLogo from '../../assets/images/login-logo.png';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -251,59 +249,6 @@ const RCAForm = () => {
     });
   };
 
-  const handleExportExcel = () => {
-    const wb = XLSX.utils.book_new();
-    const rows = [
-      ['PROBLEM ANALYSIS SHEET', '', sheet.docNo],
-      ['', '', sheet.revNo],
-      ['', '', sheet.revDate],
-      ['PROBLEM DESCRIPTION :-', sheet.problemDescription],
-      ['DATE OF OCCURRENCE :-', sheet.dateOfOccurrence],
-      ['TEAM MEMBERS :-', sheet.teamMembers],
-      [],
-      ['IMMEDIATE ACTION'],
-      ['S.NO.', 'IMMEDIATE ACTION', 'RESPONSIBILITY', 'DATE'],
-      ...sheet.immediateActions.map((r) => [
-        r.sno,
-        r.action,
-        r.responsibility,
-        r.date,
-      ]),
-      [],
-      ['5-WHY ANALYSIS', '1', '2', '3', '4', '5'],
-      ['OCCURRENCE', ...sheet.fiveWhy.occurrence],
-      ['OUTFLOW', ...sheet.fiveWhy.outflow],
-      [],
-      ['CORRECTIVE AND PREVENTIVE ACTION'],
-      ['S.NO.', 'CORRECTIVE AND PREVENTIVE ACTION', 'RESPONSIBILITY', 'DATE'],
-      ...sheet.capaActions.map((r) => [
-        r.sno,
-        r.action,
-        r.responsibility,
-        r.date,
-      ]),
-      [],
-      [
-        'VERIFICATION / CHECK POINT (Implementation of countermeasures in process & documentation with data)',
-      ],
-      [
-        'Process Documents',
-        'Description / Standardization',
-        'Target Date',
-        'Status',
-      ],
-      ...sheet.verificationCheckpoints.map((r) => [
-        r.processDocument,
-        r.description,
-        r.targetDate,
-        r.status,
-      ]),
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, 'Problem Analysis Sheet');
-    XLSX.writeFile(wb, `${formData.rcaId || 'Problem_Analysis_Sheet'}.xlsx`);
-  };
-
   return (
     <div className="space-y-4">
       {/* Top Action Bar */}
@@ -326,14 +271,6 @@ const RCAForm = () => {
             variant={RCA_STATUS_VARIANTS[currentStatus] || 'blue'}
             showDot
           />
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:bg-[#f8fafc] text-[#334155] text-xs font-bold cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Excel</span>
-          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -375,8 +312,9 @@ const RCAForm = () => {
             <table className="w-full border-collapse table-fixed">
               <colgroup>
                 <col className="w-[14%]" />
-                <col className="w-[68%]" />
+                <col className="w-[45%]" />
                 <col className="w-[18%]" />
+                <col className="w-[23%]" />
               </colgroup>
               <tbody>
                 <tr>
@@ -392,6 +330,7 @@ const RCAForm = () => {
                   </td>
                   <td
                     rowSpan={3}
+                    colSpan={2}
                     className="border border-black text-center align-middle font-bold text-[19px] tracking-wide"
                   >
                     PROBLEM ANALYSIS SHEET
@@ -453,11 +392,12 @@ const RCAForm = () => {
                       className={cellTextareaCls}
                     />
                   </td>
+                  <td className="border-0 bg-white" />
                   <td
                     rowSpan={2}
                     className="border-2 border-black p-0 align-top"
                   >
-                    <table className="w-full h-full border-collapse table-fixed">
+                    <table className="w-full h-full border-collapse">
                       <tbody>
                         <tr>
                           <td
@@ -471,7 +411,7 @@ const RCAForm = () => {
                           {['INCOMING', 'FINAL', 'OTHERS'].map((item) => (
                             <td
                               key={item}
-                              className="border-b border-r last:border-r-0 border-[#d1d5db] px-1.5 py-1 text-[10px]"
+                              className="border-b border-r last:border-r-0 border-[#d1d5db] px-1.5 py-1 text-[10px] whitespace-nowrap"
                             >
                               <label className="inline-flex items-center gap-1 cursor-pointer">
                                 <input
@@ -487,7 +427,7 @@ const RCAForm = () => {
                           ))}
                         </tr>
                         <tr>
-                          <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px]">
+                          <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px] whitespace-nowrap">
                             <label className="inline-flex items-center gap-1 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -501,7 +441,7 @@ const RCAForm = () => {
                               <span>INPROCESS</span>
                             </label>
                           </td>
-                          <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px]">
+                          <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px] whitespace-nowrap">
                             <label className="inline-flex items-center gap-1 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -538,6 +478,7 @@ const RCAForm = () => {
                       className={cellInputCls}
                     />
                   </td>
+                  <td className="border-0 bg-white" />
                 </tr>
 
                 <tr>
@@ -555,6 +496,7 @@ const RCAForm = () => {
                       className={cellTextareaCls}
                     />
                   </td>
+                  <td className="border-0 bg-white" />
                   <td className="border border-[#d1d5db]" />
                 </tr>
               </tbody>

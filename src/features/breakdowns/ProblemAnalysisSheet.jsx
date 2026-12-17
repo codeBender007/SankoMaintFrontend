@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Upload, X } from 'lucide-react';
-import sankoLogo from '../../assets/images/sanko-logo.png';
+import sankoLogo from '../../assets/images/login-logo.png';
 import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
 const cellInputCls =
@@ -87,8 +87,9 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
         <table className="w-full border-collapse table-fixed">
           <colgroup>
             <col className="w-[14%]" />
-            <col className="w-[68%]" />
+            <col className="w-[45%]" />
             <col className="w-[18%]" />
+            <col className="w-[23%]" />
           </colgroup>
           <tbody>
             <tr>
@@ -104,6 +105,7 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
               </td>
               <td
                 rowSpan={3}
+                colSpan={2}
                 className="border border-black text-center align-middle font-bold text-[19px] tracking-wide"
               >
                 PROBLEM ANALYSIS SHEET
@@ -165,8 +167,9 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                   className={cellTextareaCls}
                 />
               </td>
+              <td className="border-0 bg-white" />
               <td rowSpan={2} className="border-2 border-black p-0 align-top">
-                <table className="w-full h-full border-collapse table-fixed">
+                <table className="w-full h-full border-collapse">
                   <tbody>
                     <tr>
                       <td
@@ -180,7 +183,7 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                       {['INCOMING', 'FINAL', 'OTHERS'].map((item) => (
                         <td
                           key={item}
-                          className="border-b border-r last:border-r-0 border-[#d1d5db] px-1.5 py-1 text-[10px]"
+                          className="border-b border-r last:border-r-0 border-[#d1d5db] px-1.5 py-1 text-[10px] whitespace-nowrap"
                         >
                           <label className="inline-flex items-center gap-1 cursor-pointer">
                             <input
@@ -196,7 +199,7 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                       ))}
                     </tr>
                     <tr>
-                      <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px]">
+                      <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px] whitespace-nowrap">
                         <label className="inline-flex items-center gap-1 cursor-pointer">
                           <input
                             type="checkbox"
@@ -208,7 +211,7 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                           <span>INPROCESS</span>
                         </label>
                       </td>
-                      <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px]">
+                      <td className="border-r border-[#d1d5db] px-1.5 py-1 text-[10px] whitespace-nowrap">
                         <label className="inline-flex items-center gap-1 cursor-pointer">
                           <input
                             type="checkbox"
@@ -245,6 +248,7 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                   className={cellInputCls}
                 />
               </td>
+              <td className="border-0 bg-white" />
             </tr>
 
             <tr>
@@ -262,6 +266,7 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                   className={cellTextareaCls}
                 />
               </td>
+              <td className="border-0 bg-white" />
               <td className="border border-[#d1d5db]" />
             </tr>
           </tbody>
@@ -780,9 +785,8 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                     !isReadOnly &&
                     updateSheet({ ...sheet, overallStatus: 'OPEN' })
                   }
-                  className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${
-                    !isReadOnly ? 'cursor-pointer' : ''
-                  } ${sheet.overallStatus === 'OPEN' ? 'bg-[#eef4ff]/60' : ''}`}
+                  className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${!isReadOnly ? 'cursor-pointer' : ''
+                    } ${sheet.overallStatus === 'OPEN' ? 'bg-[#eef4ff]/60' : ''}`}
                 >
                   OPEN – pending action verification
                 </td>
@@ -792,11 +796,9 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                     !isReadOnly &&
                     updateSheet({ ...sheet, overallStatus: 'CLOSED' })
                   }
-                  className={`p-1.5 text-[10px] font-bold align-middle ${
-                    !isReadOnly ? 'cursor-pointer' : ''
-                  } ${
-                    sheet.overallStatus === 'CLOSED' ? 'bg-[#dcfce7]/60' : ''
-                  }`}
+                  className={`p-1.5 text-[10px] font-bold align-middle ${!isReadOnly ? 'cursor-pointer' : ''
+                    } ${sheet.overallStatus === 'CLOSED' ? 'bg-[#dcfce7]/60' : ''
+                    }`}
                 >
                   CLOSED – only after effectiveness evidence
                 </td>

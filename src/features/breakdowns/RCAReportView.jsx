@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  Download,
   Printer,
   CheckCircle2,
   ShieldCheck,
@@ -12,10 +11,7 @@ import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { RCA_STATUS_VARIANTS } from './rcaData';
-import {
-  buildProblemAnalysisSheetFromReport,
-  exportProblemAnalysisSheetToExcel,
-} from './problemAnalysisSheetData';
+import { buildProblemAnalysisSheetFromReport } from './problemAnalysisSheetData';
 import ProblemAnalysisSheet from './ProblemAnalysisSheet';
 
 const RCAReportView = () => {
@@ -101,19 +97,6 @@ const RCAReportView = () => {
             variant={RCA_STATUS_VARIANTS[report.status] || 'blue'}
             showDot
           />
-          <button
-            type="button"
-            onClick={() =>
-              exportProblemAnalysisSheetToExcel(
-                reportSheet,
-                report.rcaId || 'Problem_Analysis_Sheet'
-              )
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:bg-[#f8fafc] text-[#334155] text-xs font-bold cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Excel</span>
-          </button>
           <button
             type="button"
             onClick={() => window.print()}
