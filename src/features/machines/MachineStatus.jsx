@@ -114,7 +114,6 @@ const MachineStatus = () => {
     { key: 'sno', label: 'S.NO.' },
     { key: 'name', label: 'MACHINE NAME' },
     { key: 'category', label: 'CATEGORY' },
-    { key: 'machineSrNo', label: 'MACHINE SR NO' },
     { key: 'model', label: 'MODEL' },
     { key: 'make', label: 'MAKE' },
     { key: 'type', label: 'TYPE' },
@@ -921,7 +920,6 @@ const MachineStatus = () => {
 
                       const rawFallbackMap = {
                         category: machine.category ?? machine.Category,
-                        machineSrNo: machine.machineSrNo ?? machine.MachineSrNo,
                         model: machine.model ?? machine.Model,
                         make: machine.make ?? machine.Make,
                         type: machine.type ?? machine.Type,

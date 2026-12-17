@@ -29,6 +29,10 @@ const RCAManagement = () => {
     breakdowns,
     rcaReports,
     rcaEligibleBreakdowns,
+    isBreakdownsLoading,
+    breakdownsError,
+    nowMs,
+    refreshBreakdowns,
     getRcaByBreakdownId,
   } = useBreakdowns();
   const { machines } = useMachines();
@@ -49,35 +53,46 @@ const RCAManagement = () => {
   const [engStatusFilter, setEngStatusFilter] = useState('All Status');
 
   const isAdminView = hasPermission('breakdowns.close');
-  const currentEngineerName = (user?.name || '').trim();
 
-  // Engineer View: only breakdowns with downtime > 30 mins assigned to this engineer
+  // Engineer View: all breakdowns with downtime > 30 mins (Major) not yet finalized/closed
   const engineerActionPlans = rcaEligibleBreakdowns
-    .filter(
-      (b) =>
-        Boolean(currentEngineerName) &&
-        (b.assignedEngineer || '').trim().toLowerCase() ===
-        currentEngineerName.toLowerCase()
-    )
     .map((b) => {
       const linkedRca = getRcaByBreakdownId(b.breakdownId);
       const rcaStatus = linkedRca ? linkedRca.status : 'RCA Required';
-      const downtimeMins = calculateDowntimeMinutes(
-        b.breakdownStartTime,
-        b.actualRepairCompletionTime
+      const isFrozen = b.status === 'Closed' || b.status === 'Resolved';
+      const frozenEnd =
+        b.status === 'Resolved'
+          ? b.actualRepairCompletionTime || b.handoverDateTime
+          : b.closedAt || b.actualRepairCompletionTime || b.handoverDateTime;
+      const calcMins = calculateDowntimeMinutes(
+        b.startTime || b.breakdownStartTime,
+        isFrozen ? frozenEnd : null,
+        isFrozen ? null : nowMs
       );
-      const machineMeta = machineById[b.machineId];
+      const downtimeMins = isFrozen ? b.downtimeMinutes ?? calcMins : calcMins;
+      const machineMeta = machineById[String(b.machineId)];
       return {
         ...b,
         machineName: machineMeta?.name || b.machineName,
+        machineSrNo: b.machineSrNo || machineMeta?.machineSrNo || '',
         machineCategory: machineMeta?.category || '—',
         machineModel: machineMeta?.model || '—',
         machineSerialNo: machineMeta?.serialNo || '—',
         linkedRca,
         rcaStatus,
         downtimeMins,
+        isLiveDowntime: !isFrozen,
       };
     })
+    .filter(
+      (row) =>
+        row.status !== 'Closed' &&
+        row.status !== 'Resolved' &&
+        row.rcaStatus !== 'Closed' &&
+        (Boolean(row.requiresRca) ||
+          row.category === 'Major' ||
+          (row.downtimeMins !== null && row.downtimeMins > 30))
+    )
     .filter((row) => {
       const q = engSearch.trim().toLowerCase();
       const matchesSearch =
@@ -87,6 +102,7 @@ const RCAManagement = () => {
           row.breakdownId,
           row.machineId,
           row.machineName,
+          row.machineSrNo,
           row.machineModel,
           row.machineSerialNo,
           row.problemDescription,
@@ -160,11 +176,13 @@ const RCAManagement = () => {
     setStatusFilter('All Status');
     setFromDate('');
     setToDate('');
+    refreshBreakdowns();
   };
 
   const handleResetEngineerFilters = () => {
     setEngSearch('');
     setEngStatusFilter('All Status');
+    refreshBreakdowns();
   };
 
   return (
@@ -183,11 +201,24 @@ const RCAManagement = () => {
             <p className="text-[11px] font-medium text-[#64748b] mt-0.5">
               {isAdminView
                 ? 'Review submitted Root Cause Analysis reports, verify CAPA actions, and formally approve & close.'
-                : 'Showing breakdowns assigned to you that exceeded 30 minutes of downtime and require RCA.'}
+                : 'Showing all Major (> 30 mins) breakdowns requiring Root Cause Analysis.'}
             </p>
           </div>
         </div>
       </section>
+
+      {breakdownsError && (
+        <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center justify-between gap-3">
+          <span>{breakdownsError}</span>
+          <button
+            type="button"
+            onClick={() => refreshBreakdowns()}
+            className="px-3 py-1 rounded-lg bg-white border border-[#fecaca] text-[#b91c1c] hover:bg-[#fef2f2] cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* ==================== ADMIN VIEW: RCA REPORTS REGISTER ==================== */}
       {isAdminView ? (
@@ -422,7 +453,9 @@ const RCAManagement = () => {
                 onClick={handleResetEngineerFilters}
                 className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isBreakdownsLoading ? 'animate-spin' : ''}`}
+                />
                 <span>Refresh</span>
               </button>
             </div>

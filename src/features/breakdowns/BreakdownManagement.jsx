@@ -13,12 +13,15 @@ import {
   Edit3,
   Trash2,
   Wrench,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useMachines } from '../../context/MachineContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { getUsers } from '../users/userService';
+import { extractBreakdownApiError } from './breakdownService';
 import BreakdownCallSlip from './BreakdownCallSlip';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -28,7 +31,6 @@ import { usePagination } from '../../hooks/usePagination';
 import {
   BREAKDOWN_STATUSES,
   BREAKDOWN_STATUS_VARIANTS,
-  MACHINE_CATALOG,
   ENGINEER_OPTIONS,
   PRIORITY_OPTIONS,
   calculateDowntimeMinutes,
@@ -55,18 +57,23 @@ const BreakdownManagement = () => {
   const navigate = useNavigate();
   const {
     breakdowns,
-    addBreakdown,
+    isBreakdownsLoading,
+    breakdownsError,
+    refreshBreakdowns,
+    fetchBreakdownById,
+    createBreakdown,
+    resolveBreakdown,
+    closeBreakdown,
     updateBreakdown,
     deleteBreakdown,
     getRcaByBreakdownId,
-    getNextBreakdownId,
   } = useBreakdowns();
   const { machines } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
   const { notify } = useNotifications();
 
-  // Shared machine catalog from MachineContext (falls back to static MACHINE_CATALOG if empty)
-  const machineCatalog = machines.length > 0 ? machines : MACHINE_CATALOG;
+  // Live machine catalog from MachineContext (backed by /api/machines)
+  const machineCatalog = machines;
   const machineById = machineCatalog.reduce((acc, m) => {
     acc[m.id] = m;
     return acc;
@@ -78,22 +85,27 @@ const BreakdownManagement = () => {
   const [priorityFilter, setPriorityFilter] = useState('All Priorities');
   const [selectedDate, setSelectedDate] = useState('');
 
-  // Modals State
+  // Modals & Request States
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [callSlipMode, setCallSlipMode] = useState('create');
   const [editingBreakdownId, setEditingBreakdownId] = useState(null);
   const [deletingBreakdown, setDeletingBreakdown] = useState(null);
   const [selectedBreakdownId, setSelectedBreakdownId] = useState(null);
+  const [isSubmittingSlip, setIsSubmittingSlip] = useState(false);
+  const [slipError, setSlipError] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   // Breakdown Call Slip Form State
   const [reportForm, setReportForm] = useState(() => {
     const { breakdownDate, startTimeOnly } = getCurrentDateTimeInputs();
-    const first = MACHINE_CATALOG[0];
     return {
       id: '',
-      machineId: first.id,
-      machineName: first.name,
-      machineNameNo: `${first.id} — ${first.name}`,
+      machineId: '',
+      machineName: '',
+      machineNameNo: '',
       date: breakdownDate,
       time: startTimeOnly,
       problemDescription: '',
@@ -194,11 +206,16 @@ const BreakdownManagement = () => {
         item.breakdownId,
         item.machineId,
         machineMeta?.name || item.machineName,
+        item.machineNameNo,
+        item.machineSrNo || machineMeta?.machineSrNo,
         machineMeta?.model,
         machineMeta?.serialNo,
         item.category,
         item.problemDescription,
-        item.reportedBy,
+        item.complainBy,
+        item.attendedBy,
+        item.attended_by,
+        item.attendedEngineer,
         item.assignedEngineer,
       ]
         .filter(Boolean)
@@ -233,18 +250,21 @@ const BreakdownManagement = () => {
     ).split('T');
     const { breakdownDate, startTimeOnly } = getCurrentDateTimeInputs();
     const resolvedMachineId =
-      item.machineId || machineCatalog[0]?.id || MACHINE_CATALOG[0].id;
+      item.machineId !== undefined && item.machineId !== null
+        ? String(item.machineId)
+        : String(machineCatalog[0]?.id || '');
     const resolvedMachineName =
-      item.machineName ||
-      machineById[resolvedMachineId]?.name ||
-      MACHINE_CATALOG[0].name;
+      item.machineName || machineById[resolvedMachineId]?.name || '';
 
     return {
       id: item.id || item.breakdownId,
       machineId: resolvedMachineId,
       machineName: resolvedMachineName,
       machineNameNo:
-        item.machineNameNo || `${resolvedMachineId} — ${resolvedMachineName}`,
+        item.machineNameNo ||
+        (resolvedMachineId && resolvedMachineName
+          ? `${resolvedMachineId} — ${resolvedMachineName}`
+          : resolvedMachineName || resolvedMachineId),
       date: item.date || item.breakdownDate || startParts[0] || breakdownDate,
       time: item.time || startParts[1]?.slice(0, 5) || startTimeOnly,
       problemDescription: item.problemDescription || '',
@@ -266,19 +286,22 @@ const BreakdownManagement = () => {
   const handleOpenReportModal = () => {
     if (!canCreateBreakdown) return;
     const { breakdownDate, startTimeOnly } = getCurrentDateTimeInputs();
-    const firstMachine = machineCatalog[0] || MACHINE_CATALOG[0];
-    const srSuffix = firstMachine.machineSrNo
+    const firstMachine = machineCatalog[0] || null;
+    const srSuffix = firstMachine?.machineSrNo
       ? ` (SR No: ${firstMachine.machineSrNo})`
       : '';
     const defaultComplainBy =
       user?.fullName || user?.name || activeRole || '';
+    setSlipError('');
     setCallSlipMode('create');
     setEditingBreakdownId(null);
     setReportForm({
-      id: getNextBreakdownId(),
-      machineId: firstMachine.id,
-      machineName: firstMachine.name,
-      machineNameNo: `${firstMachine.id} — ${firstMachine.name}${srSuffix}`,
+      id: '',
+      machineId: firstMachine ? String(firstMachine.id) : '',
+      machineName: firstMachine?.name || '',
+      machineNameNo: firstMachine
+        ? `${firstMachine.id} — ${firstMachine.name}${srSuffix}`
+        : '',
       date: breakdownDate,
       time: startTimeOnly,
       problemDescription: '',
@@ -297,6 +320,7 @@ const BreakdownManagement = () => {
     if (!isEngineerRole) return;
     const { breakdownDate, startTimeOnly } = getCurrentDateTimeInputs();
     const currentUserName = user?.fullName || user?.name || '';
+    setSlipError('');
     setCallSlipMode('engineer_update');
     setEditingBreakdownId(item.breakdownId);
     setReportForm(
@@ -314,6 +338,7 @@ const BreakdownManagement = () => {
   const handleOpenProdSignoff = (item) => {
     if (!isProductionEngineerRole && !isAdmin) return;
     const currentUserName = user?.fullName || user?.name || '';
+    setSlipError('');
     setCallSlipMode('prod_signoff');
     setEditingBreakdownId(item.breakdownId);
     setReportForm(
@@ -328,6 +353,7 @@ const BreakdownManagement = () => {
   // Admin: Open Edit Breakdown Call Slip Modal
   const handleOpenEditBreakdown = (item) => {
     if (!isAdmin) return;
+    setSlipError('');
     setCallSlipMode('edit');
     setEditingBreakdownId(item.breakdownId);
     setReportForm(buildFormFromBreakdown(item));
@@ -338,224 +364,228 @@ const BreakdownManagement = () => {
     setIsReportModalOpen(false);
     setEditingBreakdownId(null);
     setCallSlipMode('create');
+    setSlipError('');
   };
 
-  const handleConfirmDeleteBreakdown = () => {
-    if (!isAdmin || !deletingBreakdown) return;
+  const handleConfirmDeleteBreakdown = async () => {
+    if (!isAdmin || !deletingBreakdown || isDeleting) return;
     const removedId = deletingBreakdown.breakdownId;
-    deleteBreakdown(removedId);
-    setDeletingBreakdown(null);
-    notify({
-      type: 'info',
-      title: 'Breakdown Deleted',
-      message: `Breakdown ${removedId} has been removed.`,
-      roles: ['Admin'],
-      route: '/breakdowns',
-    });
+    setIsDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteBreakdown(removedId);
+      setDeletingBreakdown(null);
+      notify({
+        type: 'info',
+        title: 'Breakdown Deleted',
+        message: `Breakdown ${removedId} has been removed.`,
+        roles: ['Admin'],
+        route: '/breakdowns',
+      });
+    } catch (err) {
+      setDeleteError(
+        extractBreakdownApiError(err, 'Failed to delete breakdown record.')
+      );
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
-  const handleReportSubmit = (e) => {
+  const handleReportSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingSlip) return;
+    setSlipError('');
     const currentUserName = user?.fullName || user?.name || activeRole || 'User';
 
-    // Step 2 Submit: Engineer Repair / Corrective Action Update
+    // Step 2 Submit: Engineer Repair Update -> PATCH /api/breakdowns/{id}/resolve
     if (callSlipMode === 'engineer_update' && editingBreakdownId) {
       if (!isEngineerRole) return;
       const targetItem = breakdowns.find(
         (b) => b.breakdownId === editingBreakdownId
       );
       if (!targetItem) return;
-      const normalizedHandover = reportForm.handoverDateTime
-        ? String(reportForm.handoverDateTime).trim().replace('T', ' ')
+      const handoverIso = reportForm.handoverDateTime
+        ? String(reportForm.handoverDateTime).trim().replace(' ', 'T')
         : '';
-      const startIso =
-        targetItem.startTime || targetItem.breakdownStartTime || '';
-      const liveMins = calculateDowntimeMinutes(startIso, null, nowMs);
-      const nextCategory =
-        liveMins !== null && liveMins > 30 ? 'Major' : targetItem.category;
-      const resolvedAttendedBy =
-        targetItem.attendedBy || currentUserName;
 
-      updateBreakdown(editingBreakdownId, {
-        correctiveAction: (reportForm.correctiveAction || '').trim(),
-        handoverDateTime: normalizedHandover,
-        maintenanceInchargeSig: (
-          reportForm.maintenanceInchargeSig || ''
-        ).trim(),
-        attendedBy: resolvedAttendedBy,
-        assignedEngineer: resolvedAttendedBy,
-        category: nextCategory === 'Major' ? 'Major' : 'Minor',
-        status: 'Pending Prod Eng Sign-off',
-      });
-      handleCloseCallSlipModal();
-      notify({
-        type: 'success',
-        title: 'Engineer Update Submitted',
-        message: `${editingBreakdownId} sent for Production Engineer sign-off.`,
-        roles: ['Production Engineer', 'Admin'],
-        route: '/breakdowns',
-      });
+      setIsSubmittingSlip(true);
+      try {
+        const res = await resolveBreakdown(editingBreakdownId, {
+          correctiveAction: (reportForm.correctiveAction || '').trim(),
+          handoverDateTime: handoverIso || undefined,
+          maintenanceInchargeSig: (
+            reportForm.maintenanceInchargeSig || ''
+          ).trim(),
+          attendedBy:
+            (reportForm.attendedBy || targetItem.attendedBy || '').trim() ||
+            currentUserName,
+        });
+        handleCloseCallSlipModal();
+        notify({
+          type: 'success',
+          title: 'Engineer Update Submitted',
+          message:
+            res?.message ||
+            `${editingBreakdownId} sent for Production Engineer sign-off.`,
+          roles: ['Production Engineer', 'Admin'],
+          route: '/breakdowns',
+        });
+      } catch (err) {
+        setSlipError(
+          extractBreakdownApiError(err, 'Failed to submit engineer repair update.')
+        );
+      } finally {
+        setIsSubmittingSlip(false);
+      }
       return;
     }
 
-    // Step 3 Submit: Production Engineer Final Sign-Off
+    // Step 3 Submit: Production Engineer Final Sign-Off -> PATCH /api/breakdowns/{id}/close
     if (callSlipMode === 'prod_signoff' && editingBreakdownId) {
       if (!isProductionEngineerRole && !isAdmin) return;
-      const targetItem = breakdowns.find(
-        (b) => b.breakdownId === editingBreakdownId
-      );
-      if (!targetItem) return;
-      const { breakdownDate, startTimeOnly } = getCurrentDateTimeInputs();
-      const signoffTs = `${breakdownDate} ${startTimeOnly}`;
-      const finalHandover = targetItem.handoverDateTime || signoffTs;
-      const startIso =
-        targetItem.startTime || targetItem.breakdownStartTime || '';
-      const liveElapsedMins = calculateDowntimeMinutes(startIso, null, nowMs);
-      const handoverMins = calculateDowntimeMinutes(startIso, finalHandover);
-      const effectiveMins = Math.max(
-        liveElapsedMins ?? 0,
-        handoverMins ?? 0
-      );
-      const isMajor = effectiveMins > 30;
-      const linkedRca = getRcaByBreakdownId(editingBreakdownId);
-      const nextStatus = isMajor
-        ? linkedRca
-          ? 'Pending Admin Approval'
-          : 'Pending RCA'
-        : 'Resolved';
-      const resolvedEndTs = isMajor ? finalHandover : signoffTs;
-
-      updateBreakdown(editingBreakdownId, {
-        productionInchargeSig: (
-          reportForm.productionInchargeSig || ''
-        ).trim(),
-        handoverDateTime: targetItem.handoverDateTime || resolvedEndTs,
-        actualRepairCompletionTime: isMajor ? '' : resolvedEndTs,
-        category: isMajor ? 'Major' : 'Minor',
-        status: nextStatus,
-      });
-      handleCloseCallSlipModal();
-      notify({
-        type: 'success',
-        title: isMajor
-          ? 'Production Sign-Off Saved (RCA Required)'
-          : 'Breakdown Resolved',
-        message: isMajor
-          ? `${editingBreakdownId} signed off (> 30 mins). Pending Engineer RCA & Admin approval.`
-          : `${editingBreakdownId} signed off and resolved within 30 minutes.`,
-        roles: ['Engineer', 'Admin', 'Production Engineer'],
-        route: '/breakdowns',
-      });
+      setIsSubmittingSlip(true);
+      try {
+        const res = await closeBreakdown(editingBreakdownId, {
+          productionInchargeSig: (
+            reportForm.productionInchargeSig || ''
+          ).trim(),
+        });
+        const updatedStatus = res?.breakdown?.status;
+        handleCloseCallSlipModal();
+        notify({
+          type: 'success',
+          title:
+            updatedStatus === 'Closed'
+              ? 'Breakdown Closed'
+              : 'Production Sign-Off Saved',
+          message:
+            res?.message ||
+            `${editingBreakdownId} sign-off processed successfully.`,
+          roles: ['Engineer', 'Admin', 'Production Engineer'],
+          route: '/breakdowns',
+        });
+      } catch (err) {
+        setSlipError(
+          extractBreakdownApiError(
+            err,
+            'Failed to complete Production Engineer sign-off.'
+          )
+        );
+      } finally {
+        setIsSubmittingSlip(false);
+      }
       return;
     }
 
     if (!canCreateBreakdown && !(isAdmin && editingBreakdownId)) return;
-    const machineObj =
-      machineById[reportForm.machineId] ||
-      machineCatalog[0] ||
-      MACHINE_CATALOG[0];
+
+    const numericMachineId = parseInt(String(reportForm.machineId || ''), 10);
+    if (Number.isNaN(numericMachineId) || numericMachineId < 1) {
+      setSlipError('Please select a valid machine from the backend machine register.');
+      return;
+    }
+
+    const machineObj = machineById[String(numericMachineId)] || null;
     const slipDate = reportForm.date || getCurrentDateTimeInputs().breakdownDate;
     const slipTime = reportForm.time || getCurrentDateTimeInputs().startTimeOnly;
     const startIso = `${slipDate}T${slipTime}`;
     const attendedEngineer = String(reportForm.attendedBy || '').trim();
-    const assignedEngineer = attendedEngineer || 'Unassigned';
     const machineNameNo =
-      reportForm.machineNameNo || `${machineObj.id} — ${machineObj.name}`;
+      reportForm.machineNameNo ||
+      (machineObj ? `${machineObj.id} — ${machineObj.name}` : String(numericMachineId));
 
-    // Admin Full Edit Submit
+    // Admin Full Edit Submit -> PUT /api/breakdowns/{id}
     if (callSlipMode === 'edit' && editingBreakdownId && isAdmin) {
-      const normalizedHandover = reportForm.handoverDateTime
-        ? String(reportForm.handoverDateTime).trim().replace('T', ' ')
-        : '';
-      const durationMins = calculateDowntimeMinutes(
-        startIso,
-        normalizedHandover || '',
-        normalizedHandover ? null : nowMs
-      );
-      const computedCategory =
-        durationMins !== null && durationMins > 30 ? 'Major' : 'Minor';
+      const handoverIso = reportForm.handoverDateTime
+        ? String(reportForm.handoverDateTime).trim().replace(' ', 'T')
+        : null;
 
-      updateBreakdown(editingBreakdownId, {
-        machineId: machineObj.id,
-        machineName: machineObj.name,
+      setIsSubmittingSlip(true);
+      try {
+        const res = await updateBreakdown(editingBreakdownId, {
+          machineId: numericMachineId,
+          machineNameNo,
+          date: slipDate,
+          time: slipTime,
+          raisedAt: startIso,
+          problemDescription: (reportForm.problemDescription || '').trim(),
+          correctiveAction: (reportForm.correctiveAction || '').trim() || null,
+          complainBy: (reportForm.complainBy || '').trim(),
+          attendedBy: attendedEngineer || null,
+          handoverDateTime: handoverIso,
+          productionInchargeSig:
+            (reportForm.productionInchargeSig || '').trim() || null,
+          maintenanceInchargeSig:
+            (reportForm.maintenanceInchargeSig || '').trim() || null,
+        });
+        handleCloseCallSlipModal();
+        notify({
+          type: 'success',
+          title: 'Breakdown Call Slip Updated',
+          message: res?.message || `${editingBreakdownId} has been updated.`,
+          roles: ['Admin', 'Engineer'],
+          route: '/breakdowns',
+        });
+      } catch (err) {
+        setSlipError(
+          extractBreakdownApiError(err, 'Failed to update breakdown call slip.')
+        );
+      } finally {
+        setIsSubmittingSlip(false);
+      }
+      return;
+    }
+
+    // Step 1 Submit: Create New Breakdown Call Slip -> POST /api/breakdowns
+    const defaultReporter =
+      (reportForm.complainBy || '').trim() || currentUserName;
+
+    setIsSubmittingSlip(true);
+    try {
+      const res = await createBreakdown({
+        machineId: numericMachineId,
         machineNameNo,
         date: slipDate,
         time: slipTime,
         startTime: startIso,
-        breakdownDate: slipDate,
-        breakdownStartTime: startIso,
-        actualRepairCompletionTime: normalizedHandover,
-        handoverDateTime: normalizedHandover,
-        category: computedCategory,
         problemDescription: (reportForm.problemDescription || '').trim(),
-        correctiveAction: (reportForm.correctiveAction || '').trim(),
-        complainBy: (reportForm.complainBy || '').trim(),
-        attendedBy: attendedEngineer,
-        productionInchargeSig: (reportForm.productionInchargeSig || '').trim(),
-        maintenanceInchargeSig: (reportForm.maintenanceInchargeSig || '').trim(),
-        assignedEngineer,
+        complainBy: defaultReporter,
+        attendedBy: attendedEngineer || undefined,
       });
       handleCloseCallSlipModal();
+      const created = res?.breakdown;
       notify({
-        type: 'success',
-        title: 'Breakdown Call Slip Updated',
-        message: `${editingBreakdownId} has been updated.`,
-        roles: ['Admin', 'Engineer'],
+        type: 'warning',
+        title: 'Breakdown Call Slip Created',
+        message:
+          res?.message ||
+          `${created?.breakdownId || 'Breakdown'} raised successfully.`,
+        roles: ['Admin', 'Engineer', 'Production Engineer'],
         route: '/breakdowns',
       });
-      return;
+    } catch (err) {
+      setSlipError(
+        extractBreakdownApiError(err, 'Failed to create breakdown call slip.')
+      );
+    } finally {
+      setIsSubmittingSlip(false);
     }
-
-    // Step 1 Submit: Create New Breakdown Call Slip (Production Engineer & Admin)
-    const initialElapsed = calculateDowntimeMinutes(startIso, '', nowMs);
-    const computedCategory =
-      initialElapsed !== null && initialElapsed > 30 ? 'Major' : 'Minor';
-    const defaultReporter =
-      (reportForm.complainBy || '').trim() || currentUserName;
-
-    const nextId = reportForm.id || getNextBreakdownId();
-    const newRecord = {
-      id: nextId,
-      breakdownId: nextId,
-      machineId: machineObj.id,
-      machineName: machineObj.name,
-      machineNameNo,
-      date: slipDate,
-      time: slipTime,
-      startTime: startIso,
-      breakdownDate: slipDate,
-      breakdownStartTime: startIso,
-      actualRepairCompletionTime: '',
-      category: computedCategory,
-      problemDescription: (reportForm.problemDescription || '').trim(),
-      complainBy: defaultReporter,
-      attendedBy: attendedEngineer,
-      correctiveAction: '',
-      handoverDateTime: '',
-      productionInchargeSig: '',
-      maintenanceInchargeSig: '',
-      assignedEngineer,
-      status: 'Pending Engineer Update',
-      rca: null,
-      adminRemarks: '',
-      closedBy: '',
-      closedAt: '',
-    };
-
-    addBreakdown(newRecord);
-    handleCloseCallSlipModal();
-    notify({
-      type: 'warning',
-      title: 'Breakdown Call Slip Created',
-      message: `${newRecord.breakdownId} created for ${newRecord.machineId} (${newRecord.category}).`,
-      roles: ['Admin', 'Engineer', 'Production Engineer'],
-      route: '/breakdowns',
-    });
   };
 
-  // Open Details Modal
-  const handleOpenDetails = (item) => {
+  // Open Details Modal and fetch fresh breakdown record via GET /api/breakdowns/{id}
+  const handleOpenDetails = async (item) => {
+    setDetailError('');
     setSelectedBreakdownId(item.breakdownId);
+    setIsDetailLoading(true);
+    try {
+      await fetchBreakdownById(item.breakdownId);
+    } catch (err) {
+      setDetailError(
+        extractBreakdownApiError(err, 'Unable to refresh breakdown details from server.')
+      );
+    } finally {
+      setIsDetailLoading(false);
+    }
   };
 
   return (
@@ -577,12 +607,25 @@ const BreakdownManagement = () => {
               <h3 className="text-lg font-extrabold text-[#0f172a]">
                 Machine Breakdown Records
               </h3>
+
               <p className="text-xs font-medium text-[#64748b] mt-0.5">
                 Downtime is calculated from Breakdown Start Time to Actual Repair Completion Time (highlighted if &gt; 30 mins)
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 ml-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => refreshBreakdowns()}
+                disabled={isBreakdownsLoading}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isBreakdownsLoading ? 'animate-spin' : ''}`}
+                />
+                <span>Refresh</span>
+              </button>
+
               {canAccessRca && (
                 <button
                   type="button"
@@ -607,6 +650,19 @@ const BreakdownManagement = () => {
               )}
             </div>
           </div>
+
+          {breakdownsError && (
+            <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center justify-between gap-3">
+              <span>{breakdownsError}</span>
+              <button
+                type="button"
+                onClick={() => refreshBreakdowns()}
+                className="px-3 py-1 rounded-lg bg-white border border-[#fecaca] text-[#b91c1c] hover:bg-[#fef2f2] cursor-pointer shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           {/* Search & Filters */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -683,7 +739,7 @@ const BreakdownManagement = () => {
                 <th className="py-3.5 px-4 whitespace-nowrap">Machine ID</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Machine Name</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Reported Date &amp; Time</th>
-                <th className="py-3.5 px-4 whitespace-nowrap">Assigned Engineer</th>
+                <th className="py-3.5 px-4 whitespace-nowrap">Attended Engineer</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Downtime</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">Action</th>
@@ -691,7 +747,7 @@ const BreakdownManagement = () => {
             </thead>
             <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
               {paginatedBreakdowns.map((item) => {
-                const machineMeta = machineById[item.machineId];
+                const machineMeta = machineById[String(item.machineId)];
                 const isFrozen =
                   item.status === 'Closed' || item.status === 'Resolved';
                 const isLiveDowntime = !isFrozen;
@@ -699,18 +755,23 @@ const BreakdownManagement = () => {
                   item.status === 'Resolved'
                     ? item.actualRepairCompletionTime || item.handoverDateTime
                     : item.closedAt ||
-                      item.handoverDateTime ||
-                      item.actualRepairCompletionTime;
-                const downtimeMins = calculateDowntimeMinutes(
+                    item.actualRepairCompletionTime ||
+                    item.handoverDateTime;
+                const calculatedMins = calculateDowntimeMinutes(
                   item.startTime || item.breakdownStartTime,
                   isLiveDowntime ? null : frozenEnd,
                   isLiveDowntime ? nowMs : null
                 );
+                const downtimeMins = isLiveDowntime
+                  ? calculatedMins
+                  : item.downtimeMinutes ?? calculatedMins;
                 const effectiveCategory = getEffectiveBreakdownCategory(
                   item,
                   downtimeMins
                 );
-                const exceeds30 = downtimeMins !== null && downtimeMins > 30;
+                const exceeds30 =
+                  Boolean(item.requiresRca) ||
+                  (downtimeMins !== null && downtimeMins > 30);
                 const linkedRca = getRcaByBreakdownId(item.breakdownId);
                 const isAwaitingEngineer =
                   item.status === 'Pending Engineer Update' ||
@@ -743,7 +804,14 @@ const BreakdownManagement = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-4 font-medium text-[#334155] whitespace-nowrap">
-                      {item.attendedBy || item.assignedEngineer || 'Unassigned'}
+                      {item.attendedBy ||
+                        item.attended_by ||
+                        item.attendedEngineer ||
+                        (item.assignedEngineer &&
+                        item.assignedEngineer !== 'Unassigned'
+                          ? item.assignedEngineer
+                          : '') ||
+                        '—'}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex flex-col gap-0.5">
@@ -755,11 +823,10 @@ const BreakdownManagement = () => {
                           {isLiveDowntime && downtimeMins !== null ? ' • Live' : ''}
                         </span>
                         <span
-                          className={`text-[10.5px] font-bold ${
-                            effectiveCategory === 'Major'
-                              ? 'text-[#dc2626]'
-                              : 'text-[#64748b]'
-                          }`}
+                          className={`text-[10.5px] font-bold ${effectiveCategory === 'Major'
+                            ? 'text-[#dc2626]'
+                            : 'text-[#64748b]'
+                            }`}
                         >
                           Category: {effectiveCategory}
                         </span>
@@ -807,21 +874,21 @@ const BreakdownManagement = () => {
                         item.status !== 'Resolved' &&
                         canSubmitRca &&
                         exceeds30 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(
-                              `/breakdowns/rca/form?breakdownId=${encodeURIComponent(
-                                item.breakdownId
-                              )}`
-                            )
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-all cursor-pointer"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>{linkedRca ? 'Open RCA' : 'Fill RCA'}</span>
-                        </button>
-                      )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(
+                                `/breakdowns/rca/form?breakdownId=${encodeURIComponent(
+                                  item.breakdownId
+                                )}`
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>{linkedRca ? 'Open RCA' : 'Fill RCA'}</span>
+                          </button>
+                        )}
 
                       <button
                         type="button"
@@ -857,7 +924,18 @@ const BreakdownManagement = () => {
                 );
               })}
 
-              {filteredBreakdowns.length === 0 && (
+              {isBreakdownsLoading && breakdowns.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                      Loading machine breakdowns from server...
+                    </span>
+                  </td>
+                </tr>
+              )}
+
+              {!isBreakdownsLoading && filteredBreakdowns.length === 0 && (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
                     No breakdown records match the current role and filter criteria.
@@ -926,25 +1004,38 @@ const BreakdownManagement = () => {
             role={activeRole || ''}
           />
 
+          {slipError && (
+            <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold">
+              {slipError}
+            </div>
+          )}
+
           <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9] print:hidden">
             <button
               type="button"
+              disabled={isSubmittingSlip}
               onClick={handleCloseCallSlipModal}
-              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              disabled={isSubmittingSlip}
+              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
             >
-              {callSlipMode === 'engineer_update'
-                ? 'Submit Repair Update'
-                : callSlipMode === 'prod_signoff'
-                  ? 'Confirm Production Sign-Off'
-                  : callSlipMode === 'edit'
-                    ? 'Save Call Slip Changes'
-                    : 'Submit Breakdown Call Slip'}
+              {isSubmittingSlip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {isSubmittingSlip
+                  ? 'Saving...'
+                  : callSlipMode === 'engineer_update'
+                    ? 'Submit Repair Update'
+                    : callSlipMode === 'prod_signoff'
+                      ? 'Confirm Production Sign-Off'
+                      : callSlipMode === 'edit'
+                        ? 'Save Call Slip Changes'
+                        : 'Submit Breakdown Call Slip'}
+              </span>
             </button>
           </div>
         </form>
@@ -981,23 +1072,31 @@ const BreakdownManagement = () => {
             const isLiveDetail = !isFrozenDetail;
             const frozenDetailEnd =
               selectedBreakdown.status === 'Resolved'
-                ? selectedBreakdown.handoverDateTime ||
-                  selectedBreakdown.actualRepairCompletionTime
+                ? selectedBreakdown.actualRepairCompletionTime ||
+                selectedBreakdown.handoverDateTime
                 : selectedBreakdown.closedAt ||
-                  selectedBreakdown.handoverDateTime ||
-                  selectedBreakdown.actualRepairCompletionTime;
-            const downtimeMins = calculateDowntimeMinutes(
+                selectedBreakdown.actualRepairCompletionTime ||
+                selectedBreakdown.handoverDateTime;
+            const calculatedDetailMins = calculateDowntimeMinutes(
               selectedBreakdown.startTime || selectedBreakdown.breakdownStartTime,
               isLiveDetail ? null : frozenDetailEnd,
               isLiveDetail ? nowMs : null
             );
+            const downtimeMins = isLiveDetail
+              ? calculatedDetailMins
+              : selectedBreakdown.downtimeMinutes ?? calculatedDetailMins;
             const effectiveDetailCategory = getEffectiveBreakdownCategory(
               selectedBreakdown,
               downtimeMins
             );
-            const exceeds30 = downtimeMins !== null && downtimeMins > 30;
+            const exceeds30 =
+              Boolean(selectedBreakdown.requiresRca) ||
+              (downtimeMins !== null && downtimeMins > 30);
             const linkedRca = getRcaByBreakdownId(selectedBreakdown.breakdownId);
-            const selectedMachineMeta = machineById[selectedBreakdown.machineId];
+            const selectedMachineMeta =
+              machineById[String(selectedBreakdown.machineId)];
+            const displaySrNo =
+              selectedBreakdown.machineSrNo || selectedMachineMeta?.machineSrNo;
             const showRcaSection =
               exceeds30 ||
               effectiveDetailCategory === 'Major' ||
@@ -1009,12 +1108,25 @@ const BreakdownManagement = () => {
                 : 'Not Required';
             const hasCallSlipUpdate = Boolean(
               selectedBreakdown.attendedBy ||
-                selectedBreakdown.correctiveAction ||
-                selectedBreakdown.handoverDateTime
+              selectedBreakdown.correctiveAction ||
+              selectedBreakdown.handoverDateTime
             );
 
             return (
               <div className="p-6 overflow-y-auto space-y-5 text-xs">
+                {isDetailLoading && (
+                  <div className="p-2.5 rounded-xl bg-[#eef4ff] text-[#0b57d0] font-semibold flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Syncing latest breakdown details from server...</span>
+                  </div>
+                )}
+
+                {detailError && (
+                  <div className="p-2.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] font-bold">
+                    {detailError}
+                  </div>
+                )}
+
                 {/* 1. Breakdown Summary (Single Source) */}
                 <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7] space-y-3.5">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
@@ -1028,9 +1140,7 @@ const BreakdownManagement = () => {
                       <p className="text-[#64748b]">Machine Name / ID</p>
                       <p className="font-bold text-[#0f172a] mt-0.5">
                         {selectedBreakdown.machineId} — {selectedBreakdown.machineName}
-                        {selectedMachineMeta?.machineSrNo
-                          ? ` (SR No: ${selectedMachineMeta.machineSrNo})`
-                          : ''}
+                        {displaySrNo ? ` (SR No: ${displaySrNo})` : ''}
                       </p>
                     </div>
                     <div>
@@ -1066,9 +1176,8 @@ const BreakdownManagement = () => {
                         {isLiveDetail ? 'Live Downtime' : 'Final Downtime'}
                       </p>
                       <p
-                        className={`text-sm font-extrabold mt-0.5 ${
-                          exceeds30 ? 'text-[#dc2626]' : 'text-[#0b57d0]'
-                        }`}
+                        className={`text-sm font-extrabold mt-0.5 ${exceeds30 ? 'text-[#dc2626]' : 'text-[#0b57d0]'
+                          }`}
                       >
                         {formatDowntime(downtimeMins)}
                       </p>
@@ -1087,16 +1196,14 @@ const BreakdownManagement = () => {
 
                 {/* 2. Breakdown Call Slip & Handover Details */}
                 <div
-                  className={`p-4 rounded-xl border space-y-3 ${
-                    hasCallSlipUpdate
-                      ? 'bg-[#f0fdf4] border-[#bbf7d0]'
-                      : 'bg-[#f8fafc] border-[#edf1f7]'
-                  }`}
+                  className={`p-4 rounded-xl border space-y-3 ${hasCallSlipUpdate
+                    ? 'bg-[#f0fdf4] border-[#bbf7d0]'
+                    : 'bg-[#f8fafc] border-[#edf1f7]'
+                    }`}
                 >
                   <h4
-                    className={`font-extrabold flex items-center gap-1.5 ${
-                      hasCallSlipUpdate ? 'text-[#15803d]' : 'text-[#0f172a]'
-                    }`}
+                    className={`font-extrabold flex items-center gap-1.5 ${hasCallSlipUpdate ? 'text-[#15803d]' : 'text-[#0f172a]'
+                      }`}
                   >
                     <Wrench className="w-4 h-4" />
                     <span>Call Slip &amp; Handover Details</span>
@@ -1260,7 +1367,12 @@ const BreakdownManagement = () => {
       {/* Modal 4: Admin Delete Breakdown Confirmation */}
       <Modal
         isOpen={isAdmin && Boolean(deletingBreakdown)}
-        onClose={() => setDeletingBreakdown(null)}
+        onClose={() => {
+          if (!isDeleting) {
+            setDeletingBreakdown(null);
+            setDeleteError('');
+          }
+        }}
         title="Delete Breakdown Record"
         subtitle={deletingBreakdown ? `Breakdown: ${deletingBreakdown.breakdownId}` : ''}
         maxWidth="max-w-md"
@@ -1271,21 +1383,35 @@ const BreakdownManagement = () => {
             <strong className="text-[#0f172a]">{deletingBreakdown?.breakdownId}</strong>{' '}
             for <strong className="text-[#0b57d0]">{deletingBreakdown?.machineId}</strong>? Any linked RCA draft/report will also be removed.
           </p>
+          {deleteError && (
+            <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] font-bold">
+              {deleteError}
+            </div>
+          )}
           <div className="flex justify-end gap-2.5 pt-2 border-t border-[#f1f5f9]">
             <button
               type="button"
-              onClick={() => setDeletingBreakdown(null)}
-              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
+              disabled={isDeleting}
+              onClick={() => {
+                setDeletingBreakdown(null);
+                setDeleteError('');
+              }}
+              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60"
             >
               Cancel
             </button>
             <button
               type="button"
+              disabled={isDeleting}
               onClick={handleConfirmDeleteBreakdown}
-              className="px-4 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Breakdown</span>
+              {isDeleting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="w-3.5 h-3.5" />
+              )}
+              <span>{isDeleting ? 'Deleting...' : 'Delete Breakdown'}</span>
             </button>
           </div>
         </div>

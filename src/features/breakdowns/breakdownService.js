@@ -1,43 +1,207 @@
-import { loadFromStorage, saveToStorage } from '../../utils/storage';
+import apiClient from '../../services/api';
 
-// TODO: Replace with backend API once endpoints are ready
-export const TEMP_BREAKDOWNS_STORAGE_KEY = 'temp_breakdowns_v3';
+const buildQueryString = (params = {}) => {
+  const searchParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      searchParams.set(key, String(value).trim());
+    }
+  });
+  const qs = searchParams.toString();
+  return qs ? `?${qs}` : '';
+};
 
-export const loadTempBreakdowns = (fallback = { breakdowns: [], rcaReports: [] }) => {
-  const saved = loadFromStorage(TEMP_BREAKDOWNS_STORAGE_KEY, null);
-  if (!saved || typeof saved !== 'object') {
-    return fallback;
+export const extractBreakdownApiError = (
+  err,
+  fallbackMessage = 'Unable to complete breakdown request.'
+) => {
+  const detail = err?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail.trim();
   }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        const field = Array.isArray(item?.loc)
+          ? item.loc[item.loc.length - 1]
+          : '';
+        return field ? `${field}: ${item?.msg || 'Invalid value'}` : item?.msg;
+      })
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join(' • ');
+  }
+  if (err?.data?.message) return String(err.data.message);
+  if (err?.message) return String(err.message);
+  return fallbackMessage;
+};
 
-  const validBreakdowns = Array.isArray(saved.breakdowns)
-    ? saved.breakdowns.filter(
-        (b) =>
-          b &&
-          typeof b === 'object' &&
-          (typeof b.id === 'string' && b.id.trim()
-            ? true
-            : typeof b.breakdownId === 'string' && b.breakdownId.trim())
-      )
-    : [];
+export const normalizeBreakdown = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
 
-  const validRcaReports = Array.isArray(saved.rcaReports)
-    ? saved.rcaReports.filter(
-        (r) =>
-          r &&
-          typeof r === 'object' &&
-          typeof r.rcaId === 'string' &&
-          r.rcaId.trim() &&
-          typeof r.breakdownId === 'string' &&
-          r.breakdownId.trim()
-      )
-    : [];
+  const code =
+    raw.breakdownId ||
+    raw.id ||
+    (raw.breakdown_id != null ? String(raw.breakdown_id) : '');
+  const date = raw.date || raw.breakdownDate || '';
+  const startTime = raw.startTime || raw.breakdownStartTime || '';
+  const time =
+    raw.time ||
+    (String(startTime).includes('T')
+      ? String(startTime).split('T')[1].slice(0, 5)
+      : '00:00');
+  const machineId = raw.machineId ?? raw.machine_id ?? '';
+  const machineName = raw.machineName ?? '';
+  const machineSrNo = raw.machineSrNo ?? '';
+  const machineNameNo =
+    raw.machineNameNo ||
+    (machineId && machineName
+      ? `${machineId} — ${machineName}${machineSrNo ? ` (SR No: ${machineSrNo})` : ''}`
+      : machineName || String(machineId || ''));
+  const downtimeMinutes = raw.downtimeMinutes ?? raw.downtime_minutes ?? null;
+  const requiresRca = Boolean(raw.requiresRca ?? raw.requires_rca);
 
   return {
-    breakdowns: validBreakdowns.length > 0 ? validBreakdowns : fallback.breakdowns,
-    rcaReports: validRcaReports.length > 0 ? validRcaReports : fallback.rcaReports,
+    ...raw,
+    breakdown_id: raw.breakdown_id ?? null,
+    id: code,
+    breakdownId: code,
+    machineId,
+    machineName,
+    mainMachine: raw.mainMachine || '',
+    machineSrNo,
+    subMachineId: raw.subMachineId ?? raw.sub_machine_id ?? null,
+    subMachineName: raw.subMachineName ?? '',
+    subCategory: raw.subCategory ?? '',
+    machineNameNo,
+    date,
+    time,
+    startTime,
+    breakdownDate: date,
+    breakdownStartTime: startTime,
+    raised_at: raw.raised_at || null,
+    problemDescription: raw.problemDescription || '',
+    priority: raw.priority || 'Medium',
+    complainBy: raw.complainBy || '',
+    raised_by_user_id: raw.raised_by_user_id ?? null,
+    raisedByUser: raw.raisedByUser ?? null,
+    attendedBy:
+      raw.attendedBy ?? raw.attended_by ?? raw.attendedEngineer ?? '',
+    assignedEngineer:
+      raw.assignedEngineer ||
+      raw.attendedBy ||
+      raw.attended_by ||
+      raw.attendedEngineer ||
+      'Unassigned',
+    assigned_engineer_id: raw.assigned_engineer_id ?? null,
+    assignedEngineerUser: raw.assignedEngineerUser ?? null,
+    correctiveAction: raw.correctiveAction || '',
+    rootCause: raw.rootCause ?? '',
+    maintenanceRemarks: raw.maintenanceRemarks ?? '',
+    handoverDateTime: raw.handoverDateTime || '',
+    resolved_at: raw.resolved_at || null,
+    resolved_by_user_id: raw.resolved_by_user_id ?? null,
+    resolvedByUser: raw.resolvedByUser ?? null,
+    maintenanceInchargeSig: raw.maintenanceInchargeSig || '',
+    downtimeMinutes,
+    downtime_minutes: downtimeMinutes,
+    category: raw.category === 'Major' || requiresRca ? 'Major' : 'Minor',
+    requiresRca,
+    requires_rca: requiresRca,
+    productionInchargeSig: raw.productionInchargeSig || '',
+    actualRepairCompletionTime: raw.actualRepairCompletionTime || '',
+    closed_by_user_id: raw.closed_by_user_id ?? null,
+    closedBy: raw.closedBy || '',
+    closedByUser: raw.closedByUser ?? null,
+    closed_at: raw.closed_at || null,
+    closedAt: raw.closedAt || '',
+    adminRemarks: raw.adminRemarks || '',
+    status: raw.status || 'Pending Engineer Update',
+    rca: raw.rca || null,
   };
 };
 
-export const saveTempBreakdowns = ({ breakdowns, rcaReports }) => {
-  saveToStorage(TEMP_BREAKDOWNS_STORAGE_KEY, { breakdowns, rcaReports });
+export const breakdownService = {
+  // GET /api/breakdowns
+  async fetchBreakdowns(params = {}) {
+    const qs = buildQueryString({ page_size: 500, ...params });
+    const data = await apiClient.get(`/api/breakdowns${qs}`);
+    const list = Array.isArray(data?.breakdowns)
+      ? data.breakdowns.map(normalizeBreakdown).filter(Boolean)
+      : [];
+    return {
+      breakdowns: list,
+      total: data?.total ?? list.length,
+      page: data?.page ?? 1,
+      page_size: data?.page_size ?? 500,
+      total_pages: data?.total_pages ?? 1,
+    };
+  },
+
+  // GET /api/breakdowns/{breakdown_identifier}
+  async fetchBreakdownById(breakdownIdentifier) {
+    const data = await apiClient.get(
+      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}`
+    );
+    return normalizeBreakdown(data?.breakdown ?? data);
+  },
+
+  // POST /api/breakdowns
+  async createBreakdown(payload) {
+    const data = await apiClient.post('/api/breakdowns', payload);
+    return {
+      message: data?.message || 'Breakdown raised successfully.',
+      breakdown: normalizeBreakdown(data?.breakdown ?? data),
+    };
+  },
+
+  // PATCH /api/breakdowns/{breakdown_identifier}/resolve
+  async resolveBreakdown(breakdownIdentifier, payload) {
+    const data = await apiClient.patch(
+      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}/resolve`,
+      payload
+    );
+    return {
+      message: data?.message || 'Breakdown repair submitted.',
+      breakdown: normalizeBreakdown(data?.breakdown ?? data),
+    };
+  },
+
+  // PATCH /api/breakdowns/{breakdown_identifier}/close
+  async closeBreakdown(breakdownIdentifier, payload = {}) {
+    const data = await apiClient.patch(
+      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}/close`,
+      payload
+    );
+    return {
+      message: data?.message || 'Breakdown sign-off / closure processed.',
+      breakdown: normalizeBreakdown(data?.breakdown ?? data),
+    };
+  },
+
+  // PUT /api/breakdowns/{breakdown_identifier}
+  async updateBreakdown(breakdownIdentifier, payload) {
+    const data = await apiClient.put(
+      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}`,
+      payload
+    );
+    return {
+      message: data?.message || 'Breakdown updated successfully.',
+      breakdown: normalizeBreakdown(data?.breakdown ?? data),
+    };
+  },
+
+  // DELETE /api/breakdowns/{breakdown_identifier}
+  async deleteBreakdown(breakdownIdentifier) {
+    const data = await apiClient.delete(
+      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}`
+    );
+    return {
+      message: data?.message || 'Breakdown deleted successfully.',
+      deletedBreakdownId: data?.deletedBreakdownId ?? null,
+      deletedBreakdownCode: data?.deletedBreakdownCode ?? String(breakdownIdentifier),
+    };
+  },
 };
+
+export default breakdownService;

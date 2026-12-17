@@ -201,20 +201,29 @@ const BreakdownCallSlip = ({
             MACHINE NAME OR MOULD NAME / No :
           </label>
           <div className="flex-1 px-2.5 py-1.5 flex items-center gap-2">
-            {editable.machine && machines.length > 0 ? (
-              <select
-                required
-                value={value.machineId || ''}
-                onChange={(e) => handleMachineSelect(e.target.value)}
-                className="w-full h-8 px-2 bg-transparent hover:bg-[#f8fafc] focus:bg-[#eef4ff]/60 text-xs font-bold text-black focus:outline-none cursor-pointer"
-              >
-                {machines.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id} — {m.name}
-                    {m.machineSrNo ? ` (SR No: ${m.machineSrNo})` : ''}
+            {editable.machine ? (
+              machines.length > 0 ? (
+                <select
+                  required
+                  value={String(value.machineId || '')}
+                  onChange={(e) => handleMachineSelect(e.target.value)}
+                  className="w-full h-8 px-2 bg-transparent hover:bg-[#f8fafc] focus:bg-[#eef4ff]/60 text-xs font-bold text-black focus:outline-none cursor-pointer"
+                >
+                  <option value="" disabled>
+                    Select Machine
                   </option>
-                ))}
-              </select>
+                  {machines.map((m) => (
+                    <option key={m.id} value={String(m.id)}>
+                      {m.id} — {m.name}
+                      {m.machineSrNo ? ` (SR No: ${m.machineSrNo})` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-xs font-semibold text-[#b91c1c] px-2">
+                  No machines loaded from server. Please check Machine Status master data.
+                </span>
+              )
             ) : (
               <input
                 type="text"

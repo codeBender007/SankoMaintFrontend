@@ -5,10 +5,12 @@ import {
   Printer,
   CheckCircle2,
   ShieldCheck,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
+import { extractBreakdownApiError } from './breakdownService';
 import StatusBadge from '../../components/common/StatusBadge';
 import { RCA_STATUS_VARIANTS } from './rcaData';
 import { buildProblemAnalysisSheetFromReport } from './problemAnalysisSheetData';
@@ -31,6 +33,8 @@ const RCAReportView = () => {
 
   const [adminRemarks, setAdminRemarks] = useState(report?.adminRemarks || '');
   const [justApproved, setJustApproved] = useState(false);
+  const [isApproving, setIsApproving] = useState(false);
+  const [approveError, setApproveError] = useState('');
 
   if (!report) {
     return (
@@ -56,22 +60,32 @@ const RCAReportView = () => {
 
   const reportSheet = buildProblemAnalysisSheetFromReport(report, breakdown);
 
-  const handleApproveClose = () => {
-    if (!canAdminApprove) return;
-    const approved = approveAndCloseRca(
-      report.rcaId,
-      adminRemarks,
-      `${user?.name || 'Admin'} (Admin)`
-    );
-    if (approved) {
-      setJustApproved(true);
-      notify({
-        type: 'success',
-        title: 'RCA Approved & Closed',
-        message: `RCA Report ${report.rcaId} for ${report.breakdownId} approved and closed.`,
-        roles: ['Admin', 'Engineer', 'Production Engineer'],
-        route: '/breakdowns/rca',
-      });
+  const handleApproveClose = async () => {
+    if (!canAdminApprove || isApproving) return;
+    setIsApproving(true);
+    setApproveError('');
+    try {
+      const approved = await approveAndCloseRca(
+        report.rcaId,
+        adminRemarks,
+        `${user?.name || 'Admin'} (Admin)`
+      );
+      if (approved) {
+        setJustApproved(true);
+        notify({
+          type: 'success',
+          title: 'RCA Approved & Closed',
+          message: `RCA Report ${report.rcaId} for ${report.breakdownId} approved and closed.`,
+          roles: ['Admin', 'Engineer', 'Production Engineer'],
+          route: '/breakdowns/rca',
+        });
+      }
+    } catch (err) {
+      setApproveError(
+        extractBreakdownApiError(err, 'Failed to approve and close breakdown via server.')
+      );
+    } finally {
+      setIsApproving(false);
     }
   };
 
@@ -201,15 +215,26 @@ const RCAReportView = () => {
               />
             </div>
 
+            {approveError && (
+              <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold">
+                {approveError}
+              </div>
+            )}
+
             {canAdminApprove ? (
               <div className="flex justify-end">
                 <button
                   type="button"
+                  disabled={isApproving}
                   onClick={handleApproveClose}
-                  className="h-10 px-6 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-[0_6px_16px_rgba(21,128,61,0.22)] inline-flex items-center gap-2 transition-all cursor-pointer"
+                  className="h-10 px-6 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-[0_6px_16px_rgba(21,128,61,0.22)] inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Approve &amp; Close RCA</span>
+                  {isApproving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  <span>{isApproving ? 'Closing Breakdown...' : 'Approve & Close RCA'}</span>
                 </button>
               </div>
             ) : (
