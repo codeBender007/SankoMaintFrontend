@@ -29,10 +29,8 @@ import SearchInput from '../../components/common/SearchInput';
 import TablePagination from '../../components/common/TablePagination';
 import { usePagination } from '../../hooks/usePagination';
 import {
-  BREAKDOWN_STATUSES,
   BREAKDOWN_STATUS_VARIANTS,
   ENGINEER_OPTIONS,
-  PRIORITY_OPTIONS,
   calculateDowntimeMinutes,
   formatDowntime,
   formatDateTimeDisplay,
@@ -81,8 +79,6 @@ const BreakdownManagement = () => {
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All Status');
-  const [priorityFilter, setPriorityFilter] = useState('All Priorities');
   const [selectedDate, setSelectedDate] = useState('');
 
   // Modals & Request States
@@ -194,10 +190,6 @@ const BreakdownManagement = () => {
   // Filtered breakdowns
   const filteredBreakdowns = roleScopedBreakdowns.filter((item) => {
     const machineMeta = machineById[item.machineId];
-    const matchesStatus =
-      statusFilter === 'All Status' || item.status === statusFilter;
-    const matchesPriority =
-      priorityFilter === 'All Priorities' || item.priority === priorityFilter;
     const matchesDate = !selectedDate || item.breakdownDate === selectedDate;
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
@@ -220,7 +212,7 @@ const BreakdownManagement = () => {
       ]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
-    return matchesStatus && matchesPriority && matchesDate && matchesSearch;
+    return matchesDate && matchesSearch;
   });
 
   const {
@@ -234,13 +226,11 @@ const BreakdownManagement = () => {
   } = usePagination(
     filteredBreakdowns,
     10,
-    `${activeRole}|${searchQuery}|${statusFilter}|${priorityFilter}|${selectedDate}`
+    `${activeRole}|${searchQuery}|${selectedDate}`
   );
 
   const handleResetFilters = () => {
     setSearchQuery('');
-    setStatusFilter('All Status');
-    setPriorityFilter('All Priorities');
     setSelectedDate('');
   };
 
@@ -674,30 +664,6 @@ const BreakdownManagement = () => {
                 className="w-full sm:w-64"
               />
 
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-              >
-                {BREAKDOWN_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-              >
-                {['All Priorities', ...PRIORITY_OPTIONS].map((pr) => (
-                  <option key={pr} value={pr}>
-                    {pr}
-                  </option>
-                ))}
-              </select>
-
               <div className="relative">
                 <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -709,10 +675,7 @@ const BreakdownManagement = () => {
                 />
               </div>
 
-              {(searchQuery ||
-                statusFilter !== 'All Status' ||
-                priorityFilter !== 'All Priorities' ||
-                selectedDate) && (
+              {(searchQuery || selectedDate) && (
                   <button
                     type="button"
                     onClick={handleResetFilters}
@@ -808,7 +771,7 @@ const BreakdownManagement = () => {
                         item.attended_by ||
                         item.attendedEngineer ||
                         (item.assignedEngineer &&
-                        item.assignedEngineer !== 'Unassigned'
+                          item.assignedEngineer !== 'Unassigned'
                           ? item.assignedEngineer
                           : '') ||
                         '—'}
