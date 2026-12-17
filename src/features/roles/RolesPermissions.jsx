@@ -619,11 +619,10 @@ const RolesPermissions = () => {
                               return (
                                 <label
                                   key={perm.key}
-                                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                                    isChecked
-                                      ? 'bg-[#eef4ff]/50 border-[#0b57d0]/30 text-[#0f172a]'
-                                      : 'bg-white border-[#edf1f7] text-[#64748b]'
-                                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer hover:border-[#0b57d0]/50'}`}
+                                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${isChecked
+                                    ? 'bg-[#eef4ff]/50 border-[#0b57d0]/30 text-[#0f172a]'
+                                    : 'bg-white border-[#edf1f7] text-[#64748b]'
+                                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer hover:border-[#0b57d0]/50'}`}
                                 >
                                   <input
                                     type="checkbox"
@@ -677,28 +676,22 @@ const RolesPermissions = () => {
   }
 
   return (
-    <div className="space-y-5">
-      {/* Page Header */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
-            Roles &amp; Permissions
-          </h2>
-          <p className="text-xs font-medium text-[#64748b] mt-0.5">
-            Manage role-based access and permissions across all modules.
-          </p>
-        </div>
-
+    <div className="space-y-4">
+      {/* Compact Toolbar (Add New Role) */}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-semibold text-[#64748b]">
+          Manage role-based access and permissions across all modules.
+        </span>
         <button
           type="button"
           onClick={handleOpenAddModal}
           disabled={isLoading || Boolean(pageError)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed shrink-0 self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Role</span>
         </button>
-      </section>
+      </div>
 
       {/* Loading / Error / Empty / Role Cards Grid */}
       {isLoading ? (

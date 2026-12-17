@@ -437,28 +437,6 @@ const UserManagement = () => {
 
   return (
     <div className="space-y-5">
-      {/* Top Section: Title, Subtitle & Add User Button */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
-            User Management
-          </h2>
-          <p className="text-xs font-medium text-[#64748b] mt-0.5">
-            Manage employees, assign roles and control user access.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleOpenAddModal}
-          disabled={isInitialLoading || roles.length === 0}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer shrink-0 self-start sm:self-auto disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add User</span>
-        </button>
-      </section>
-
       {/* Page-Level API Error Alert */}
       {pageError && (
         <div
@@ -566,9 +544,20 @@ const UserManagement = () => {
               View employee profiles, update assigned roles, and activate or deactivate user accounts
             </p>
           </div>
-          <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold self-start sm:self-auto">
-            {filteredUsers.length} Users Listed
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <span className="px-3 py-1.5 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold">
+              {filteredUsers.length} Users Listed
+            </span>
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              disabled={isInitialLoading || roles.length === 0}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add User</span>
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">

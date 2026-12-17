@@ -29,11 +29,11 @@ const PRODUCTION_PLANS_STORAGE_KEY = 'sanko_gosei_production_plans_v1';
 const isValidPlanRecord = (item) =>
   Boolean(
     item &&
-      typeof item === 'object' &&
-      typeof item.planId === 'string' &&
-      item.planId.trim() &&
-      typeof item.machineId === 'string' &&
-      item.machineId.trim()
+    typeof item === 'object' &&
+    typeof item.planId === 'string' &&
+    item.planId.trim() &&
+    typeof item.machineId === 'string' &&
+    item.machineId.trim()
   );
 
 const loadInitialProductionPlans = () => {
@@ -223,15 +223,6 @@ const ProductionPlan = () => {
 
   return (
     <div className="space-y-5">
-      {/* Role Scope Bar */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a]">
-            Production Planning
-          </h2>
-        </div>
-      </section>
-
       {/* Production Plan Table Card */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden">
         <div className="p-6 border-b border-[#f1f5f9] space-y-4">
@@ -295,15 +286,15 @@ const ProductionPlan = () => {
               {(selectedDate ||
                 searchQuery ||
                 statusFilter !== 'All Status') && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="h-9 px-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
-                </button>
-              )}
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="h-9 px-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
             </div>
           </div>
         </div>

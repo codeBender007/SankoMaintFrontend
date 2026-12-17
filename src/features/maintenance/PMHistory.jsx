@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   Eye,
   RotateCcw,
-  UserCheck,
   ShieldCheck,
   CheckCircle2,
   XCircle,
@@ -47,7 +46,7 @@ const HISTORY_STATUS_VARIANTS = {
   Closed: 'green',
 };
 
-const PMHistory = ({ embedded = false }) => {
+const PMHistory = () => {
   const { pmHistory: records } = useMaintenance();
   const { activeRole: globalRole, user } = useAuth();
 
@@ -178,22 +177,6 @@ const PMHistory = ({ embedded = false }) => {
 
   return (
     <div className="space-y-5">
-      {/* Role Scope Bar */}
-      {!embedded && (
-        <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
-              <UserCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a]">
-                Preventive Maintenance History
-              </h2>
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* Filters Section */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">

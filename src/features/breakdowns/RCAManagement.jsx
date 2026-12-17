@@ -6,7 +6,6 @@ import {
   RefreshCw,
   Calendar,
   ClipboardCheck,
-  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
@@ -24,7 +23,7 @@ import { RCA_STATUS_VARIANTS } from './rcaData';
 
 const RCAManagement = () => {
   const navigate = useNavigate();
-  const { activeRole, user, hasPermission } = useAuth();
+  const { activeRole, hasPermission } = useAuth();
   const {
     breakdowns,
     rcaReports,
@@ -187,26 +186,6 @@ const RCAManagement = () => {
 
   return (
     <div className="space-y-5">
-      {/* Role Context Switcher Bar (synced with global AuthContext) */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
-            <UserCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs font-extrabold text-[#0f172a]">
-              RCA Management — {isAdminView ? 'Admin Register View' : 'Engineer Action Plans'}{' '}
-              ({user?.name})
-            </p>
-            <p className="text-[11px] font-medium text-[#64748b] mt-0.5">
-              {isAdminView
-                ? 'Review submitted Root Cause Analysis reports, verify CAPA actions, and formally approve & close.'
-                : 'Showing all Major (> 30 mins) breakdowns requiring Root Cause Analysis.'}
-            </p>
-          </div>
-        </div>
-      </section>
-
       {breakdownsError && (
         <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center justify-between gap-3">
           <span>{breakdownsError}</span>

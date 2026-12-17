@@ -5,7 +5,6 @@ import {
   Eye,
   RotateCcw,
   Calendar,
-  ClipboardCheck,
   ShieldCheck,
   Edit3,
   ArrowUpRight,
@@ -234,29 +233,22 @@ const MachineInspectionHistory = ({ embedded = false }) => {
 
   return (
     <div className="space-y-5">
-      {/* Role-Based Portal Header & Filters */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
-        {!embedded && (
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate('/machines')}
-              className="p-2 rounded-xl bg-[#f3f6fb] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0b57d0] transition-colors cursor-pointer shrink-0"
-              title="Back to Machine Status"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <ClipboardCheck className="w-5 h-5 text-[#0b57d0] shrink-0" />
-              <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
-                Machine Management Inspection History
-              </h2>
-            </div>
-          </div>
-        )}
+      {!embedded && (
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => navigate('/machines')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Machine Status</span>
+          </button>
+        </div>
+      )}
 
-        {/* Search & Filter Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end pt-1">
+      {/* Search & Filter Controls */}
+      <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
           <div className="lg:col-span-2">
             <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
               Search Records

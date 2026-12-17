@@ -6,7 +6,6 @@ import {
   RotateCcw,
   Plus,
   Lock,
-  UserCheck,
   Edit3,
   ClipboardCheck,
   CalendarClock,
@@ -424,21 +423,21 @@ const PMCalendar = () => {
   // - PM tabs (Quarterly / Half-Yearly / Yearly) strictly read ONLY pmTasks
   const roleScopedPmTasks = isTechnician
     ? pmTasks.filter((task) =>
-        isSamePmTechnician(
-          task,
-          isLoggedInTechnician ? user : null,
-          isLoggedInTechnician ? '' : effectiveTechnicianName
-        )
+      isSamePmTechnician(
+        task,
+        isLoggedInTechnician ? user : null,
+        isLoggedInTechnician ? '' : effectiveTechnicianName
       )
+    )
     : pmTasks;
 
   const roleScopedInspectionTasks = isTechnician
     ? inspectionTasks.filter(
-        (task) =>
-          String(task.technicianName || '').trim().toLowerCase() ===
-            effectiveTechnicianName.trim().toLowerCase() ||
-          (user?.employeeCode && task.technicianCode === user.employeeCode)
-      )
+      (task) =>
+        String(task.technicianName || '').trim().toLowerCase() ===
+        effectiveTechnicianName.trim().toLowerCase() ||
+        (user?.employeeCode && task.technicianCode === user.employeeCode)
+    )
     : inspectionTasks;
 
   const activeTabSourceTasks = isInspectionTab
@@ -452,29 +451,29 @@ const PMCalendar = () => {
   // Machine filter options scoped to active module/tab
   const availableMachineIds = isTechnician
     ? Array.from(
-        new Set(activeTabSourceTasks.map((t) => t.machineId).filter(Boolean))
-      ).sort()
+      new Set(activeTabSourceTasks.map((t) => t.machineId).filter(Boolean))
+    ).sort()
     : Array.from(
-        new Set(
-          [
-            ...machineOptions.map((m) => m.id),
-            ...activeTabSourceTasks.map((t) => t.machineId),
-          ].filter(Boolean)
-        )
-      ).sort();
+      new Set(
+        [
+          ...machineOptions.map((m) => m.id),
+          ...activeTabSourceTasks.map((t) => t.machineId),
+        ].filter(Boolean)
+      )
+    ).sort();
 
-    const availableStatusOptions = isInspectionTab
+  const availableStatusOptions = isInspectionTab
     ? [
-        'All Status',
-        'Upcoming',
-        'Pending',
-        'In Progress',
-        'Rework Required',
-        'Overdue',
-        'Submitted',
-        'Under Review',
-        'Completed',
-      ]
+      'All Status',
+      'Upcoming',
+      'Pending',
+      'In Progress',
+      'Rework Required',
+      'Overdue',
+      'Submitted',
+      'Under Review',
+      'Completed',
+    ]
     : ['All Status', ...PM_STATUSES];
 
   // Filter tasks strictly within the active tab's module and selected frequency
@@ -767,50 +766,6 @@ const PMCalendar = () => {
 
   return (
     <div className="space-y-5">
-      {/* Temporary Role Switcher Tabs (Admin / Engineer / Technician) */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
-            <UserCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs sm:text-sm font-extrabold text-[#0f172a]">
-                Maintenance Calendar — {activeRole} View
-              </p>
-              {isAdmin && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[11px] font-bold">
-                  <Lock className="w-3 h-3" />
-                  Read-only view
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {isTechnician && !isLoggedInTechnician && (
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <label className="text-[11px] font-bold text-[#64748b] uppercase">
-                Technician:
-              </label>
-              <select
-                value={selectedTechnician}
-                onChange={(e) => handleTechnicianChange(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-              >
-                {technicianOptions.map((tech) => (
-                  <option key={tech.name} value={tech.name}>
-                    {tech.name}
-                    {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-      </section>
-
       {/* Two Module Tabs: Machine Inspection & Preventive Maintenance */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-3 sm:p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -829,44 +784,71 @@ const PMCalendar = () => {
             ]
               .filter(Boolean)
               .map((tab) => {
-              const isActive = activeModuleTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleModuleTabChange(tab.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-                    isActive
+                const isActive = activeModuleTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleModuleTabChange(tab.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${isActive
                       ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
                       : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa] hover:text-[#0b57d0]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
-                      isActive
+                      }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${isActive
                         ? 'bg-white/20 text-white'
                         : 'bg-white text-[#334155]'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+                        }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
           </div>
 
-          <span
-            className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-              isInspectionTab
-                ? 'bg-[#eef4ff] text-[#0b57d0]'
-                : 'bg-[#e8f8ef] text-[#15803d]'
-            }`}
-          >
-            {isInspectionTab
-              ? 'Machine Inspection Schedules (Daily / Weekly / Monthly)'
-              : 'Preventive Maintenance Schedules (Quarterly / Half-Yearly / Yearly)'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] text-[11px] font-bold">
+                <Lock className="w-3 h-3" />
+                Read-only view
+              </span>
+            )}
+
+            {isTechnician && !isLoggedInTechnician && (
+              <div className="flex items-center gap-2">
+                <label className="text-[11px] font-bold text-[#64748b] uppercase">
+                  Technician:
+                </label>
+                <select
+                  value={selectedTechnician}
+                  onChange={(e) => handleTechnicianChange(e.target.value)}
+                  className="h-8 px-2.5 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                >
+                  {technicianOptions.map((tech) => (
+                    <option key={tech.name} value={tech.name}>
+                      {tech.name}
+                      {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <span
+              className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+                isInspectionTab
+                  ? 'bg-[#eef4ff] text-[#0b57d0]'
+                  : 'bg-[#e8f8ef] text-[#15803d]'
+              }`}
+            >
+              {isInspectionTab
+                ? 'Machine Inspection Schedules (Daily / Weekly / Monthly)'
+                : 'Preventive Maintenance Schedules (Quarterly / Half-Yearly / Yearly)'}
+            </span>
+          </div>
         </div>
       </section>
 
@@ -874,9 +856,8 @@ const PMCalendar = () => {
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
         <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
           <div
-            className={`grid grid-cols-1 sm:grid-cols-2 ${
-              isInspectionTab || isTechnician ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
-            } gap-3.5 flex-1`}
+            className={`grid grid-cols-1 sm:grid-cols-2 ${isInspectionTab || isTechnician ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+              } gap-3.5 flex-1`}
           >
             <div>
               <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
@@ -1465,12 +1446,12 @@ const PMCalendar = () => {
                   <ClipboardCheck className="w-3.5 h-3.5" />
                   <span>
                     {isAdminRole &&
-                    (selectedTask.status === 'Pending Admin Approval' ||
-                      selectedTask.status === 'Failed / Pending Admin Review')
+                      (selectedTask.status === 'Pending Admin Approval' ||
+                        selectedTask.status === 'Failed / Pending Admin Review')
                       ? 'Approve & Close PM'
                       : !isAdminRole &&
-                          isEngineer &&
-                          selectedTask.status === 'Submitted for Engineer Review'
+                        isEngineer &&
+                        selectedTask.status === 'Submitted for Engineer Review'
                         ? 'Review PM Checksheet'
                         : 'Open PM Checksheet'}
                   </span>

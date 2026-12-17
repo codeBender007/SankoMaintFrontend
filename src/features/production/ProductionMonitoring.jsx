@@ -221,15 +221,6 @@ const ProductionMonitoring = () => {
 
   return (
     <div className="space-y-5">
-      {/* Role Selector Bar */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a]">
-            Production Monitoring &amp; Data Entry
-          </h2>
-        </div>
-      </section>
-
       {/* Production Filters Bar */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
