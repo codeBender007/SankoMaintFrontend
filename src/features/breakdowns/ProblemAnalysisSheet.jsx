@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Upload, X } from 'lucide-react';
+import { Upload, X, Loader2 } from 'lucide-react';
 import sankoLogo from '../../assets/images/login-logo.png';
 import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
@@ -8,7 +8,13 @@ const cellInputCls =
 const cellTextareaCls =
   'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 resize-none disabled:cursor-default';
 
-const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }) => {
+const ProblemAnalysisSheet = ({
+  sheet: sheetProp,
+  onChange,
+  isReadOnly = false,
+  onPhotoFileSelect,
+  isUploadingPhoto = false,
+}) => {
   const sheet = sheetProp || createDefaultProblemAnalysisSheet();
   const leftPhotoInputRef = useRef(null);
   const rightPhotoInputRef = useRef(null);
@@ -32,6 +38,9 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
 
   const handlePhotoUpload = (side, file) => {
     if (!file || isReadOnly) return;
+    if (typeof onPhotoFileSelect === 'function') {
+      onPhotoFileSelect(side, file);
+    }
     const reader = new FileReader();
     reader.onload = () => {
       updateSheet((prev) => ({
@@ -300,14 +309,23 @@ const ProblemAnalysisSheet = ({ sheet: sheetProp, onChange, isReadOnly = false }
                     {!isReadOnly && (
                       <button
                         type="button"
-                        onClick={() =>
-                          updateSheet({ ...sheet, photoLeftUrl: null })
-                        }
+                        onClick={() => {
+                          updateSheet({ ...sheet, photoLeftUrl: null });
+                          if (typeof onPhotoFileSelect === 'function') {
+                            onPhotoFileSelect('left', null);
+                          }
+                        }}
                         title="Remove photo"
                         className="print:hidden absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
+                    )}
+                    {isUploadingPhoto && (
+                      <div className="print:hidden absolute inset-0 bg-white/75 flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#0b57d0]">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Uploading...</span>
+                      </div>
                     )}
                   </>
                 ) : (

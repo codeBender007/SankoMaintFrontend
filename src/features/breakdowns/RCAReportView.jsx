@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,11 +6,12 @@ import {
   CheckCircle2,
   ShieldCheck,
   Loader2,
+  BadgeCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
-import { extractBreakdownApiError } from './breakdownService';
+import { extractRcaApiError } from './rcaService';
 import StatusBadge from '../../components/common/StatusBadge';
 import { RCA_STATUS_VARIANTS } from './rcaData';
 import { buildProblemAnalysisSheetFromReport } from './problemAnalysisSheetData';
@@ -23,26 +24,130 @@ const RCAReportView = () => {
   const breakdownIdParam = searchParams.get('breakdownId');
 
   const { user, hasPermission } = useAuth();
-  const { breakdowns, rcaReports, approveAndCloseRca } = useBreakdowns();
+  const {
+    breakdowns,
+    rcaReports,
+    fetchRcaById,
+    fetchRcaByBreakdown,
+    verifyRca,
+    approveAndCloseRca,
+  } = useBreakdowns();
   const { notify } = useNotifications();
 
-  const matchedReport = rcaIdParam
+  const cachedReport = rcaIdParam
     ? rcaReports.find((r) => r.rcaId === rcaIdParam) || null
     : breakdownIdParam
       ? rcaReports.find((r) => r.breakdownId === breakdownIdParam) || null
       : null;
 
+  const [detailReport, setDetailReport] = useState(cachedReport);
+  const [isLoading, setIsLoading] = useState(
+    Boolean(rcaIdParam || breakdownIdParam)
+  );
+  const [loadError, setLoadError] = useState('');
+
+  const [adminRemarks, setAdminRemarks] = useState(
+    cachedReport?.adminRemarks || ''
+  );
+  const [verifiedByName, setVerifiedByName] = useState(
+    cachedReport?.verifiedByName || ''
+  );
+  const [approvedByName, setApprovedByName] = useState(
+    cachedReport?.approvedByName || ''
+  );
+
+  const [justApproved, setJustApproved] = useState(false);
+  const [verifyFeedback, setVerifyFeedback] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isApproving, setIsApproving] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    if (!rcaIdParam && !breakdownIdParam) {
+      return undefined;
+    }
+
+    let isMounted = true;
+    const loadDetail = async () => {
+      setIsLoading(true);
+      setLoadError('');
+      try {
+        const fetched = rcaIdParam
+          ? await fetchRcaById(rcaIdParam)
+          : await fetchRcaByBreakdown(breakdownIdParam);
+        if (!isMounted) return;
+        setDetailReport(fetched);
+        if (fetched) {
+          setAdminRemarks((prev) => prev || fetched.adminRemarks || '');
+          setVerifiedByName(fetched.verifiedByName || '');
+          setApprovedByName(fetched.approvedByName || '');
+        }
+      } catch (err) {
+        if (!isMounted) return;
+        if (err?.statusCode === 404) {
+          setDetailReport(null);
+        } else {
+          setLoadError(
+            extractRcaApiError(err, 'Failed to load RCA report from server.')
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadDetail();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [rcaIdParam, breakdownIdParam, fetchRcaById, fetchRcaByBreakdown]);
+
+  if (isLoading) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-3">
+        <Loader2 className="w-6 h-6 animate-spin text-[#0b57d0] mx-auto" />
+        <p className="text-sm font-semibold text-[#64748b]">
+          Loading RCA report details from server...
+        </p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-4">
+        <p className="text-sm font-bold text-[#b91c1c]">{loadError}</p>
+        <div className="flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/breakdowns/rca')}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#d6deeb] text-[#334155] text-xs font-bold cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to RCA Reports Register</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+          >
+            <span>Retry</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const matchedReport = detailReport || cachedReport;
   const isUnsubmittedOrMissing =
     !matchedReport || matchedReport.status === 'Draft';
   const report = isUnsubmittedOrMissing ? null : matchedReport;
   const breakdown = report
     ? breakdowns.find((b) => b.breakdownId === report.breakdownId) || null
     : null;
-
-  const [adminRemarks, setAdminRemarks] = useState(report?.adminRemarks || '');
-  const [justApproved, setJustApproved] = useState(false);
-  const [isApproving, setIsApproving] = useState(false);
-  const [approveError, setApproveError] = useState('');
 
   if (!report) {
     return (
@@ -66,34 +171,83 @@ const RCAReportView = () => {
   }
 
   const isClosed = report.status === 'Closed';
-  const canAdminApprove =
-    hasPermission('breakdowns.close') && report.status === 'Pending Admin Review';
+  const canVerify =
+    !isClosed &&
+    (hasPermission('breakdowns.close') ||
+      hasPermission('breakdowns.submit_rca') ||
+      hasPermission('inspections.admin_approve') ||
+      hasPermission('inspections.engineer_review'));
+  const canAdminApprove = hasPermission('breakdowns.close') && !isClosed;
 
   const reportSheet = buildProblemAnalysisSheetFromReport(report, breakdown);
 
-  const handleApproveClose = async () => {
-    if (!canAdminApprove || isApproving) return;
-    setIsApproving(true);
-    setApproveError('');
+  const handleVerifySignOff = async (stage) => {
+    if (!canVerify || isVerifying || isApproving) return;
+    setIsVerifying(true);
+    setActionError('');
+    setVerifyFeedback('');
     try {
-      const approved = await approveAndCloseRca(
-        report.rcaId,
-        adminRemarks,
-        `${user?.name || 'Admin'} (Admin)`
-      );
-      if (approved) {
-        setJustApproved(true);
-        notify({
-          type: 'success',
-          title: 'RCA Approved & Closed',
-          message: `RCA Report ${report.rcaId} approved and breakdown ${report.breakdownId} has been closed.`,
-          roles: ['Admin', 'Engineer', 'Production Engineer'],
-          route: '/breakdowns',
-        });
+      const currentActor = user?.fullName || user?.name || 'Admin';
+      const payload = { stage };
+      if (stage === 'verify' || stage === 'both') {
+        payload.verified_by_name = verifiedByName.trim() || currentActor;
       }
+      if (stage === 'approve' || stage === 'both') {
+        payload.approved_by_name = approvedByName.trim() || currentActor;
+      }
+      const res = await verifyRca(report.rcaId, payload);
+      if (res?.rca) {
+        setDetailReport(res.rca);
+        setVerifiedByName(res.rca.verifiedByName || '');
+        setApprovedByName(res.rca.approvedByName || '');
+      }
+      setVerifyFeedback(res?.message || 'RCA sign-off updated.');
+      notify({
+        type: 'info',
+        title: 'RCA Sign-Off Updated',
+        message: res?.message || `RCA ${report.rcaId} verified/approved.`,
+        roles: ['Admin', 'Engineer'],
+        route: '/breakdowns/rca',
+      });
     } catch (err) {
-      setApproveError(
-        extractBreakdownApiError(err, 'Failed to approve and close breakdown via server.')
+      setActionError(
+        extractRcaApiError(err, 'Failed to record RCA verification/approval.')
+      );
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const handleApproveClose = async () => {
+    if (!canAdminApprove || isApproving || isVerifying) return;
+    setIsApproving(true);
+    setActionError('');
+    setVerifyFeedback('');
+    try {
+      const res = await approveAndCloseRca(report.rcaId, {
+        adminRemarks,
+        verifiedByName,
+        approvedByName,
+      });
+      if (res?.rca) {
+        setDetailReport(res.rca);
+      }
+      setJustApproved(true);
+      notify({
+        type: 'success',
+        title: 'RCA Approved & Closed',
+        message:
+          res?.message ||
+          `RCA Report ${report.rcaId} approved and breakdown ${report.breakdownId} has been closed.`,
+        roles: ['Admin', 'Engineer', 'Production Engineer'],
+        route: '/breakdowns',
+      });
+    } catch (err) {
+      setActionError(
+        extractRcaApiError(
+          err,
+          'Failed to approve and close RCA and breakdown via server.'
+        )
       );
     } finally {
       setIsApproving(false);
@@ -208,6 +362,96 @@ const RCAReportView = () => {
           </div>
         ) : (
           <div className="space-y-4">
+            {/* HOD Verification & QA Approval Sign-Off (PATCH /api/rca/{id}/verify) */}
+            {canVerify && (
+              <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7] space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="verifiedByName"
+                      className="block font-bold text-[#334155] mb-1"
+                    >
+                      Verified By (Prod. / Maintenance HOD)
+                    </label>
+                    <input
+                      id="verifiedByName"
+                      type="text"
+                      value={verifiedByName}
+                      onChange={(e) => setVerifiedByName(e.target.value)}
+                      placeholder="Enter HOD verifier name"
+                      className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-[#0f172a] font-semibold focus:outline-none focus:border-[#0b57d0]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="approvedByName"
+                      className="block font-bold text-[#334155] mb-1"
+                    >
+                      Approved By (QA HOD)
+                    </label>
+                    <input
+                      id="approvedByName"
+                      type="text"
+                      value={approvedByName}
+                      onChange={(e) => setApprovedByName(e.target.value)}
+                      placeholder="Enter QA HOD approver name"
+                      className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-[#0f172a] font-semibold focus:outline-none focus:border-[#0b57d0]"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold text-[#64748b] space-x-3">
+                    <span>
+                      HOD Verification:{' '}
+                      <strong className="text-[#0f172a]">
+                        {report.verifiedByName || 'Pending'}
+                      </strong>
+                    </span>
+                    <span>
+                      QA Approval:{' '}
+                      <strong className="text-[#0f172a]">
+                        {report.approvedByName || 'Pending'}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isVerifying || isApproving}
+                      onClick={() => handleVerifySignOff('verify')}
+                      className="h-9 px-3.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {isVerifying ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <BadgeCheck className="w-3.5 h-3.5" />
+                      )}
+                      <span>Verify (HOD)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isVerifying || isApproving}
+                      onClick={() => handleVerifySignOff('approve')}
+                      className="h-9 px-3.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {isVerifying ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <BadgeCheck className="w-3.5 h-3.5" />
+                      )}
+                      <span>Approve (QA)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {verifyFeedback && (
+              <div className="p-3 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold">
+                {verifyFeedback}
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="adminRemarks"
@@ -226,9 +470,9 @@ const RCAReportView = () => {
               />
             </div>
 
-            {approveError && (
+            {actionError && (
               <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold">
-                {approveError}
+                {actionError}
               </div>
             )}
 
@@ -236,7 +480,7 @@ const RCAReportView = () => {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  disabled={isApproving}
+                  disabled={isApproving || isVerifying}
                   onClick={handleApproveClose}
                   className="h-10 px-6 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-[0_6px_16px_rgba(21,128,61,0.22)] inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
                 >
@@ -245,7 +489,9 @@ const RCAReportView = () => {
                   ) : (
                     <CheckCircle2 className="w-4 h-4" />
                   )}
-                  <span>{isApproving ? 'Closing Breakdown...' : 'Approve & Close RCA'}</span>
+                  <span>
+                    {isApproving ? 'Closing Breakdown...' : 'Approve & Close RCA'}
+                  </span>
                 </button>
               </div>
             ) : (

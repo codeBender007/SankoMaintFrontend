@@ -58,7 +58,9 @@ const BreakdownManagement = () => {
     isBreakdownsLoading,
     breakdownsError,
     refreshBreakdowns,
+    refreshRcaReports,
     fetchBreakdownById,
+    fetchRcaByBreakdown,
     createBreakdown,
     resolveBreakdown,
     closeBreakdown,
@@ -397,6 +399,21 @@ const BreakdownManagement = () => {
       const handoverIso = reportForm.handoverDateTime
         ? String(reportForm.handoverDateTime).trim().replace(' ', 'T')
         : '';
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(handoverIso)) {
+        setSlipError('Please select both Hand Over Date and Time.');
+        return;
+      }
+      const startRef = targetItem.startTime || targetItem.breakdownStartTime;
+      if (startRef) {
+        const startTs = new Date(startRef).getTime();
+        const handoverTs = new Date(handoverIso).getTime();
+        if (!Number.isNaN(startTs) && !Number.isNaN(handoverTs) && handoverTs < startTs) {
+          setSlipError(
+            'Hand Over Date / Time cannot be earlier than Breakdown Start Time.'
+          );
+          return;
+        }
+      }
 
       setIsSubmittingSlip(true);
       try {
@@ -500,9 +517,16 @@ const BreakdownManagement = () => {
 
     // Admin Full Edit Submit -> PUT /api/breakdowns/{id}
     if (callSlipMode === 'edit' && editingBreakdownId && isAdmin) {
-      const handoverIso = reportForm.handoverDateTime
+      const rawHandover = reportForm.handoverDateTime
         ? String(reportForm.handoverDateTime).trim().replace(' ', 'T')
-        : null;
+        : '';
+      if (rawHandover && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(rawHandover)) {
+        setSlipError(
+          'Please complete both Hand Over Date and Time, or clear both.'
+        );
+        return;
+      }
+      const handoverIso = rawHandover || null;
 
       setIsSubmittingSlip(true);
       try {
@@ -576,13 +600,16 @@ const BreakdownManagement = () => {
     }
   };
 
-  // Open Details Modal and fetch fresh breakdown record via GET /api/breakdowns/{id}
+  // Open Details Modal and fetch fresh breakdown + linked RCA via API
   const handleOpenDetails = async (item) => {
     setDetailError('');
     setSelectedBreakdownId(item.breakdownId);
     setIsDetailLoading(true);
     try {
-      await fetchBreakdownById(item.breakdownId);
+      await Promise.all([
+        fetchBreakdownById(item.breakdownId),
+        fetchRcaByBreakdown(item.breakdownId).catch(() => null),
+      ]);
     } catch (err) {
       setDetailError(
         extractBreakdownApiError(err, 'Unable to refresh breakdown details from server.')
@@ -611,7 +638,10 @@ const BreakdownManagement = () => {
             <div className="flex flex-wrap items-center gap-2.5 ml-auto shrink-0">
               <button
                 type="button"
-                onClick={() => refreshBreakdowns()}
+                onClick={() => {
+                  refreshBreakdowns();
+                  refreshRcaReports();
+                }}
                 disabled={isBreakdownsLoading}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
               >
@@ -733,13 +763,22 @@ const BreakdownManagement = () => {
                 const downtimeMins = isLiveDowntime
                   ? calculatedMins
                   : item.downtimeMinutes ?? calculatedMins;
+                const hasHandoverRecorded = Boolean(
+                  item.handoverDateTime || item.resolved_at
+                );
+                const ruleDowntimeMins =
+                  hasHandoverRecorded &&
+                  item.downtimeMinutes !== null &&
+                  item.downtimeMinutes !== undefined
+                    ? item.downtimeMinutes
+                    : downtimeMins;
                 const effectiveCategory = getEffectiveBreakdownCategory(
                   item,
-                  downtimeMins
+                  ruleDowntimeMins
                 );
                 const exceeds30 =
                   Boolean(item.requiresRca) ||
-                  (downtimeMins !== null && downtimeMins > 30);
+                  (ruleDowntimeMins !== null && ruleDowntimeMins > 30);
                 const linkedRca = getRcaByBreakdownId(item.breakdownId);
                 const isAwaitingEngineer =
                   item.status === 'Pending Engineer Update' ||
@@ -1057,13 +1096,22 @@ const BreakdownManagement = () => {
             const downtimeMins = isLiveDetail
               ? calculatedDetailMins
               : selectedBreakdown.downtimeMinutes ?? calculatedDetailMins;
+            const hasDetailHandover = Boolean(
+              selectedBreakdown.handoverDateTime || selectedBreakdown.resolved_at
+            );
+            const detailRuleMins =
+              hasDetailHandover &&
+              selectedBreakdown.downtimeMinutes !== null &&
+              selectedBreakdown.downtimeMinutes !== undefined
+                ? selectedBreakdown.downtimeMinutes
+                : downtimeMins;
             const effectiveDetailCategory = getEffectiveBreakdownCategory(
               selectedBreakdown,
-              downtimeMins
+              detailRuleMins
             );
             const exceeds30 =
               Boolean(selectedBreakdown.requiresRca) ||
-              (downtimeMins !== null && downtimeMins > 30);
+              (detailRuleMins !== null && detailRuleMins > 30);
             const linkedRca = getRcaByBreakdownId(selectedBreakdown.breakdownId);
             const selectedMachineMeta =
               machineById[String(selectedBreakdown.machineId)];

@@ -6,6 +6,7 @@ import {
   RefreshCw,
   Calendar,
   ClipboardCheck,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
@@ -30,8 +31,11 @@ const RCAManagement = () => {
     rcaEligibleBreakdowns,
     isBreakdownsLoading,
     breakdownsError,
+    isRcaLoading,
+    rcaError,
     nowMs,
     refreshBreakdowns,
+    refreshRcaReports,
     getRcaByBreakdownId,
   } = useBreakdowns();
   const { machines } = useMachines();
@@ -170,28 +174,36 @@ const RCAManagement = () => {
     `${activeRole}|${engSearch}|${engStatusFilter}`
   );
 
+  const handleRefreshAll = () => {
+    refreshBreakdowns();
+    refreshRcaReports();
+  };
+
   const handleResetAdminFilters = () => {
     setSearchQuery('');
     setStatusFilter('All Status');
     setFromDate('');
     setToDate('');
-    refreshBreakdowns();
+    handleRefreshAll();
   };
 
   const handleResetEngineerFilters = () => {
     setEngSearch('');
     setEngStatusFilter('All Status');
-    refreshBreakdowns();
+    handleRefreshAll();
   };
+
+  const combinedError = rcaError || breakdownsError;
+  const isAnyLoading = isBreakdownsLoading || isRcaLoading;
 
   return (
     <div className="space-y-5">
-      {breakdownsError && (
+      {combinedError && (
         <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center justify-between gap-3">
-          <span>{breakdownsError}</span>
+          <span>{combinedError}</span>
           <button
             type="button"
-            onClick={() => refreshBreakdowns()}
+            onClick={handleRefreshAll}
             className="px-3 py-1 rounded-lg bg-white border border-[#fecaca] text-[#b91c1c] hover:bg-[#fef2f2] cursor-pointer shrink-0"
           >
             Retry
@@ -285,7 +297,9 @@ const RCAManagement = () => {
                   title="Refresh & Reset Filters"
                   className="h-10 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isAnyLoading ? 'animate-spin' : ''}`}
+                  />
                   <span className="hidden xl:inline">Refresh</span>
                 </button>
               </div>
@@ -303,7 +317,7 @@ const RCAManagement = () => {
                     <th className="py-3.5 px-5 whitespace-nowrap">Machine ID</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">Machine Name</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">Breakdown Date</th>
-                    <th className="py-3.5 px-5 whitespace-nowrap">Assigned Engineer</th>
+                    <th className="py-3.5 px-5 whitespace-nowrap">Attended Engineer</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">RCA Status</th>
                     <th className="py-3.5 px-5 text-right whitespace-nowrap">Action</th>
                   </tr>
@@ -355,7 +369,17 @@ const RCAManagement = () => {
                       </td>
                     </tr>
                   ))}
-                  {adminRegisterRows.length === 0 && (
+                  {isRcaLoading && adminRegisterRows.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
+                        <span className="inline-flex items-center gap-2 font-semibold">
+                          <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                          Loading RCA reports from server...
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                  {!isRcaLoading && adminRegisterRows.length === 0 && (
                     <tr>
                       <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
                         Pending Engineer RCA submission — no submitted RCA reports yet.
@@ -433,7 +457,7 @@ const RCAManagement = () => {
                 className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isBreakdownsLoading ? 'animate-spin' : ''}`}
+                  className={`w-3.5 h-3.5 ${isAnyLoading ? 'animate-spin' : ''}`}
                 />
                 <span>Refresh</span>
               </button>
@@ -542,7 +566,17 @@ const RCAManagement = () => {
                       </tr>
                     );
                   })}
-                  {engineerActionPlans.length === 0 && (
+                  {isAnyLoading && engineerActionPlans.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
+                        <span className="inline-flex items-center gap-2 font-semibold">
+                          <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                          Loading RCA action plans from server...
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                  {!isAnyLoading && engineerActionPlans.length === 0 && (
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
                         No pending Major (&gt; 30 mins) breakdowns requiring RCA found.

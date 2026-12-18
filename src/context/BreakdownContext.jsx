@@ -4,6 +4,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
 } from 'react';
 import { useAuth } from './AuthContext';
 import { calculateDowntimeMinutes } from '../features/breakdowns/breakdownData';
@@ -11,6 +12,11 @@ import {
   breakdownService,
   extractBreakdownApiError,
 } from '../features/breakdowns/breakdownService';
+import {
+  rcaService,
+  buildRcaApiPayload,
+  extractRcaApiError,
+} from '../features/breakdowns/rcaService';
 
 const BreakdownContext = createContext(null);
 
@@ -31,16 +37,6 @@ const getNextSequenceNumber = (items, idField, fallbackBase = 0) => {
   return maxNum + 1;
 };
 
-const formatNowTimestamp = () => {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const min = String(now.getMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
-};
-
 const formatTodayDate = () => {
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -57,6 +53,8 @@ export const BreakdownProvider = ({ children }) => {
   const [rcaReports, setRcaReports] = useState([]);
   const [isBreakdownsLoading, setIsBreakdownsLoading] = useState(false);
   const [breakdownsError, setBreakdownsError] = useState('');
+  const [isRcaLoading, setIsRcaLoading] = useState(false);
+  const [rcaError, setRcaError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const upsertLocalBreakdown = useCallback((item) => {
@@ -68,6 +66,28 @@ export const BreakdownProvider = ({ children }) => {
       if (exists) {
         return prev.map((b) =>
           b.breakdownId === item.breakdownId || b.id === item.id ? item : b
+        );
+      }
+      return [item, ...prev];
+    });
+  }, []);
+
+  const upsertLocalRca = useCallback((item) => {
+    if (!item) return;
+    setRcaReports((prev) => {
+      const exists = prev.some(
+        (r) =>
+          (item.rca_id != null && r.rca_id === item.rca_id) ||
+          (item.rcaId && r.rcaId === item.rcaId) ||
+          (item.breakdownId && r.breakdownId === item.breakdownId)
+      );
+      if (exists) {
+        return prev.map((r) =>
+          (item.rca_id != null && r.rca_id === item.rca_id) ||
+          (item.rcaId && r.rcaId === item.rcaId) ||
+          (item.breakdownId && r.breakdownId === item.breakdownId)
+            ? item
+            : r
         );
       }
       return [item, ...prev];
@@ -103,6 +123,35 @@ export const BreakdownProvider = ({ children }) => {
     [isAuthenticated, canViewBreakdowns]
   );
 
+  const refreshRcaReports = useCallback(
+    async (params = {}) => {
+      if (!isAuthenticated || !canViewBreakdowns) {
+        setRcaReports([]);
+        setRcaError('');
+        setIsRcaLoading(false);
+        return [];
+      }
+
+      setIsRcaLoading(true);
+      setRcaError('');
+      try {
+        const result = await rcaService.fetchRcaList(params);
+        setRcaReports(result.rcaList);
+        return result.rcaList;
+      } catch (err) {
+        const msg = extractRcaApiError(
+          err,
+          'Unable to load RCA sheets from server.'
+        );
+        setRcaError(msg);
+        return [];
+      } finally {
+        setIsRcaLoading(false);
+      }
+    },
+    [isAuthenticated, canViewBreakdowns]
+  );
+
   useEffect(() => {
     if (!isAuthenticated || !canViewBreakdowns) {
       return undefined;
@@ -110,31 +159,46 @@ export const BreakdownProvider = ({ children }) => {
 
     let isMounted = true;
 
-    const loadBreakdowns = async () => {
+    const loadInitialData = async () => {
       setIsBreakdownsLoading(true);
+      setIsRcaLoading(true);
       setBreakdownsError('');
-      try {
-        const result = await breakdownService.fetchBreakdowns();
-        if (isMounted) {
-          setBreakdowns(result.breakdowns);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setBreakdownsError(
-            extractBreakdownApiError(
-              err,
-              'Unable to load breakdowns from server.'
-            )
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setIsBreakdownsLoading(false);
-        }
+      setRcaError('');
+
+      const [bdRes, rcaRes] = await Promise.allSettled([
+        breakdownService.fetchBreakdowns(),
+        rcaService.fetchRcaList(),
+      ]);
+
+      if (!isMounted) return;
+
+      if (bdRes.status === 'fulfilled') {
+        setBreakdowns(bdRes.value.breakdowns);
+      } else {
+        setBreakdownsError(
+          extractBreakdownApiError(
+            bdRes.reason,
+            'Unable to load breakdowns from server.'
+          )
+        );
       }
+
+      if (rcaRes.status === 'fulfilled') {
+        setRcaReports(rcaRes.value.rcaList);
+      } else {
+        setRcaError(
+          extractRcaApiError(
+            rcaRes.reason,
+            'Unable to load RCA sheets from server.'
+          )
+        );
+      }
+
+      setIsBreakdownsLoading(false);
+      setIsRcaLoading(false);
     };
 
-    loadBreakdowns();
+    loadInitialData();
 
     return () => {
       isMounted = false;
@@ -230,110 +294,118 @@ export const BreakdownProvider = ({ children }) => {
       setRcaReports((prev) =>
         prev.filter((r) => r.breakdownId !== breakdownIdentifier)
       );
-      await refreshBreakdowns();
+      await Promise.all([refreshBreakdowns(), refreshRcaReports()]);
       return result;
     },
-    [refreshBreakdowns]
+    [refreshBreakdowns, refreshRcaReports]
   );
 
-  // Save RCA as Draft or Submit for Admin Review (frontend RCA sheet state synced with breakdown)
-  const saveRcaReport = (reportData, mode = 'Draft') => {
-    const isSubmit = mode === 'Submit';
-    const nextStatus = isSubmit ? 'Pending Admin Review' : 'Draft';
-    const submissionDate = isSubmit
-      ? reportData.submissionDate || formatTodayDate()
-      : reportData.submissionDate || '';
-
-    const normalizedReport = {
-      ...reportData,
-      status: nextStatus,
-      submissionDate,
-      targetDate: reportData.targetCompletionDate || reportData.targetDate || '',
-    };
-
-    setRcaReports((prev) => {
-      const exists = prev.some(
-        (r) => r.breakdownId === normalizedReport.breakdownId
-      );
-      if (exists) {
-        return prev.map((r) =>
-          r.breakdownId === normalizedReport.breakdownId ? normalizedReport : r
-        );
+  // GET /api/rca/{rca_identifier}
+  const fetchRcaById = useCallback(
+    async (rcaIdentifier) => {
+      const fetched = await rcaService.fetchRcaById(rcaIdentifier);
+      if (fetched) {
+        upsertLocalRca(fetched);
       }
-      return [normalizedReport, ...prev];
-    });
+      return fetched;
+    },
+    [upsertLocalRca]
+  );
 
-    // Keep parent breakdown RCA summary synchronized in React state
-    setBreakdowns((prev) =>
-      prev.map((b) =>
-        b.breakdownId === normalizedReport.breakdownId
-          ? {
-              ...b,
-              status:
-                b.status === 'Pending Engineer Update' ||
-                b.status === 'Pending Prod Eng Sign-off' ||
-                b.status === 'Closed'
-                  ? b.status
-                  : isSubmit
-                    ? 'Pending Admin Approval'
-                    : 'Pending RCA',
-              rca: {
-                rootCause: normalizedReport.finalRootCause,
-                whyHappened: normalizedReport.why4 || normalizedReport.why1,
-                correctiveAction: normalizedReport.permanentCountermeasure,
-                preventiveAction: normalizedReport.preventionPlan,
-                responsiblePerson: normalizedReport.responsiblePerson,
-                rcaDate: submissionDate || formatTodayDate(),
-                engineerRemarks: normalizedReport.engineerRemarks,
-              },
-            }
-          : b
-      )
-    );
+  // GET /api/rca/by-breakdown/{breakdown_identifier}
+  const fetchRcaByBreakdown = useCallback(
+    async (breakdownIdentifier) => {
+      const fetched = await rcaService.fetchRcaByBreakdown(breakdownIdentifier);
+      if (fetched) {
+        upsertLocalRca(fetched);
+      }
+      return fetched;
+    },
+    [upsertLocalRca]
+  );
 
-    return normalizedReport;
-  };
+  // Create (POST /api/rca) or Update (PUT /api/rca/{rca_identifier}) Problem Analysis Sheet
+  const saveRcaReport = useCallback(
+    async ({ breakdownId, sheet, mode = 'Submit', existingRcaId = null, preparedByName = '' }) => {
+      const payload = buildRcaApiPayload({
+        breakdownId,
+        sheet,
+        mode,
+        preparedByName,
+      });
 
-  // Admin: Approve & Close RCA (closes Major breakdown and stops live downtime timer)
-  const approveAndCloseRca = async (
-    rcaId,
-    adminRemarks = '',
-    adminName = 'Admin'
-  ) => {
-    const targetReport = rcaReports.find((r) => r.rcaId === rcaId);
-    if (!targetReport || targetReport.status !== 'Pending Admin Review') {
-      return false;
-    }
+      const result = existingRcaId
+        ? await rcaService.updateRca(existingRcaId, payload)
+        : await rcaService.createRca(payload);
 
-    const finalAdminRemarks =
-      (adminRemarks || '').trim() ||
-      'Root cause analysis and corrective/preventive actions verified. Approved by Admin.';
+      if (result.rca) {
+        upsertLocalRca(result.rca);
+      }
+      await Promise.all([refreshRcaReports(), refreshBreakdowns()]);
+      return result;
+    },
+    [upsertLocalRca, refreshRcaReports, refreshBreakdowns]
+  );
 
-    await closeBreakdown(targetReport.breakdownId, {
-      adminRemarks: finalAdminRemarks,
-    });
+  // POST /api/rca/{rca_identifier}/upload-image
+  const uploadRcaImage = useCallback(
+    async (rcaIdentifier, file) => {
+      const result = await rcaService.uploadRcaImage(rcaIdentifier, file);
+      if (result.rca) {
+        upsertLocalRca(result.rca);
+      }
+      await refreshRcaReports();
+      return result;
+    },
+    [upsertLocalRca, refreshRcaReports]
+  );
 
-    const closedAt = formatNowTimestamp();
+  // PATCH /api/rca/{rca_identifier}/verify
+  const verifyRca = useCallback(
+    async (rcaIdentifier, payload = {}) => {
+      const result = await rcaService.verifyRca(rcaIdentifier, payload);
+      if (result.rca) {
+        upsertLocalRca(result.rca);
+      }
+      await refreshRcaReports();
+      return result;
+    },
+    [upsertLocalRca, refreshRcaReports]
+  );
 
-    setRcaReports((prev) =>
-      prev.map((r) =>
-        r.rcaId === rcaId
-          ? {
-              ...r,
-              status: 'Closed',
-              adminRemarks: finalAdminRemarks,
-              closedBy: adminName,
-              closedAt,
-            }
-          : r
-      )
-    );
+  // PATCH /api/rca/{rca_identifier}/close (closes RCA + linked Major breakdown atomically on backend)
+  const approveAndCloseRca = useCallback(
+    async (rcaIdentifier, { adminRemarks = '', verifiedByName, approvedByName } = {}) => {
+      const finalAdminRemarks =
+        (adminRemarks || '').trim() ||
+        'Root cause analysis and corrective/preventive actions verified. Approved by Admin.';
 
-    return true;
-  };
+      const payload = {
+        admin_remarks: finalAdminRemarks,
+      };
+      if (verifiedByName && String(verifiedByName).trim()) {
+        payload.verified_by_name = String(verifiedByName).trim();
+      }
+      if (approvedByName && String(approvedByName).trim()) {
+        payload.approved_by_name = String(approvedByName).trim();
+      }
+
+      const result = await rcaService.closeRca(rcaIdentifier, payload);
+      if (result.rca) {
+        upsertLocalRca(result.rca);
+      }
+      await Promise.all([refreshRcaReports(), refreshBreakdowns()]);
+      return result;
+    },
+    [upsertLocalRca, refreshRcaReports, refreshBreakdowns]
+  );
 
   const mergeBreakdownWithRca = (b, rcaList) => {
-    const linked = rcaList.find((r) => r.breakdownId === b.breakdownId);
+    const linked = rcaList.find(
+      (r) =>
+        r.breakdownId === b.breakdownId ||
+        (b.breakdown_id != null && r.breakdown_id === b.breakdown_id)
+    );
     if (!linked) return b;
 
     const rcaSummary = {
@@ -343,7 +415,7 @@ export const BreakdownProvider = ({ children }) => {
       preventiveAction: linked.preventionPlan,
       responsiblePerson: linked.responsiblePerson,
       rcaDate: linked.submissionDate || formatTodayDate(),
-      engineerRemarks: linked.engineerRemarks,
+      engineerRemarks: linked.engineerRemarks || '',
     };
 
     if (b.status === 'Closed' || linked.status === 'Closed') {
@@ -386,15 +458,27 @@ export const BreakdownProvider = ({ children }) => {
     return { ...b, rca: rcaSummary };
   };
 
+  const visibleRcaReports = useMemo(
+    () => (isAuthenticated && canViewBreakdowns ? rcaReports : []),
+    [isAuthenticated, canViewBreakdowns, rcaReports]
+  );
+
   const visibleBreakdowns =
     isAuthenticated && canViewBreakdowns
-      ? breakdowns.map((b) => mergeBreakdownWithRca(b, rcaReports))
+      ? breakdowns.map((b) => mergeBreakdownWithRca(b, visibleRcaReports))
       : [];
 
   // Helper: breakdowns eligible for RCA (> 30 minutes / Major, not yet Closed/Resolved)
   const rcaEligibleBreakdowns = visibleBreakdowns.filter((b) => {
     if (b.status === 'Closed' || b.status === 'Resolved') return false;
     if (b.requiresRca || b.category === 'Major') return true;
+    if (
+      (b.handoverDateTime || b.resolved_at) &&
+      b.downtimeMinutes !== null &&
+      b.downtimeMinutes !== undefined
+    ) {
+      return b.downtimeMinutes > 30;
+    }
     const mins = calculateDowntimeMinutes(
       b.startTime || b.breakdownStartTime,
       null,
@@ -403,36 +487,46 @@ export const BreakdownProvider = ({ children }) => {
     return mins !== null && mins > 30;
   });
 
-  const getRcaByBreakdownId = (breakdownId) =>
-    rcaReports.find((r) => r.breakdownId === breakdownId) || null;
+  const getRcaByBreakdownId = useCallback(
+    (breakdownId) =>
+      visibleRcaReports.find(
+        (r) =>
+          r.breakdownId === breakdownId ||
+          String(r.breakdown_id) === String(breakdownId)
+      ) || null,
+    [visibleRcaReports]
+  );
 
   const getNextBreakdownId = () =>
     `BD-2026-${String(getNextSequenceNumber(visibleBreakdowns, 'breakdownId', 0)).padStart(3, '0')}`;
-
-  const getNextRcaId = () =>
-    `RCA-2026-${String(getNextSequenceNumber(rcaReports, 'rcaId', 0)).padStart(3, '0')}`;
 
   return (
     <BreakdownContext.Provider
       value={{
         breakdowns: visibleBreakdowns,
-        rcaReports,
+        rcaReports: visibleRcaReports,
         rcaEligibleBreakdowns,
         isBreakdownsLoading,
         breakdownsError: isAuthenticated && canViewBreakdowns ? breakdownsError : '',
+        isRcaLoading,
+        rcaError: isAuthenticated && canViewBreakdowns ? rcaError : '',
         nowMs,
         refreshBreakdowns,
+        refreshRcaReports,
         fetchBreakdownById,
         createBreakdown,
         resolveBreakdown,
         closeBreakdown,
         updateBreakdown,
         deleteBreakdown,
+        fetchRcaById,
+        fetchRcaByBreakdown,
         saveRcaReport,
+        uploadRcaImage,
+        verifyRca,
         approveAndCloseRca,
         getRcaByBreakdownId,
         getNextBreakdownId,
-        getNextRcaId,
       }}
     >
       {children}

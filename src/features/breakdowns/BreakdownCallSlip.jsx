@@ -1,9 +1,13 @@
 import sankoLogo from '../../assets/images/login-logo.png';
 
-const toDateTimeLocalValue = (val) => {
-  if (!val) return '';
+const splitDateTimeLocal = (val) => {
+  if (!val) return { datePart: '', timePart: '' };
   const normalized = String(val).trim().replace(' ', 'T');
-  return normalized.slice(0, 16);
+  const [rawDate = '', rawTime = ''] = normalized.split('T');
+  return {
+    datePart: rawDate.slice(0, 10),
+    timePart: rawTime.slice(0, 5),
+  };
 };
 
 const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
@@ -143,6 +147,37 @@ const BreakdownCallSlip = ({
   };
 
   const datalistId = `call-slip-engineers-${value.id || 'new'}`;
+  const { datePart: handoverDatePart, timePart: handoverTimePart } =
+    splitDateTimeLocal(value.handoverDateTime);
+
+  const handleHandoverPartChange = (part, nextPartVal) => {
+    if (part === 'date') {
+      if (!nextPartVal) {
+        handleFieldChange(
+          'handoverDateTime',
+          handoverTimePart ? `T${handoverTimePart}` : ''
+        );
+        return;
+      }
+      handleFieldChange(
+        'handoverDateTime',
+        handoverTimePart ? `${nextPartVal}T${handoverTimePart}` : `${nextPartVal}T`
+      );
+      return;
+    }
+
+    if (!nextPartVal) {
+      handleFieldChange(
+        'handoverDateTime',
+        handoverDatePart ? `${handoverDatePart}T` : ''
+      );
+      return;
+    }
+    handleFieldChange(
+      'handoverDateTime',
+      handoverDatePart ? `${handoverDatePart}T${nextPartVal}` : `T${nextPartVal}`
+    );
+  };
 
   return (
     <div
@@ -150,7 +185,7 @@ const BreakdownCallSlip = ({
       data-role={role}
       className="w-full overflow-x-auto bg-white print:overflow-visible"
     >
-      <div className="min-w-[760px] bg-white text-black border-2 border-black shadow-sm print:shadow-none">
+      <div className="min-w-[840px] bg-white text-black border-2 border-black shadow-sm print:shadow-none">
         {/* 1. Header Section */}
         <div className="grid grid-cols-12 border-b border-black">
           {/* Left: Company Logo */}
@@ -261,13 +296,13 @@ const BreakdownCallSlip = ({
               <th className="w-[12%] py-2.5 px-2 border-r border-black">
                 TIME
               </th>
-              <th className="w-[29%] py-2.5 px-2 border-r border-black">
+              <th className="w-[27%] py-2.5 px-2 border-r border-black">
                 PROBLEM DESCRIPTION
               </th>
-              <th className="w-[27%] py-2.5 px-2 border-r border-black">
+              <th className="w-[25%] py-2.5 px-2 border-r border-black">
                 CORRECTIVE ACTION / ROOT CAUSE
               </th>
-              <th className="w-[18%] py-2.5 px-2">HAND OVER DATE / TIME</th>
+              <th className="w-[22%] py-2.5 px-2">HAND OVER DATE / TIME</th>
             </tr>
           </thead>
           <tbody>
@@ -361,18 +396,42 @@ const BreakdownCallSlip = ({
                   mode
                 )}`}
               >
-                <input
-                  type="datetime-local"
-                  required={isEngineerStep}
-                  disabled={!editable.handoverDateTime}
-                  value={toDateTimeLocalValue(value.handoverDateTime)}
-                  onChange={(e) =>
-                    handleFieldChange('handoverDateTime', e.target.value)
-                  }
-                  className="w-full px-1 py-1 bg-transparent text-[11px] font-bold text-black focus:outline-none disabled:text-[#334155] disabled:cursor-not-allowed"
-                />
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-0.5">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      aria-label="Hand Over Date"
+                      required={isEngineerStep}
+                      disabled={!editable.handoverDateTime}
+                      value={handoverDatePart}
+                      onChange={(e) =>
+                        handleHandoverPartChange('date', e.target.value)
+                      }
+                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-0.5">
+                      Time
+                    </label>
+                    <input
+                      type="time"
+                      aria-label="Hand Over Time"
+                      required={isEngineerStep}
+                      disabled={!editable.handoverDateTime}
+                      value={handoverTimePart}
+                      onChange={(e) =>
+                        handleHandoverPartChange('time', e.target.value)
+                      }
+                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                    />
+                  </div>
+                </div>
                 {!editable.handoverDateTime && !value.handoverDateTime && (
-                  <p className="text-[10px] text-[#94a3b8] px-1 mt-1">
+                  <p className="text-[10px] text-[#94a3b8] px-1 mt-1.5">
                     Filled by Engineer
                   </p>
                 )}

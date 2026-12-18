@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -7,63 +7,173 @@ import {
   Lock,
   AlertTriangle,
   Printer,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
-import { RCA_STATUS_VARIANTS, createEmptyRcaDraft } from './rcaData';
+import { RCA_STATUS_VARIANTS } from './rcaData';
 import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
+import { extractRcaApiError } from './rcaService';
 import ProblemAnalysisSheet from './ProblemAnalysisSheet';
 
 const RCAForm = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const breakdownIdParam = searchParams.get('breakdownId');
+  const rcaIdParam = searchParams.get('rcaId');
+
   const { user, hasPermission } = useAuth();
   const { notify } = useNotifications();
   const {
     breakdowns,
     rcaEligibleBreakdowns,
     getRcaByBreakdownId,
-    getNextRcaId,
+    fetchBreakdownById,
+    fetchRcaByBreakdown,
+    fetchRcaById,
     saveRcaReport,
+    uploadRcaImage,
   } = useBreakdowns();
 
-  const breakdown =
+  const contextBreakdown =
     breakdowns.find((b) => b.breakdownId === breakdownIdParam) ||
-    rcaEligibleBreakdowns[0] ||
-    null;
+    (!breakdownIdParam && !rcaIdParam ? rcaEligibleBreakdowns[0] || null : null);
 
-  const existingReport = breakdown
-    ? getRcaByBreakdownId(breakdown.breakdownId)
-    : null;
-
-  const [formData, setFormData] = useState(() => {
-    if (existingReport) {
-      return {
-        ...existingReport,
-        problemAnalysisSheet:
-          existingReport.problemAnalysisSheet ||
-          createDefaultProblemAnalysisSheet(),
-      };
-    }
-    if (breakdown) {
-      return {
-        ...createEmptyRcaDraft(
-          breakdown,
-          getNextRcaId(),
-          user?.fullName || user?.name || ''
-        ),
-        problemAnalysisSheet: createDefaultProblemAnalysisSheet(),
-      };
-    }
-    return null;
+  const [fetchedBreakdown, setFetchedBreakdown] = useState(null);
+  const [savedRca, setSavedRca] = useState(() =>
+    contextBreakdown ? getRcaByBreakdownId(contextBreakdown.breakdownId) : null
+  );
+  const [sheet, setSheet] = useState(() => {
+    const initialRca = contextBreakdown
+      ? getRcaByBreakdownId(contextBreakdown.breakdownId)
+      : null;
+    return (
+      initialRca?.problemAnalysisSheet || createDefaultProblemAnalysisSheet()
+    );
   });
-
+  const [pendingPhotoFile, setPendingPhotoFile] = useState(null);
+  const [isLoading, setIsLoading] = useState(
+    Boolean(breakdownIdParam || rcaIdParam)
+  );
+  const [loadError, setLoadError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  if (!breakdown || !formData) {
+  const breakdown = contextBreakdown || fetchedBreakdown;
+
+  useEffect(() => {
+    if (!breakdownIdParam && !rcaIdParam) {
+      return undefined;
+    }
+
+    let isMounted = true;
+    const loadRcaData = async () => {
+      setIsLoading(true);
+      setLoadError('');
+      try {
+        let loadedRca = null;
+        if (rcaIdParam) {
+          loadedRca = await fetchRcaById(rcaIdParam);
+        } else if (breakdownIdParam) {
+          loadedRca = await fetchRcaByBreakdown(breakdownIdParam);
+        }
+
+        const targetBreakdownId =
+          breakdownIdParam || loadedRca?.breakdownId || null;
+        if (
+          targetBreakdownId &&
+          !breakdowns.some((b) => b.breakdownId === targetBreakdownId)
+        ) {
+          try {
+            const bd = await fetchBreakdownById(targetBreakdownId);
+            if (isMounted && bd) {
+              setFetchedBreakdown(bd);
+            }
+          } catch {
+            // Breakdown summary may still be present on loadedRca.breakdown
+          }
+        }
+
+        if (!isMounted) return;
+
+        if (loadedRca) {
+          setSavedRca(loadedRca);
+          setSheet(
+            loadedRca.problemAnalysisSheet ||
+              createDefaultProblemAnalysisSheet()
+          );
+        } else {
+          setSavedRca(null);
+          setSheet(createDefaultProblemAnalysisSheet());
+        }
+      } catch (err) {
+        if (isMounted) {
+          setLoadError(
+            extractRcaApiError(err, 'Failed to load RCA sheet from server.')
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadRcaData();
+
+    return () => {
+      isMounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [breakdownIdParam, rcaIdParam]);
+
+  if (isLoading) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-3">
+        <Loader2 className="w-6 h-6 animate-spin text-[#0b57d0] mx-auto" />
+        <p className="text-sm font-semibold text-[#64748b]">
+          Loading Problem Analysis Sheet from server...
+        </p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-4">
+        <p className="text-sm font-bold text-[#b91c1c]">{loadError}</p>
+        <div className="flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/breakdowns/rca')}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#d6deeb] text-[#334155] text-xs font-bold cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to RCA Management</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+          >
+            <span>Retry</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const effectiveBreakdownId =
+    breakdown?.breakdownId || savedRca?.breakdownId || breakdownIdParam || '';
+  const effectiveMachineId =
+    breakdown?.machineId ?? savedRca?.machineId ?? savedRca?.breakdown?.machine_id ?? '';
+  const effectiveMachineName =
+    breakdown?.machineName || savedRca?.machineName || savedRca?.breakdown?.machine_name || '';
+
+  if (!effectiveBreakdownId) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-4">
         <p className="text-sm font-semibold text-[#64748b]">
@@ -81,96 +191,144 @@ const RCAForm = () => {
     );
   }
 
-  const currentStatus = existingReport
-    ? existingReport.status
-    : formData.status || 'RCA Required';
+  const currentStatus = savedRca ? savedRca.status : 'RCA Required';
   const isSubmittedOrClosed =
     currentStatus === 'Pending Admin Review' || currentStatus === 'Closed';
   const canEditRca =
     hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
   const isReadOnly = !canEditRca;
 
-  const sheet =
-    formData.problemAnalysisSheet || createDefaultProblemAnalysisSheet();
+  const handlePhotoFileSelect = async (side, file) => {
+    if (side !== 'left') return;
+    if (!file) {
+      setPendingPhotoFile(null);
+      return;
+    }
 
-  const updateSheet = (nextSheet) => {
-    setFormData((prev) => ({
-      ...prev,
-      problemAnalysisSheet: nextSheet,
-    }));
+    // If the RCA already exists on backend (Draft), upload immediately via POST /api/rca/{id}/upload-image
+    if (savedRca?.rcaId) {
+      setIsUploadingPhoto(true);
+      setErrorMsg('');
+      try {
+        const res = await uploadRcaImage(savedRca.rcaId, file);
+        if (res?.rca) {
+          setSavedRca(res.rca);
+        }
+        if (res?.problemImageUrl) {
+          setSheet((prev) => ({
+            ...prev,
+            photoLeftUrl: res.problemImageUrl,
+          }));
+        }
+        setPendingPhotoFile(null);
+        notify({
+          type: 'success',
+          title: 'Problem Photo Uploaded',
+          message: res?.message || 'Problem image uploaded to server.',
+          route: '/breakdowns/rca',
+        });
+      } catch (err) {
+        setErrorMsg(
+          extractRcaApiError(err, 'Failed to upload problem photo to server.')
+        );
+      } finally {
+        setIsUploadingPhoto(false);
+      }
+      return;
+    }
+
+    // Queue file for upload immediately after POST /api/rca creates the RCA record
+    setPendingPhotoFile(file);
   };
 
-  const syncPayloadFromSheet = () => ({
-    ...formData,
-    problemDescription: sheet.problemDescription || formData.problemDescription,
-    failureDetails:
-      sheet.revisionRowCurrent?.revisionDetails ||
-      formData.failureDetails ||
-      sheet.problemDescription,
-    why1: sheet.fiveWhy.occurrence[0] || formData.why1,
-    why2: sheet.fiveWhy.occurrence[1] || formData.why2,
-    why3: sheet.fiveWhy.occurrence[2] || formData.why3,
-    why4: sheet.fiveWhy.occurrence[3] || formData.why4,
-    finalRootCause:
-      sheet.fiveWhy.occurrence[4] ||
-      formData.finalRootCause ||
-      sheet.fiveWhy.occurrence[0],
-    temporaryCountermeasure:
-      sheet.immediateActions[0]?.action || formData.temporaryCountermeasure,
-    permanentCountermeasure:
-      sheet.capaActions
-        .map((c) => c.action)
-        .filter(Boolean)
-        .join('\n') || formData.permanentCountermeasure,
-    responsiblePerson:
-      sheet.immediateActions[0]?.responsibility || formData.responsiblePerson,
-    targetCompletionDate:
-      sheet.capaActions[0]?.date ||
-      formData.targetCompletionDate ||
-      sheet.dateOfOccurrence,
-    inspectionControlPlan:
-      sheet.verificationCheckpoints[0]?.description ||
-      formData.inspectionControlPlan,
-    processControlPlan:
-      sheet.verificationCheckpoints[2]?.description ||
-      formData.processControlPlan,
-    preventionPlan: sheet.horizontalDeployment || formData.preventionPlan,
-    engineerRemarks:
-      sheet.revisionRowCurrent?.revisionNo || formData.engineerRemarks,
-    problemAnalysisSheet: sheet,
-  });
-
-  const handleSaveDraft = () => {
-    setErrorMsg('');
-    const saved = saveRcaReport(syncPayloadFromSheet(), 'Draft');
-    setFormData(saved);
-    notify({
-      type: 'info',
-      title: 'RCA Draft Saved',
-      message: `Draft saved successfully (${saved.rcaId}). You can continue editing before submission.`,
-      route: '/breakdowns/rca',
-    });
-  };
-
-  const handleSubmitRca = (e) => {
-    e.preventDefault();
-    if (!sheet.problemDescription.trim()) {
+  const persistRca = async (mode) => {
+    if (isSaving || isReadOnly) return;
+    if (!String(sheet.problemDescription || '').trim()) {
       setErrorMsg(
-        'Please complete Problem Description before submitting the RCA sheet.'
+        mode === 'Draft'
+          ? 'Please enter Problem Description before saving a draft.'
+          : 'Please complete Problem Description before submitting the RCA sheet.'
       );
       return;
     }
 
     setErrorMsg('');
-    const submitted = saveRcaReport(syncPayloadFromSheet(), 'Submit');
-    setFormData(submitted);
-    notify({
-      type: 'success',
-      title: 'RCA Report Submitted',
-      message: `RCA Report ${submitted.rcaId} submitted for Admin review.`,
-      roles: ['Engineer', 'Admin'],
-      route: '/breakdowns/rca',
-    });
+    setIsSaving(true);
+    try {
+      const res = await saveRcaReport({
+        breakdownId: effectiveBreakdownId,
+        sheet,
+        mode,
+        existingRcaId: savedRca?.rcaId || null,
+        preparedByName: user?.fullName || user?.name || '',
+      });
+
+      let latestRca = res?.rca || null;
+
+      // Upload queued problem photo once RCA record exists on backend
+      if (pendingPhotoFile && latestRca?.rcaId) {
+        setIsUploadingPhoto(true);
+        try {
+          const uploadRes = await uploadRcaImage(
+            latestRca.rcaId,
+            pendingPhotoFile
+          );
+          if (uploadRes?.rca) {
+            latestRca = uploadRes.rca;
+          }
+          setPendingPhotoFile(null);
+        } catch (uploadErr) {
+          setErrorMsg(
+            `RCA saved, but photo upload failed: ${extractRcaApiError(
+              uploadErr,
+              'Unable to upload image.'
+            )}`
+          );
+        } finally {
+          setIsUploadingPhoto(false);
+        }
+      }
+
+      if (latestRca) {
+        setSavedRca(latestRca);
+        if (latestRca.problemAnalysisSheet) {
+          setSheet(latestRca.problemAnalysisSheet);
+        }
+      }
+
+      notify({
+        type: mode === 'Submit' ? 'success' : 'info',
+        title:
+          mode === 'Submit' ? 'RCA Report Submitted' : 'RCA Draft Saved',
+        message:
+          res?.message ||
+          (mode === 'Submit'
+            ? `RCA Report ${latestRca?.rcaId || ''} submitted for Admin review.`
+            : `Draft saved successfully (${latestRca?.rcaId || ''}).`),
+        roles: mode === 'Submit' ? ['Engineer', 'Admin'] : ['Engineer'],
+        route: '/breakdowns/rca',
+      });
+    } catch (err) {
+      setErrorMsg(
+        extractRcaApiError(
+          err,
+          mode === 'Submit'
+            ? 'Failed to submit RCA sheet.'
+            : 'Failed to save RCA draft.'
+        )
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveDraft = () => {
+    persistRca('Draft');
+  };
+
+  const handleSubmitRca = (e) => {
+    e.preventDefault();
+    persistRca('Submit');
   };
 
   return (
@@ -188,14 +346,20 @@ const RCAForm = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
-            {breakdown.breakdownId}
+            {effectiveBreakdownId}
           </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#334155] text-xs font-bold">
-            {breakdown.machineId} — {breakdown.machineName}
-          </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
-            {formData.rcaId}
-          </span>
+          {(effectiveMachineId || effectiveMachineName) && (
+            <span className="px-2.5 py-1 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#334155] text-xs font-bold">
+              {effectiveMachineId}
+              {effectiveMachineId && effectiveMachineName ? ' — ' : ''}
+              {effectiveMachineName}
+            </span>
+          )}
+          {savedRca?.rcaId && (
+            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+              {savedRca.rcaId}
+            </span>
+          )}
           <StatusBadge
             status={currentStatus}
             variant={RCA_STATUS_VARIANTS[currentStatus] || 'blue'}
@@ -238,8 +402,10 @@ const RCAForm = () => {
         {/* Exact PROBLEM ANALYSIS SHEET */}
         <ProblemAnalysisSheet
           sheet={sheet}
-          onChange={updateSheet}
+          onChange={setSheet}
           isReadOnly={isReadOnly}
+          onPhotoFileSelect={handlePhotoFileSelect}
+          isUploadingPhoto={isUploadingPhoto}
         />
 
         {/* Form Footer Actions */}
@@ -252,18 +418,28 @@ const RCAForm = () => {
             <div className="flex items-center gap-2 sm:gap-3">
               <button
                 type="button"
+                disabled={isSaving || isUploadingPhoto}
                 onClick={handleSaveDraft}
-                className="flex-1 sm:flex-none h-10 px-5 rounded-xl border border-[#d6deeb] bg-white hover:bg-[#f1f5f9] text-[#334155] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="flex-1 sm:flex-none h-10 px-5 rounded-xl border border-[#d6deeb] bg-white hover:bg-[#f1f5f9] text-[#334155] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
               >
-                <Save className="w-4 h-4" />
-                <span>Save Draft</span>
+                {isSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
               </button>
               <button
                 type="submit"
-                className="flex-1 sm:flex-none h-10 px-6 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                disabled={isSaving || isUploadingPhoto}
+                className="flex-1 sm:flex-none h-10 px-6 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
               >
-                <Send className="w-4 h-4" />
-                <span>Submit RCA</span>
+                {isSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>{isSaving ? 'Submitting...' : 'Submit RCA'}</span>
               </button>
             </div>
           </div>

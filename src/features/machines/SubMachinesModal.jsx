@@ -598,8 +598,9 @@ const SubMachinesModal = ({
                     </th>
                   )}
                   <th className="py-2.5 px-3">Sub-Category</th>
-                  <th className="py-2.5 px-3">Name</th>
                   <th className="py-2.5 px-3">SR No</th>
+                  <th className="py-2.5 px-3">Name</th>
+
                   <th className="py-2.5 px-3">Model</th>
                   <th className="py-2.5 px-3">Make</th>
                   <th className="py-2.5 px-3">Serial No</th>
@@ -622,12 +623,13 @@ const SubMachinesModal = ({
                     <td className="py-2.5 px-3 font-bold text-[#0b57d0]">
                       {sub.subCategory || '—'}
                     </td>
-                    <td className="py-2.5 px-3 font-semibold text-[#0f172a]">
-                      {sub.name || '—'}
-                    </td>
                     <td className="py-2.5 px-3 text-[#475569]">
                       {sub.machineSrNo || '—'}
                     </td>
+                    <td className="py-2.5 px-3 font-semibold text-[#0f172a]">
+                      {sub.name || '—'}
+                    </td>
+
                     <td className="py-2.5 px-3 text-[#475569]">
                       {sub.model || '—'}
                     </td>
