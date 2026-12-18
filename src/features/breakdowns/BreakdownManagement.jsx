@@ -15,7 +15,6 @@ import {
   Wrench,
   RefreshCw,
   Loader2,
-  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
@@ -325,15 +324,9 @@ const BreakdownManagement = () => {
     setIsReportModalOpen(true);
   };
 
-  // Step 3: Production Engineer (or Admin) opens Breakdown Call Slip for final sign-off
+  // Step 3: Production Engineer (or Admin) opens Breakdown Call Slip for sign-off
   const handleOpenProdSignoff = (item) => {
     if (!isProductionEngineerRole && !isAdmin) return;
-    const isItemMajor =
-      Boolean(item.requiresRca) || item.category === 'Major';
-    const linkedRca = getRcaByBreakdownId(item.breakdownId);
-    if (isItemMajor && linkedRca?.status !== 'Closed') {
-      return;
-    }
     const currentUserName = user?.fullName || user?.name || '';
     setSlipError('');
     setCallSlipMode('prod_signoff');
@@ -423,7 +416,7 @@ const BreakdownManagement = () => {
           type: 'success',
           title: 'Engineer Update Submitted',
           message: requiresRcaFlow
-            ? `${editingBreakdownId} repair saved (> 30 mins). Waiting for RCA & Admin Approval before Production Engineer sign-off.`
+            ? `${editingBreakdownId} repair saved (> 30 mins — RCA required). Sent for Production Engineer sign-off.`
             : res?.message ||
             `${editingBreakdownId} sent for Production Engineer sign-off.`,
           roles: ['Production Engineer', 'Engineer', 'Admin'],
@@ -439,16 +432,27 @@ const BreakdownManagement = () => {
       return;
     }
 
-    // Step 3 Submit: Production Engineer Final Sign-Off -> PATCH /api/breakdowns/{id}/close
+    // Step 3 Submit: Production Engineer Sign-Off -> PATCH /api/breakdowns/{id}/close (or Pending RCA for Major)
     if (callSlipMode === 'prod_signoff' && editingBreakdownId) {
       if (!isProductionEngineerRole && !isAdmin) return;
+      const targetItem = breakdowns.find(
+        (b) => b.breakdownId === editingBreakdownId
+      );
+      const sigValue = (reportForm.productionInchargeSig || '').trim();
+      const isMajorTarget =
+        Boolean(targetItem?.requiresRca) || targetItem?.category === 'Major';
+
       setIsSubmittingSlip(true);
       try {
-        const res = await closeBreakdown(editingBreakdownId, {
-          productionInchargeSig: (
-            reportForm.productionInchargeSig || ''
-          ).trim(),
-        });
+        const res =
+          canCloseRca && isMajorTarget
+            ? await updateBreakdown(editingBreakdownId, {
+                productionInchargeSig: sigValue,
+                status: 'Pending RCA',
+              })
+            : await closeBreakdown(editingBreakdownId, {
+                productionInchargeSig: sigValue,
+              });
         const updatedStatus = res?.breakdown?.status;
         handleCloseCallSlipModal();
         notify({
@@ -458,8 +462,9 @@ const BreakdownManagement = () => {
               ? 'Breakdown Closed'
               : 'Production Sign-Off Saved',
           message:
-            res?.message ||
-            `${editingBreakdownId} sign-off processed successfully.`,
+            updatedStatus === 'Closed'
+              ? res?.message || `${editingBreakdownId} signed off and closed.`
+              : `${editingBreakdownId} Production Sign-Off saved. Waiting for RCA submission and Admin closure.`,
           roles: ['Engineer', 'Admin', 'Production Engineer'],
           route: '/breakdowns',
         });
@@ -743,22 +748,8 @@ const BreakdownManagement = () => {
                   item.status === 'Under Repair';
                 const isAwaitingProdSignoff =
                   item.status === 'Pending Prod Eng Sign-off';
-                const isMajorBreakdown =
-                  exceeds30 || effectiveCategory === 'Major';
-                const isRcaApproved = linkedRca?.status === 'Closed';
-                const isWaitingRcaApproval =
-                  isMajorBreakdown &&
-                  !isRcaApproved &&
-                  item.status !== 'Closed' &&
-                  item.status !== 'Resolved' &&
-                  (isAwaitingProdSignoff ||
-                    item.status === 'Pending Admin Approval' ||
-                    item.status === 'Pending RCA');
-                const canProdSignOff =
-                  isAwaitingProdSignoff && (!isMajorBreakdown || isRcaApproved);
-                const displayedStatus = isWaitingRcaApproval
-                  ? 'Waiting for RCA & Admin Approval'
-                  : item.status;
+                const canProdSignOff = isAwaitingProdSignoff;
+                const displayedStatus = item.status;
 
                 return (
                   <tr
@@ -849,14 +840,6 @@ const BreakdownManagement = () => {
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Sign Off Slip</span>
                           </button>
-                        )}
-
-                      {(isProductionEngineerRole || isAdmin) &&
-                        isWaitingRcaApproval && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f1f5f9] text-[#64748b] text-[11px] font-bold">
-                            <Lock className="w-3 h-3" />
-                            <span>Waiting for RCA &amp; Admin Approval</span>
-                          </span>
                         )}
 
                       {item.status !== 'Closed' &&

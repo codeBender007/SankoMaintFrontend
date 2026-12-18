@@ -269,7 +269,14 @@ export const BreakdownProvider = ({ children }) => {
         b.breakdownId === normalizedReport.breakdownId
           ? {
               ...b,
-              status: isSubmit ? 'Pending Admin Approval' : 'Pending RCA',
+              status:
+                b.status === 'Pending Engineer Update' ||
+                b.status === 'Pending Prod Eng Sign-off' ||
+                b.status === 'Closed'
+                  ? b.status
+                  : isSubmit
+                    ? 'Pending Admin Approval'
+                    : 'Pending RCA',
               rca: {
                 rootCause: normalizedReport.finalRootCause,
                 whyHappened: normalizedReport.why4 || normalizedReport.why1,
@@ -287,7 +294,7 @@ export const BreakdownProvider = ({ children }) => {
     return normalizedReport;
   };
 
-  // Admin: Approve & Close RCA (unlocks Production Engineer final sign-off for Major breakdowns)
+  // Admin: Approve & Close RCA (closes Major breakdown and stops live downtime timer)
   const approveAndCloseRca = async (
     rcaId,
     adminRemarks = '',
@@ -302,7 +309,7 @@ export const BreakdownProvider = ({ children }) => {
       (adminRemarks || '').trim() ||
       'Root cause analysis and corrective/preventive actions verified. Approved by Admin.';
 
-    await updateBreakdown(targetReport.breakdownId, {
+    await closeBreakdown(targetReport.breakdownId, {
       adminRemarks: finalAdminRemarks,
     });
 
@@ -339,8 +346,25 @@ export const BreakdownProvider = ({ children }) => {
       engineerRemarks: linked.engineerRemarks,
     };
 
-    if (b.status === 'Closed') {
-      return { ...b, rca: rcaSummary };
+    if (b.status === 'Closed' || linked.status === 'Closed') {
+      return {
+        ...b,
+        status: 'Closed',
+        adminRemarks: b.adminRemarks || linked.adminRemarks || '',
+        closedBy: b.closedBy || linked.closedBy || '',
+        closedAt: b.closedAt || linked.closedAt || '',
+        rca: rcaSummary,
+      };
+    }
+
+    if (
+      b.status === 'Pending Engineer Update' ||
+      b.status === 'Pending Prod Eng Sign-off'
+    ) {
+      return {
+        ...b,
+        rca: rcaSummary,
+      };
     }
 
     if (linked.status === 'Pending Admin Review') {
@@ -351,33 +375,10 @@ export const BreakdownProvider = ({ children }) => {
       };
     }
 
-    if (linked.status === 'Closed') {
-      if (b.productionInchargeSig) {
-        return {
-          ...b,
-          status: 'Closed',
-          adminRemarks: b.adminRemarks || linked.adminRemarks || '',
-          closedBy: b.closedBy || linked.closedBy || '',
-          closedAt: b.closedAt || linked.closedAt || '',
-          rca: rcaSummary,
-        };
-      }
-      return {
-        ...b,
-        status:
-          b.status === 'Pending Engineer Update'
-            ? b.status
-            : 'Pending Prod Eng Sign-off',
-        adminRemarks: b.adminRemarks || linked.adminRemarks || '',
-        rca: rcaSummary,
-      };
-    }
-
     if (linked.status === 'Draft') {
       return {
         ...b,
-        status:
-          b.status === 'Pending Engineer Update' ? b.status : 'Pending RCA',
+        status: 'Pending RCA',
         rca: rcaSummary,
       };
     }

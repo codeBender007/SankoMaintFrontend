@@ -86,7 +86,7 @@ const RCAReportView = () => {
         notify({
           type: 'success',
           title: 'RCA Approved & Closed',
-          message: `RCA Report ${report.rcaId} for ${report.breakdownId} approved. Production Engineer final sign-off is now unlocked.`,
+          message: `RCA Report ${report.rcaId} approved and breakdown ${report.breakdownId} has been closed.`,
           roles: ['Admin', 'Engineer', 'Production Engineer'],
           route: '/breakdowns',
         });
@@ -138,9 +138,8 @@ const RCAReportView = () => {
         <div className="print:hidden p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
-            RCA Report {report.rcaId} has been formally approved and closed.
-            Production Engineer final sign-off is now unlocked for breakdown{' '}
-            {report.breakdownId}.
+            RCA Report {report.rcaId} has been formally approved and breakdown{' '}
+            {report.breakdownId} is now closed.
           </span>
         </div>
       )}
