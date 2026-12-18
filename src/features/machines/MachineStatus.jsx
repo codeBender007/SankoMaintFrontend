@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Upload, ClipboardCheck, Edit3, Trash2, Loader2, AlertCircle, Layers } from 'lucide-react';
+import { Plus, Upload, ClipboardCheck, Edit3, Trash2, Loader2, AlertCircle, Layers, Eye } from 'lucide-react';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -946,6 +946,22 @@ const MachineStatus = () => {
                       );
                     })}
                     <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/machines/details?id=${encodeURIComponent(
+                              machine.id
+                            )}${machine.isSubMachine ? '&type=sub' : ''}`,
+                            { state: { machine } }
+                          )
+                        }
+                        aria-label={`View details for ${machine.name || machine.id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View Details</span>
+                      </button>
                       {machine.isSubMachine ? (
                         <button
                           type="button"
@@ -959,7 +975,7 @@ const MachineStatus = () => {
                                 ) || null,
                             })
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-all cursor-pointer"
                         >
                           <Layers className="w-3.5 h-3.5" />
                           <span>Manage Sub-Machine</span>
@@ -1000,9 +1016,6 @@ const MachineStatus = () => {
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Delete</span>
                             </button>
-                          )}
-                          {!canEditMachine && !canDeleteMachine && (
-                            <span className="text-xs text-[#94a3b8]">—</span>
                           )}
                         </>
                       )}

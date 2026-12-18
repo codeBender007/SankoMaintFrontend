@@ -158,6 +158,14 @@ const AppRoutes = () => (
           }
         />
         <Route
+          path="/machines/:machineId"
+          element={
+            <PermissionRoute permission="machines.view_status">
+              <MachineDetails />
+            </PermissionRoute>
+          }
+        />
+        <Route
           path="/machines/inspection-schedule"
           element={
             <PermissionRoute permission="inspections.view">

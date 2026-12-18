@@ -43,7 +43,9 @@ const Navbar = ({ onOpenMobileSidebar }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef(null);
 
-  const currentTitle = pageTitles[location.pathname] || 'Dashboard';
+  const currentTitle =
+    pageTitles[location.pathname] ||
+    (location.pathname.startsWith('/machines/') ? 'Machine Details' : 'Dashboard');
 
   useEffect(() => {
     const handleClickOutside = (e) => {
