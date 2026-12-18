@@ -238,7 +238,7 @@ const RCAReportView = () => {
         title: 'RCA Approved & Closed',
         message:
           res?.message ||
-          `RCA Report ${report.rcaId} approved and breakdown ${report.breakdownId} has been closed.`,
+          `RCA Report ${report.rcaId} approved and closed. Breakdown ${report.breakdownId} is now ready for Production Engineer final sign-off.`,
         roles: ['Admin', 'Engineer', 'Production Engineer'],
         route: '/breakdowns',
       });
@@ -292,8 +292,9 @@ const RCAReportView = () => {
         <div className="print:hidden p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
-            RCA Report {report.rcaId} has been formally approved and breakdown{' '}
-            {report.breakdownId} is now closed.
+            RCA Report {report.rcaId} has been formally approved and closed.
+            Breakdown {report.breakdownId} is now ready for Production Engineer
+            final sign-off.
           </span>
         </div>
       )}
@@ -342,6 +343,7 @@ const RCAReportView = () => {
                   {report.closedBy || '—'}
                 </p>
               </div>
+
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
                   Closure Date &amp; Time
@@ -490,7 +492,7 @@ const RCAReportView = () => {
                     <CheckCircle2 className="w-4 h-4" />
                   )}
                   <span>
-                    {isApproving ? 'Closing Breakdown...' : 'Approve & Close RCA'}
+                    {isApproving ? 'Closing RCA...' : 'Approve & Close RCA'}
                   </span>
                 </button>
               </div>

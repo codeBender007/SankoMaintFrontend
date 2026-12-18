@@ -13,8 +13,31 @@ import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
 const cellInputCls =
   'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 disabled:cursor-default';
+const cellDateInputCls =
+  'w-full min-w-0 bg-transparent text-[10px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-0.5 py-0.5 disabled:cursor-default';
+const cellSelectCls =
+  'w-full min-w-0 bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-0.5 py-0.5 cursor-pointer disabled:cursor-default';
 const cellTextareaCls =
   'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 resize-none disabled:cursor-default';
+
+const toDateInputValue = (val) => {
+  if (!val) return '';
+  const trimmed = String(val).trim();
+  if (!trimmed) return '';
+  const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const dmyMatch = trimmed.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  return '';
+};
+
+const normalizeDocRowStatus = (val) => {
+  if (!val) return '';
+  const upper = String(val).trim().toUpperCase();
+  if (upper === 'OPEN') return 'Open';
+  if (upper === 'CLOSE' || upper === 'CLOSED') return 'Close';
+  return '';
+};
 
 const ProblemAnalysisSheet = ({
   sheet: sheetProp,
@@ -475,9 +498,9 @@ const ProblemAnalysisSheet = ({
             <table className="w-full h-full border-collapse table-fixed">
               <colgroup>
                 <col className="w-[12%]" />
-                <col className="w-[46%]" />
+                <col className="w-[42%]" />
                 <col className="w-[24%]" />
-                <col className="w-[18%]" />
+                <col className="w-[22%]" />
               </colgroup>
               <thead>
                 <tr className="border-b border-black text-[12px] font-bold text-center">
@@ -544,9 +567,9 @@ const ProblemAnalysisSheet = ({
                     </td>
                     <td className="px-1 py-1 align-middle">
                       <input
-                        type="text"
+                        type="date"
                         disabled={isReadOnly}
-                        value={row.date}
+                        value={toDateInputValue(row.date)}
                         onChange={(e) =>
                           handleImmediateActionChange(
                             idx,
@@ -554,7 +577,7 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={cellInputCls}
+                        className={cellDateInputCls}
                       />
                     </td>
                   </tr>
@@ -646,9 +669,9 @@ const ProblemAnalysisSheet = ({
             <table className="w-full h-full border-collapse table-fixed">
               <colgroup>
                 <col className="w-[11%]" />
-                <col className="w-[53%]" />
+                <col className="w-[49%]" />
                 <col className="w-[23%]" />
-                <col className="w-[13%]" />
+                <col className="w-[17%]" />
               </colgroup>
               <thead>
                 <tr className="border-b border-black text-[12px] font-bold text-center">
@@ -707,13 +730,13 @@ const ProblemAnalysisSheet = ({
                     </td>
                     <td className="px-1 py-1 align-middle">
                       <input
-                        type="text"
+                        type="date"
                         disabled={isReadOnly}
-                        value={row.date}
+                        value={toDateInputValue(row.date)}
                         onChange={(e) =>
                           handleCapaChange(idx, 'date', e.target.value)
                         }
-                        className={cellInputCls}
+                        className={cellDateInputCls}
                       />
                     </td>
                   </tr>
@@ -726,8 +749,8 @@ const ProblemAnalysisSheet = ({
             <table className="w-full h-full border-collapse table-fixed">
               <colgroup>
                 <col className="w-[18%]" />
-                <col className="w-[50%]" />
-                <col className="w-[16%]" />
+                <col className="w-[46%]" />
+                <col className="w-[20%]" />
                 <col className="w-[16%]" />
               </colgroup>
               <thead>
@@ -791,9 +814,9 @@ const ProblemAnalysisSheet = ({
                     </td>
                     <td className="border-r border-black px-1 py-1 align-middle">
                       <input
-                        type="text"
+                        type="date"
                         disabled={isReadOnly}
-                        value={row.targetDate}
+                        value={toDateInputValue(row.targetDate)}
                         onChange={(e) =>
                           handleVerificationChange(
                             idx,
@@ -801,14 +824,13 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={cellInputCls}
+                        className={cellDateInputCls}
                       />
                     </td>
                     <td className="px-1 py-1 align-middle">
-                      <input
-                        type="text"
+                      <select
                         disabled={isReadOnly}
-                        value={row.status}
+                        value={normalizeDocRowStatus(row.status)}
                         onChange={(e) =>
                           handleVerificationChange(
                             idx,
@@ -816,8 +838,12 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={cellInputCls}
-                      />
+                        className={cellSelectCls}
+                      >
+                        <option value="">Select</option>
+                        <option value="Open">Open</option>
+                        <option value="Close">Close</option>
+                      </select>
                     </td>
                   </tr>
                 ))}

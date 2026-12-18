@@ -441,7 +441,7 @@ const BreakdownCallSlip = ({
         </table>
 
         {/* 4. Signatures Row (4 Columns) */}
-        <div className="grid grid-cols-4 border-b border-black text-xs">
+        <div className="grid grid-cols-4 text-xs">
           {/* COMPLAIN BY */}
           <div
             className={`border-r border-black flex flex-col ${getCellBg(
@@ -563,17 +563,6 @@ const BreakdownCallSlip = ({
               />
             </div>
           </div>
-        </div>
-
-        {/* 5. Footer Row (3 Labels) */}
-        <div className="grid grid-cols-3 bg-[#f8fafc] print:bg-white text-[11px] font-extrabold uppercase tracking-wider text-black">
-          <div className="px-3 py-2 border-r border-black text-left">
-            PREPARED BY
-          </div>
-          <div className="px-3 py-2 border-r border-black text-center">
-            CHECKED BY
-          </div>
-          <div className="px-3 py-2 text-right">APPROVED BY</div>
         </div>
       </div>
     </div>

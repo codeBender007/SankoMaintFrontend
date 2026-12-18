@@ -438,10 +438,9 @@ export const BreakdownProvider = ({ children }) => {
       engineerRemarks: linked.engineerRemarks || '',
     };
 
-    if (b.status === 'Closed' || linked.status === 'Closed') {
+    if (b.status === 'Closed') {
       return {
         ...b,
-        status: 'Closed',
         adminRemarks: b.adminRemarks || linked.adminRemarks || '',
         closedBy: b.closedBy || linked.closedBy || '',
         closedAt: b.closedAt || linked.closedAt || '',
@@ -449,10 +448,19 @@ export const BreakdownProvider = ({ children }) => {
       };
     }
 
-    if (
-      b.status === 'Pending Engineer Update' ||
-      b.status === 'Pending Prod Eng Sign-off'
-    ) {
+    if (linked.status === 'Closed') {
+      return {
+        ...b,
+        status:
+          b.status === 'Pending Engineer Update'
+            ? b.status
+            : 'Pending Prod Eng Sign-off',
+        adminRemarks: b.adminRemarks || linked.adminRemarks || '',
+        rca: rcaSummary,
+      };
+    }
+
+    if (b.status === 'Pending Engineer Update') {
       return {
         ...b,
         rca: rcaSummary,
