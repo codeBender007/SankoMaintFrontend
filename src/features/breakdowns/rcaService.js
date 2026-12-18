@@ -1,4 +1,4 @@
-import apiClient from '../../services/api';
+import apiClient, { API_BASE_URL } from '../../services/api';
 import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
 const STATUS_DISPLAY_MAP = {
@@ -67,16 +67,112 @@ const padRows = (rows, minLen, factory) => {
   return list;
 };
 
-const normalizeSheetFromBackend = (raw) => {
+const normalizeImageUrl = (rawVal) => {
+  if (!rawVal) return null;
+  if (typeof rawVal === 'object') {
+    const nested =
+      rawVal.problem_image_url ??
+      rawVal.problemImageUrl ??
+      rawVal.cloudinary_url ??
+      rawVal.cloudinaryUrl ??
+      rawVal.secure_url ??
+      rawVal.secureUrl ??
+      rawVal.image_url ??
+      rawVal.imageUrl ??
+      rawVal.url ??
+      rawVal.src ??
+      null;
+    return normalizeImageUrl(nested);
+  }
+  const str = String(rawVal).trim();
+  if (!str || str === 'null' || str === 'undefined' || str.startsWith('blob:')) {
+    return null;
+  }
+  if (/^https?:\/\//i.test(str) || str.startsWith('data:image/')) {
+    return str;
+  }
+  if (str.startsWith('/')) {
+    return `${API_BASE_URL}${str}`;
+  }
+  return str;
+};
+
+export const extractRcaImageUrls = (raw) => {
+  if (!raw || typeof raw !== 'object') return [];
+  const root = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+  const nestedRca = root.rca && typeof root.rca === 'object' ? root.rca : null;
+  const sheet =
+    root.problem_analysis_sheet ||
+    root.problemAnalysisSheet ||
+    nestedRca?.problem_analysis_sheet ||
+    nestedRca?.problemAnalysisSheet ||
+    null;
+
+  const candidates = [];
+  const pushUrl = (val) => {
+    const normalized = normalizeImageUrl(val);
+    if (normalized && !candidates.includes(normalized)) {
+      candidates.push(normalized);
+    }
+  };
+
+  const singleKeys = [
+    'problem_image_url',
+    'problemImageUrl',
+    'cloudinary_url',
+    'cloudinaryUrl',
+    'secure_url',
+    'secureUrl',
+    'image_url',
+    'imageUrl',
+    'problem_image',
+    'problemImage',
+    'photoLeftUrl',
+    'photo_left_url',
+    'photoRightUrl',
+    'photo_right_url',
+    'defectImageUrl',
+    'beforeImageUrl',
+    'afterImageUrl',
+  ];
+
+  const arrayKeys = [
+    'images',
+    'attachments',
+    'problem_images',
+    'problemImages',
+    'photos',
+  ];
+
+  [root, nestedRca, sheet].forEach((obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    singleKeys.forEach((key) => {
+      if (obj[key]) pushUrl(obj[key]);
+    });
+    arrayKeys.forEach((key) => {
+      if (Array.isArray(obj[key])) {
+        obj[key].forEach(pushUrl);
+      }
+    });
+  });
+
+  return candidates;
+};
+
+const normalizeSheetFromBackend = (raw, extractedImages = []) => {
   const base = createDefaultProblemAnalysisSheet();
   const src = raw?.problem_analysis_sheet || raw?.problemAnalysisSheet || null;
+  const primaryImage = extractedImages[0] || null;
+  const secondaryImage = extractedImages[1] || null;
+
   if (!src || typeof src !== 'object') {
     return {
       ...base,
       problemDescription: raw?.problem_description || '',
       dateOfOccurrence: raw?.date_of_occurrence || '',
       teamMembers: raw?.team_members || '',
-      photoLeftUrl: raw?.problem_image_url || null,
+      photoLeftUrl: primaryImage,
+      photoRightUrl: secondaryImage,
       horizontalDeployment: raw?.horizontal_deployment || '',
       preparedBy: raw?.prepared_by_name || raw?.prepared_by_user?.full_name || '',
       verifiedByHod: raw?.verified_by_name || raw?.verified_by_user?.full_name || '',
@@ -90,11 +186,11 @@ const normalizeSheetFromBackend = (raw) => {
   const mergedDocs =
     rawDocs.length > 0
       ? padRows(rawDocs, 7, () => ({
-          processDocument: '',
-          description: '',
-          targetDate: '',
-          status: '',
-        }))
+        processDocument: '',
+        description: '',
+        targetDate: '',
+        status: '',
+      }))
       : DEFAULT_DOC_ROWS.map((r) => ({ ...r }));
 
   return {
@@ -119,8 +215,8 @@ const normalizeSheetFromBackend = (raw) => {
       ...base.foundAt,
       ...(src.foundAt && typeof src.foundAt === 'object' ? src.foundAt : {}),
     },
-    photoLeftUrl: raw?.problem_image_url || src.photoLeftUrl || null,
-    photoRightUrl: src.photoRightUrl || null,
+    photoLeftUrl: primaryImage || normalizeImageUrl(src.photoLeftUrl) || null,
+    photoRightUrl: secondaryImage || normalizeImageUrl(src.photoRightUrl) || null,
     immediateActions: padRows(src.immediateActions, 5, () => ({
       sno: '',
       action: '',
@@ -155,8 +251,15 @@ const normalizeSheetFromBackend = (raw) => {
   };
 };
 
-export const normalizeRcaReport = (raw) => {
-  if (!raw || typeof raw !== 'object') return null;
+export const normalizeRcaReport = (rawInput) => {
+  if (!rawInput || typeof rawInput !== 'object') return null;
+  const raw =
+    rawInput.data &&
+    typeof rawInput.data === 'object' &&
+    !rawInput.rca_id &&
+    !rawInput.rca_code
+      ? rawInput.data
+      : rawInput;
 
   const rcaCode =
     raw.rca_code || raw.rcaId || (raw.rca_id != null ? String(raw.rca_id) : '');
@@ -168,7 +271,8 @@ export const normalizeRcaReport = (raw) => {
   const rawStatus = String(raw.status || 'PENDING_REVIEW').toUpperCase();
   const displayStatus =
     raw.status_display || STATUS_DISPLAY_MAP[rawStatus] || raw.status || 'Pending Admin Review';
-  const sheet = normalizeSheetFromBackend(raw);
+  const extractedImages = extractRcaImageUrls(raw);
+  const sheet = normalizeSheetFromBackend(raw, extractedImages);
 
   const occurrenceWhys = sheet.fiveWhy?.occurrence || [];
   const firstImm = sheet.immediateActions?.find((a) => a.action) || null;
@@ -212,7 +316,8 @@ export const normalizeRcaReport = (raw) => {
       .join('\n'),
     responsiblePerson: firstImm?.responsibility || firstCapa?.responsibility || '',
     preventionPlan: raw.horizontal_deployment || sheet.horizontalDeployment || '',
-    problemImageUrl: raw.problem_image_url || sheet.photoLeftUrl || null,
+    problemImageUrl: extractedImages[0] || sheet.photoLeftUrl || null,
+    problemImages: extractedImages,
     verifiedByName:
       raw.verified_by_name || raw.verified_by_user?.full_name || '',
     verifiedAt: raw.verified_at || '',
@@ -290,34 +395,42 @@ export const rcaService = {
   // GET /api/rca
   async fetchRcaList(params = {}) {
     const qs = buildQueryString({ page_size: 200, ...params });
-    const data = await apiClient.get(`/api/rca${qs}`);
-    const list = Array.isArray(data?.rca_list)
-      ? data.rca_list.map(normalizeRcaReport).filter(Boolean)
-      : [];
+    const res = await apiClient.get(`/api/rca${qs}`);
+    const payload = res?.data && typeof res.data === 'object' ? res.data : res;
+    const rawList = Array.isArray(payload?.rca_list)
+      ? payload.rca_list
+      : Array.isArray(payload?.items)
+        ? payload.items
+        : Array.isArray(payload)
+          ? payload
+          : [];
+    const list = rawList.map(normalizeRcaReport).filter(Boolean);
     return {
       rcaList: list,
-      total: data?.total ?? list.length,
-      page: data?.page ?? 1,
-      page_size: data?.page_size ?? 200,
-      total_pages: data?.total_pages ?? 1,
+      total: payload?.total ?? list.length,
+      page: payload?.page ?? 1,
+      page_size: payload?.page_size ?? 200,
+      total_pages: payload?.total_pages ?? 1,
     };
   },
 
   // GET /api/rca/{rca_identifier}
   async fetchRcaById(rcaIdentifier) {
-    const data = await apiClient.get(
+    const res = await apiClient.get(
       `/api/rca/${encodeURIComponent(String(rcaIdentifier))}`
     );
-    return normalizeRcaReport(data?.rca ?? data);
+    const payload = res?.data && typeof res.data === 'object' ? res.data : res;
+    return normalizeRcaReport(payload?.rca ?? payload);
   },
 
   // GET /api/rca/by-breakdown/{breakdown_identifier}
   async fetchRcaByBreakdown(breakdownIdentifier) {
     try {
-      const data = await apiClient.get(
+      const res = await apiClient.get(
         `/api/rca/by-breakdown/${encodeURIComponent(String(breakdownIdentifier))}`
       );
-      return normalizeRcaReport(data?.rca ?? data);
+      const payload = res?.data && typeof res.data === 'object' ? res.data : res;
+      return normalizeRcaReport(payload?.rca ?? payload);
     } catch (err) {
       if (err?.statusCode === 404) {
         return null;
@@ -355,10 +468,31 @@ export const rcaService = {
       `/api/rca/${encodeURIComponent(String(rcaIdentifier))}/upload-image`,
       formData
     );
+    const payload = data?.data && typeof data.data === 'object' ? data.data : data;
+    const normalizedRca = normalizeRcaReport(payload?.rca ?? null);
+    const extracted = extractRcaImageUrls(payload);
+    const uploadedUrl =
+      extracted[0] || normalizedRca?.problemImageUrl || null;
     return {
-      message: data?.message || 'Problem image uploaded successfully.',
-      problemImageUrl: data?.problem_image_url || data?.rca?.problem_image_url || null,
-      rca: normalizeRcaReport(data?.rca ?? null),
+      message: payload?.message || data?.message || 'Problem image uploaded successfully.',
+      problemImageUrl: uploadedUrl,
+      rca: normalizedRca
+        ? {
+            ...normalizedRca,
+            problemImageUrl: uploadedUrl || normalizedRca.problemImageUrl,
+            problemImages:
+              uploadedUrl && !normalizedRca.problemImages?.includes(uploadedUrl)
+                ? [uploadedUrl, ...(normalizedRca.problemImages || [])]
+                : normalizedRca.problemImages || (uploadedUrl ? [uploadedUrl] : []),
+            problemAnalysisSheet: {
+              ...normalizedRca.problemAnalysisSheet,
+              photoLeftUrl:
+                uploadedUrl ||
+                normalizedRca.problemAnalysisSheet?.photoLeftUrl ||
+                null,
+            },
+          }
+        : null,
     };
   },
 

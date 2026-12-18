@@ -1,5 +1,13 @@
-import { useRef } from 'react';
-import { Upload, X, Loader2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Upload,
+  X,
+  Loader2,
+  ExternalLink,
+  Maximize2,
+  ImageOff,
+  RotateCcw,
+} from 'lucide-react';
 import sankoLogo from '../../assets/images/login-logo.png';
 import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
@@ -16,13 +24,26 @@ const ProblemAnalysisSheet = ({
   isUploadingPhoto = false,
 }) => {
   const sheet = sheetProp || createDefaultProblemAnalysisSheet();
-  const leftPhotoInputRef = useRef(null);
-  const rightPhotoInputRef = useRef(null);
+  const photoInputRef = useRef(null);
+  const [enlargedPhotoUrl, setEnlargedPhotoUrl] = useState(null);
+  const [failedPhotoUrls, setFailedPhotoUrls] = useState({});
+  const [retryCounter, setRetryCounter] = useState(0);
+
+  const problemPhotoUrl =
+    sheet.photoLeftUrl ||
+    sheet.photoRightUrl ||
+    (Array.isArray(sheet.images) && sheet.images.length > 0
+      ? sheet.images[0]
+      : null) ||
+    null;
 
   const updateSheet = (updater) => {
     if (isReadOnly || typeof onChange !== 'function') return;
-    const next = typeof updater === 'function' ? updater(sheet) : updater;
-    onChange(next);
+    if (typeof updater === 'function') {
+      onChange((prev) => updater(prev || sheet));
+    } else {
+      onChange(updater);
+    }
   };
 
   const handleToggleFoundAt = (field) => {
@@ -36,19 +57,53 @@ const ProblemAnalysisSheet = ({
     }));
   };
 
-  const handlePhotoUpload = (side, file) => {
+  const handlePhotoUpload = (file) => {
     if (!file || isReadOnly) return;
     if (typeof onPhotoFileSelect === 'function') {
-      onPhotoFileSelect(side, file);
+      onPhotoFileSelect('left', file);
     }
     const reader = new FileReader();
     reader.onload = () => {
-      updateSheet((prev) => ({
-        ...prev,
-        [side === 'left' ? 'photoLeftUrl' : 'photoRightUrl']: reader.result,
-      }));
+      updateSheet((prev) => {
+        const currentVal = prev?.photoLeftUrl;
+        if (typeof currentVal === 'string' && /^https?:\/\//i.test(currentVal)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          photoLeftUrl: reader.result,
+          photoRightUrl: null,
+        };
+      });
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleRemovePhoto = () => {
+    if (isReadOnly) return;
+    updateSheet((prev) => ({
+      ...prev,
+      photoLeftUrl: null,
+      photoRightUrl: null,
+    }));
+    if (typeof onPhotoFileSelect === 'function') {
+      onPhotoFileSelect('left', null);
+    }
+  };
+
+  const markPhotoFailed = (url) => {
+    if (!url) return;
+    setFailedPhotoUrls((prev) => ({ ...prev, [url]: true }));
+  };
+
+  const retryPhotoLoad = (url) => {
+    if (!url) return;
+    setFailedPhotoUrls((prev) => {
+      const next = { ...prev };
+      delete next[url];
+      return next;
+    });
+    setRetryCounter((c) => c + 1);
   };
 
   const handleImmediateActionChange = (index, field, value) => {
@@ -287,105 +342,132 @@ const ProblemAnalysisSheet = ({
             <div className="text-center text-[13px] font-bold py-1 border-b border-[#e5e7eb]">
               PROBLEM SKETCH / PHOTO
             </div>
-            <div className="grid grid-cols-2 gap-4 p-3 flex-1 min-h-[170px] items-center">
-              <div className="relative h-36 border border-dashed border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc] overflow-hidden group">
+            <div className="p-3 flex-1 min-h-[170px] flex flex-col justify-center">
+              {!isReadOnly && (
                 <input
-                  ref={leftPhotoInputRef}
+                  ref={photoInputRef}
                   type="file"
                   accept="image/*"
+                  multiple={false}
                   disabled={isReadOnly}
                   className="hidden"
-                  onChange={(e) =>
-                    handlePhotoUpload('left', e.target.files?.[0])
-                  }
+                  onChange={(e) => {
+                    handlePhotoUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                 />
-                {sheet.photoLeftUrl ? (
-                  <>
-                    <img
-                      src={sheet.photoLeftUrl}
-                      alt="Problem Sketch Left"
-                      className="w-full h-full object-contain"
-                    />
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateSheet({ ...sheet, photoLeftUrl: null });
-                          if (typeof onPhotoFileSelect === 'function') {
-                            onPhotoFileSelect('left', null);
-                          }
-                        }}
-                        title="Remove photo"
-                        className="print:hidden absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+              )}
+
+              {problemPhotoUrl ? (
+                <div className="space-y-2">
+                  <div
+                    key={`${problemPhotoUrl}-${retryCounter}`}
+                    className="relative h-40 border border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc] overflow-hidden group"
+                  >
+                    {failedPhotoUrls[problemPhotoUrl] ? (
+                      <div className="flex flex-col items-center gap-1.5 text-[11px] text-[#64748b] p-2 text-center">
+                        <ImageOff className="w-4 h-4 text-[#94a3b8]" />
+                        <span>Image failed to load</span>
+                        <div className="print:hidden flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => retryPhotoLoad(problemPhotoUrl)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#eef4ff] text-[#0b57d0] font-bold cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Retry</span>
+                          </button>
+                          <a
+                            href={problemPhotoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#0b57d0] underline font-semibold inline-flex items-center gap-1"
+                          >
+                            <span>Open URL</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <img
+                          src={problemPhotoUrl}
+                          alt="Problem Sketch / Photo"
+                          onClick={() => setEnlargedPhotoUrl(problemPhotoUrl)}
+                          onError={() => markPhotoFailed(problemPhotoUrl)}
+                          className="w-full h-full object-contain cursor-zoom-in"
+                        />
+                        <div className="print:hidden absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={() => setEnlargedPhotoUrl(problemPhotoUrl)}
+                            title="Click to enlarge"
+                            className="p-1 rounded bg-black/65 text-white hover:bg-black cursor-pointer"
+                          >
+                            <Maximize2 className="w-3 h-3" />
+                          </button>
+                          <a
+                            href={problemPhotoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Open in new tab"
+                            className="p-1 rounded bg-black/65 text-white hover:bg-black"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </>
                     )}
+
                     {isUploadingPhoto && (
                       <div className="print:hidden absolute inset-0 bg-white/75 flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#0b57d0]">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         <span>Uploading...</span>
                       </div>
                     )}
-                  </>
-                ) : (
-                  !isReadOnly && (
-                    <button
-                      type="button"
-                      onClick={() => leftPhotoInputRef.current?.click()}
-                      className="print:hidden flex flex-col items-center gap-1 text-[11px] text-[#64748b] hover:text-[#0b57d0] cursor-pointer"
-                    >
-                      <Upload className="w-4 h-4" />
-                      <span>Upload HMI / Problem Photo 1</span>
-                    </button>
-                  )
-                )}
-              </div>
+                  </div>
 
-              <div className="relative h-36 border border-dashed border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc] overflow-hidden group">
-                <input
-                  ref={rightPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  disabled={isReadOnly}
-                  className="hidden"
-                  onChange={(e) =>
-                    handlePhotoUpload('right', e.target.files?.[0])
-                  }
-                />
-                {sheet.photoRightUrl ? (
-                  <>
-                    <img
-                      src={sheet.photoRightUrl}
-                      alt="Problem Sketch Right"
-                      className="w-full h-full object-contain"
-                    />
-                    {!isReadOnly && (
+                  {!isReadOnly && (
+                    <div className="print:hidden flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          updateSheet({ ...sheet, photoRightUrl: null })
-                        }
-                        title="Remove photo"
-                        className="print:hidden absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        disabled={isUploadingPhoto}
+                        onClick={() => photoInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <Upload className="w-3 h-3" />
+                        <span>Replace</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isUploadingPhoto}
+                        onClick={handleRemovePhoto}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <X className="w-3 h-3" />
+                        <span>Remove</span>
                       </button>
-                    )}
-                  </>
-                ) : (
-                  !isReadOnly && (
-                    <button
-                      type="button"
-                      onClick={() => rightPhotoInputRef.current?.click()}
-                      className="print:hidden flex flex-col items-center gap-1 text-[11px] text-[#64748b] hover:text-[#0b57d0] cursor-pointer"
-                    >
-                      <Upload className="w-4 h-4" />
-                      <span>Upload Sketch / Photo 2</span>
-                    </button>
-                  )
-                )}
-              </div>
+                    </div>
+                  )}
+                </div>
+              ) : isReadOnly ? (
+                <div className="h-36 border border-dashed border-[#cbd5e1] rounded flex flex-col items-center justify-center gap-1 bg-[#f8fafc] text-[11px] font-medium text-[#64748b]">
+                  <ImageOff className="w-4 h-4 text-[#94a3b8]" />
+                  <span>No problem photo attached</span>
+                </div>
+              ) : (
+                <div className="h-40 border border-dashed border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc]">
+                  <button
+                    type="button"
+                    disabled={isUploadingPhoto}
+                    onClick={() => photoInputRef.current?.click()}
+                    className="print:hidden flex flex-col items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#0b57d0] cursor-pointer disabled:opacity-60"
+                  >
+                    <Upload className="w-5 h-5" />
+                    <span>Upload Problem Photo (1 Image)</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1149,6 +1231,51 @@ const ProblemAnalysisSheet = ({
           </table>
         </div>
       </div>
+
+      {/* Click-to-Enlarge Photo Lightbox */}
+      {enlargedPhotoUrl && (
+        <div
+          className="print:hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => setEnlargedPhotoUrl(null)}
+        >
+          <div
+            className="relative max-w-4xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#e2e8f0]">
+              <span className="text-xs font-extrabold text-[#0f172a]">
+                Problem Sketch / Photo Preview
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={enlargedPhotoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] hover:bg-[#0b57d0] hover:text-white text-xs font-bold transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open in New Tab</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setEnlargedPhotoUrl(null)}
+                  className="p-1.5 rounded-lg text-[#475569] hover:bg-[#f1f5f9] cursor-pointer"
+                  title="Close preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 bg-[#f8fafc] flex items-center justify-center max-h-[80vh] overflow-auto">
+              <img
+                src={enlargedPhotoUrl}
+                alt="Enlarged Problem Sketch"
+                className="max-w-full max-h-[72vh] object-contain rounded"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

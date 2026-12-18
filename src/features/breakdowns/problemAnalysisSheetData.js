@@ -92,21 +92,54 @@ export const createDefaultProblemAnalysisSheet = () => ({
 
 export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) => {
   if (report?.problemAnalysisSheet) {
-    return report.problemAnalysisSheet;
+    const sheet = report.problemAnalysisSheet;
+    const fallbackPrimary =
+      sheet.photoLeftUrl ||
+      report.problemImageUrl ||
+      report.problem_image_url ||
+      report.cloudinary_url ||
+      report.cloudinaryUrl ||
+      report.image_url ||
+      report.imageUrl ||
+      report.problemImages?.[0] ||
+      null;
+    const fallbackSecondary =
+      sheet.photoRightUrl ||
+      (report.problemImages?.[1] && report.problemImages[1] !== fallbackPrimary
+        ? report.problemImages[1]
+        : null);
+    return {
+      ...sheet,
+      photoLeftUrl: fallbackPrimary,
+      photoRightUrl: fallbackSecondary,
+    };
   }
 
   const base = createDefaultProblemAnalysisSheet();
   if (!report) return base;
 
   const isClosed = report.status === 'Closed';
+  const primaryPhoto =
+    report.problemImageUrl ||
+    report.problem_image_url ||
+    report.cloudinary_url ||
+    report.cloudinaryUrl ||
+    report.image_url ||
+    report.imageUrl ||
+    report.problemImages?.[0] ||
+    report.beforeImageUrl ||
+    report.defectImageUrl ||
+    null;
+  const secondaryPhoto =
+    report.problemImages?.[1] || report.afterImageUrl || null;
   return {
     ...base,
     problemDescription:
       report.problemDescription || breakdown?.problemDescription || '',
     dateOfOccurrence: breakdown?.breakdownDate || report.submissionDate || '',
     teamMembers: report.submittedBy ? `Maintenance: ${report.submittedBy}` : '',
-    photoLeftUrl: report.beforeImageUrl || report.defectImageUrl || null,
-    photoRightUrl: report.afterImageUrl || null,
+    photoLeftUrl: primaryPhoto,
+    photoRightUrl: secondaryPhoto,
     immediateActions: [
       {
         sno: report.temporaryCountermeasure ? '1' : '',

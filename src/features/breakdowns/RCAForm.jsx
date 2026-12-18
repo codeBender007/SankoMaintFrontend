@@ -14,7 +14,10 @@ import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { RCA_STATUS_VARIANTS } from './rcaData';
-import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
+import {
+  createDefaultProblemAnalysisSheet,
+  buildProblemAnalysisSheetFromReport,
+} from './problemAnalysisSheetData';
 import { extractRcaApiError } from './rcaService';
 import ProblemAnalysisSheet from './ProblemAnalysisSheet';
 
@@ -49,9 +52,9 @@ const RCAForm = () => {
     const initialRca = contextBreakdown
       ? getRcaByBreakdownId(contextBreakdown.breakdownId)
       : null;
-    return (
-      initialRca?.problemAnalysisSheet || createDefaultProblemAnalysisSheet()
-    );
+    return initialRca
+      ? buildProblemAnalysisSheetFromReport(initialRca, contextBreakdown)
+      : createDefaultProblemAnalysisSheet();
   });
   const [pendingPhotoFile, setPendingPhotoFile] = useState(null);
   const [isLoading, setIsLoading] = useState(
@@ -101,10 +104,7 @@ const RCAForm = () => {
 
         if (loadedRca) {
           setSavedRca(loadedRca);
-          setSheet(
-            loadedRca.problemAnalysisSheet ||
-              createDefaultProblemAnalysisSheet()
-          );
+          setSheet(buildProblemAnalysisSheetFromReport(loadedRca, breakdown));
         } else {
           setSavedRca(null);
           setSheet(createDefaultProblemAnalysisSheet());
@@ -198,8 +198,7 @@ const RCAForm = () => {
     hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
   const isReadOnly = !canEditRca;
 
-  const handlePhotoFileSelect = async (side, file) => {
-    if (side !== 'left') return;
+  const handlePhotoFileSelect = async (_side, file) => {
     if (!file) {
       setPendingPhotoFile(null);
       return;
@@ -213,8 +212,18 @@ const RCAForm = () => {
         const res = await uploadRcaImage(savedRca.rcaId, file);
         if (res?.rca) {
           setSavedRca(res.rca);
-        }
-        if (res?.problemImageUrl) {
+          const syncedPhoto =
+            res.problemImageUrl ||
+            res.rca.problemImageUrl ||
+            res.rca.problemAnalysisSheet?.photoLeftUrl ||
+            null;
+          if (syncedPhoto) {
+            setSheet((prev) => ({
+              ...prev,
+              photoLeftUrl: syncedPhoto,
+            }));
+          }
+        } else if (res?.problemImageUrl) {
           setSheet((prev) => ({
             ...prev,
             photoLeftUrl: res.problemImageUrl,
@@ -275,6 +284,15 @@ const RCAForm = () => {
           );
           if (uploadRes?.rca) {
             latestRca = uploadRes.rca;
+          } else if (uploadRes?.problemImageUrl) {
+            latestRca = {
+              ...latestRca,
+              problemImageUrl: uploadRes.problemImageUrl,
+              problemAnalysisSheet: {
+                ...latestRca.problemAnalysisSheet,
+                photoLeftUrl: uploadRes.problemImageUrl,
+              },
+            };
           }
           setPendingPhotoFile(null);
         } catch (uploadErr) {
@@ -291,9 +309,7 @@ const RCAForm = () => {
 
       if (latestRca) {
         setSavedRca(latestRca);
-        if (latestRca.problemAnalysisSheet) {
-          setSheet(latestRca.problemAnalysisSheet);
-        }
+        setSheet(buildProblemAnalysisSheetFromReport(latestRca, breakdown));
       }
 
       notify({

@@ -146,7 +146,7 @@ const BreakdownManagement = () => {
     (canReportBreakdown && !isEngineerRole);
 
   useEffect(() => {
-    if (!canCreateBreakdown) return undefined;
+    if (!canCreateBreakdown && !isEngineerRole) return undefined;
     let isMounted = true;
     const loadEngineers = async () => {
       try {
@@ -173,7 +173,7 @@ const BreakdownManagement = () => {
     return () => {
       isMounted = false;
     };
-  }, [canCreateBreakdown]);
+  }, [canCreateBreakdown, isEngineerRole]);
 
   const engineerOptions = useMemo(() => {
     const map = new Map();
@@ -317,6 +317,12 @@ const BreakdownManagement = () => {
     setEditingBreakdownId(item.breakdownId);
     setReportForm(
       buildFormFromBreakdown(item, {
+        attendedBy:
+          item.attendedBy ||
+          (item.assignedEngineer && item.assignedEngineer !== 'Unassigned'
+            ? item.assignedEngineer
+            : '') ||
+          currentUserName,
         handoverDateTime:
           item.handoverDateTime || `${breakdownDate}T${startTimeOnly}`,
         maintenanceInchargeSig:
@@ -578,7 +584,6 @@ const BreakdownManagement = () => {
         startTime: startIso,
         problemDescription: (reportForm.problemDescription || '').trim(),
         complainBy: defaultReporter,
-        attendedBy: attendedEngineer || undefined,
       });
       handleCloseCallSlipModal();
       const created = res?.breakdown;
@@ -995,7 +1000,7 @@ const BreakdownManagement = () => {
         }
         subtitle={
           callSlipMode === 'engineer_update'
-            ? 'Step 2 • Fill Corrective Action / Root Cause, Hand Over Date/Time & Maintenance Signature'
+            ? 'Step 2 • Fill Attended By, Corrective Action / Root Cause, Hand Over Date/Time & Maintenance Signature'
             : callSlipMode === 'prod_signoff'
               ? 'Step 3 • Verify repair details and confirm Production Incharge Signature'
               : 'DO.NO- STD / TR / F07 • Official Machine / Mould Breakdown Call Slip'

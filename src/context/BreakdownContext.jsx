@@ -84,8 +84,8 @@ export const BreakdownProvider = ({ children }) => {
       if (exists) {
         return prev.map((r) =>
           (item.rca_id != null && r.rca_id === item.rca_id) ||
-          (item.rcaId && r.rcaId === item.rcaId) ||
-          (item.breakdownId && r.breakdownId === item.breakdownId)
+            (item.rcaId && r.rcaId === item.rcaId) ||
+            (item.breakdownId && r.breakdownId === item.breakdownId)
             ? item
             : r
         );
@@ -351,11 +351,31 @@ export const BreakdownProvider = ({ children }) => {
   const uploadRcaImage = useCallback(
     async (rcaIdentifier, file) => {
       const result = await rcaService.uploadRcaImage(rcaIdentifier, file);
-      if (result.rca) {
-        upsertLocalRca(result.rca);
+      let latestRca = result.rca || null;
+      if (latestRca) {
+        upsertLocalRca(latestRca);
       }
+
+      // Re-fetch authoritative RCA detail from backend (GET /api/rca/{rca_identifier})
+      try {
+        const refetched = await rcaService.fetchRcaById(
+          latestRca?.rcaId || rcaIdentifier
+        );
+        if (refetched) {
+          latestRca = refetched;
+          upsertLocalRca(refetched);
+        }
+      } catch {
+        // Keep upload response state if detail re-fetch fails transiently
+      }
+
       await refreshRcaReports();
-      return result;
+      return {
+        ...result,
+        rca: latestRca,
+        problemImageUrl:
+          latestRca?.problemImageUrl || result.problemImageUrl || null,
+      };
     },
     [upsertLocalRca, refreshRcaReports]
   );

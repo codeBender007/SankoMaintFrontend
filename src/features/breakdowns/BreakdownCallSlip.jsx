@@ -35,7 +35,7 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       time: true,
       problemDescription: true,
       complainBy: true,
-      attendedBy: true,
+      attendedBy: false,
       correctiveAction: false,
       handoverDateTime: false,
       productionInchargeSig: false,
@@ -44,7 +44,7 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
     };
   }
 
-  // Step 2: Engineer fills Corrective Action, Handover Date/Time & Maintenance Incharge Sig
+  // Step 2: Engineer fills Attended By, Corrective Action, Handover Date/Time & Maintenance Incharge Sig
   if (mode === 'engineer_update') {
     return {
       machine: false,
@@ -52,7 +52,7 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       time: false,
       problemDescription: false,
       complainBy: false,
-      attendedBy: false,
+      attendedBy: true,
       correctiveAction: true,
       handoverDateTime: true,
       maintenanceInchargeSig: true,
@@ -480,13 +480,20 @@ const BreakdownCallSlip = ({
             <div className="p-2 min-h-[54px] flex items-end">
               <input
                 type="text"
+                required={isEngineerStep}
                 list={engineerOptions.length > 0 ? datalistId : undefined}
                 disabled={!editable.attendedBy}
                 value={value.attendedBy || ''}
                 onChange={(e) =>
                   handleFieldChange('attendedBy', e.target.value)
                 }
-                placeholder={editable.attendedBy ? 'Engineer Name' : '—'}
+                placeholder={
+                  editable.attendedBy
+                    ? 'Enter / Select Engineer'
+                    : mode === 'create'
+                      ? 'Filled by Engineer'
+                      : '—'
+                }
                 className="w-full px-1.5 py-1 bg-transparent text-xs font-semibold text-center text-black placeholder-[#94a3b8] focus:outline-none disabled:text-[#334155] disabled:cursor-not-allowed"
               />
               {engineerOptions.length > 0 && (
