@@ -14,14 +14,6 @@ import { getStockStatus } from '../features/inventory/inventoryData';
 
 const InventoryContext = createContext(null);
 
-const formatTodayDate = () => {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-};
-
 export const InventoryProvider = ({ children }) => {
   const { isAuthenticated, hasPermission } = useAuth();
   const canViewSpareParts = hasPermission('inventory.view_spare_parts');
@@ -30,6 +22,8 @@ export const InventoryProvider = ({ children }) => {
   const [transactions, setTransactions] = useState([]);
   const [isSparePartsLoading, setIsSparePartsLoading] = useState(false);
   const [sparePartsError, setSparePartsError] = useState('');
+  const [isTransactionsLoading, setIsTransactionsLoading] = useState(false);
+  const [transactionsError, setTransactionsError] = useState('');
 
   const upsertLocalPart = useCallback((part) => {
     if (!part || part.partId == null) return;
@@ -47,9 +41,6 @@ export const InventoryProvider = ({ children }) => {
   const refreshSpareParts = useCallback(
     async (params = {}) => {
       if (!isAuthenticated || !canViewSpareParts) {
-        setSpareParts([]);
-        setSparePartsError('');
-        setIsSparePartsLoading(false);
         return [];
       }
 
@@ -73,6 +64,32 @@ export const InventoryProvider = ({ children }) => {
     [isAuthenticated, canViewSpareParts]
   );
 
+  const refreshTransactions = useCallback(
+    async (params = {}) => {
+      if (!isAuthenticated || !canViewSpareParts) {
+        return [];
+      }
+
+      setIsTransactionsLoading(true);
+      setTransactionsError('');
+      try {
+        const res = await inventoryService.fetchSparePartTransactions(params);
+        setTransactions(res.transactions);
+        return res.transactions;
+      } catch (err) {
+        const msg = extractSparePartApiError(
+          err,
+          'Unable to load spare part stock history from server.'
+        );
+        setTransactionsError(msg);
+        return [];
+      } finally {
+        setIsTransactionsLoading(false);
+      }
+    },
+    [isAuthenticated, canViewSpareParts]
+  );
+
   useEffect(() => {
     if (!isAuthenticated || !canViewSpareParts) {
       return undefined;
@@ -81,26 +98,41 @@ export const InventoryProvider = ({ children }) => {
     let isMounted = true;
     const loadInitial = async () => {
       setIsSparePartsLoading(true);
+      setIsTransactionsLoading(true);
       setSparePartsError('');
-      try {
-        const res = await inventoryService.fetchSpareParts();
-        if (isMounted) {
-          setSpareParts(res.spareParts);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setSparePartsError(
-            extractSparePartApiError(
-              err,
-              'Unable to load spare parts from server.'
-            )
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setIsSparePartsLoading(false);
-        }
+      setTransactionsError('');
+
+      const [partsRes, txnsRes] = await Promise.allSettled([
+        inventoryService.fetchSpareParts(),
+        inventoryService.fetchSparePartTransactions(),
+      ]);
+
+      if (!isMounted) return;
+
+      if (partsRes.status === 'fulfilled') {
+        setSpareParts(partsRes.value.spareParts);
+      } else {
+        setSparePartsError(
+          extractSparePartApiError(
+            partsRes.reason,
+            'Unable to load spare parts from server.'
+          )
+        );
       }
+
+      if (txnsRes.status === 'fulfilled') {
+        setTransactions(txnsRes.value.transactions);
+      } else {
+        setTransactionsError(
+          extractSparePartApiError(
+            txnsRes.reason,
+            'Unable to load spare part stock history from server.'
+          )
+        );
+      }
+
+      setIsSparePartsLoading(false);
+      setIsTransactionsLoading(false);
     };
 
     loadInitial();
@@ -123,39 +155,15 @@ export const InventoryProvider = ({ children }) => {
 
   // POST /api/spare-parts
   const createSparePart = useCallback(
-    async (partData, updatedBy = 'Admin') => {
+    async (partData) => {
       const result = await inventoryService.createSparePart(partData);
       if (result.sparePart) {
         upsertLocalPart(result.sparePart);
-        if (result.sparePart.availableStock > 0) {
-          const todayStr = formatTodayDate();
-          setTransactions((prev) => [
-            {
-              transactionId: `TXN-${Date.now()}`,
-              partId: result.sparePart.partId,
-              partCode: result.sparePart.partCode,
-              partName: result.sparePart.partName,
-              description: result.sparePart.partName,
-              transactionType: 'Stock In',
-              quantity: result.sparePart.availableStock,
-              previousStock: 0,
-              updatedStock: result.sparePart.availableStock,
-              machine: '—',
-              party: updatedBy,
-              purpose: 'Initial Stock Entry',
-              transactionDate: todayStr,
-              dateTime: todayStr,
-              updatedBy,
-              remarks: 'New spare part created.',
-            },
-            ...prev,
-          ]);
-        }
       }
-      await refreshSpareParts();
+      await Promise.all([refreshSpareParts(), refreshTransactions()]);
       return result;
     },
-    [upsertLocalPart, refreshSpareParts]
+    [upsertLocalPart, refreshSpareParts, refreshTransactions]
   );
 
   // PATCH /api/spare-parts/{part_id} (with PUT fallback)
@@ -169,10 +177,10 @@ export const InventoryProvider = ({ children }) => {
       if (result.sparePart) {
         upsertLocalPart(result.sparePart);
       }
-      await refreshSpareParts();
+      await Promise.all([refreshSpareParts(), refreshTransactions()]);
       return result;
     },
-    [upsertLocalPart, refreshSpareParts]
+    [upsertLocalPart, refreshSpareParts, refreshTransactions]
   );
 
   // DELETE /api/spare-parts/{part_id}
@@ -182,39 +190,27 @@ export const InventoryProvider = ({ children }) => {
       setSpareParts((prev) =>
         prev.filter((p) => String(p.partId) !== String(partId))
       );
-      await refreshSpareParts();
+      await Promise.all([refreshSpareParts(), refreshTransactions()]);
       return result;
     },
-    [refreshSpareParts]
+    [refreshSpareParts, refreshTransactions]
   );
 
   const saveSparePart = useCallback(
-    async (partData, isEditMode = false, updatedBy = 'Admin') => {
+    async (partData, isEditMode = false) => {
       if (isEditMode) {
         return updateSparePart(partData.partId ?? partData.PartId, partData);
       }
-      return createSparePart(partData, updatedBy);
+      return createSparePart(partData);
     },
     [createSparePart, updateSparePart]
   );
 
-  // Deduct spare parts via PATCH /api/spare-parts/{part_id} and re-fetch live list
+  // Deduct spare parts via PATCH /api/spare-parts/{part_id} and re-fetch live list & history
   const deductSpareParts = useCallback(
-    async ({
-      referenceId,
-      machineId,
-      completionDate,
-      sparePartsUsed = [],
-      purpose = 'Breakdown',
-      updatedBy = 'Engineer',
-    }) => {
+    async ({ sparePartsUsed = [] }) => {
       if (!sparePartsUsed || sparePartsUsed.length === 0) return;
 
-      const dateStr =
-        (completionDate && String(completionDate).slice(0, 10)) ||
-        formatTodayDate();
-
-      // Aggregate requested usage per partId / partCode
       const usageByKey = new Map();
       sparePartsUsed.forEach((u) => {
         const key = String(u?.partId ?? u?.partCode ?? '').trim();
@@ -226,15 +222,12 @@ export const InventoryProvider = ({ children }) => {
 
       if (usageByKey.size === 0) return;
 
-      // Ensure we deduct against latest server stock
       let currentList = spareParts;
       if (currentList.length === 0) {
         currentList = await refreshSpareParts();
       }
 
-      const newTxns = [];
       const patchPromises = [];
-
       usageByKey.forEach((totalUsed, key) => {
         const part = currentList.find(
           (p) => String(p.partId) === key || String(p.partCode) === key
@@ -242,7 +235,6 @@ export const InventoryProvider = ({ children }) => {
         if (!part || part.partId == null) return;
 
         const previousStock = Number(part.availableStock || 0);
-        const actualDeducted = Math.min(previousStock, totalUsed);
         const newStock = Math.max(0, previousStock - totalUsed);
         const nextStatus = getStockStatus(newStock, part.minStockLevel);
 
@@ -252,79 +244,45 @@ export const InventoryProvider = ({ children }) => {
             Status: nextStatus,
           })
         );
-
-        if (actualDeducted > 0) {
-          newTxns.push({
-            transactionId: `TXN-${Date.now()}-${part.partId}`,
-            partId: part.partId,
-            partCode: part.partCode,
-            partName: part.partName,
-            description: part.partName,
-            transactionType: 'Stock Out',
-            quantity: actualDeducted,
-            previousStock,
-            updatedStock: newStock,
-            machine: machineId ? String(machineId) : '—',
-            party: `${referenceId} (${machineId || 'Machine'})`,
-            purpose,
-            transactionDate: dateStr,
-            dateTime: completionDate || dateStr,
-            updatedBy,
-            remarks: `Auto-deducted for ${referenceId}.`,
-          });
-        }
       });
 
       if (patchPromises.length > 0) {
         await Promise.allSettled(patchPromises);
-        if (newTxns.length > 0) {
-          setTransactions((prev) => [...newTxns, ...prev]);
-        }
-        await refreshSpareParts();
+        await Promise.all([refreshSpareParts(), refreshTransactions()]);
       }
     },
-    [spareParts, refreshSpareParts]
+    [spareParts, refreshSpareParts, refreshTransactions]
   );
 
   const deductSparePartsForPm = useCallback(
-    ({ pmId, machineId, completionDate, sparePartsUsed = [] }) =>
-      deductSpareParts({
-        referenceId: pmId,
-        machineId,
-        completionDate,
-        sparePartsUsed,
-        purpose: 'Preventive Maintenance',
-        updatedBy: 'Engineer',
-      }),
+    ({ sparePartsUsed = [] }) => deductSpareParts({ sparePartsUsed }),
     [deductSpareParts]
   );
 
   const deductSparePartsForBreakdown = useCallback(
-    ({ breakdownId, machineId, completionDate, sparePartsUsed = [] }) =>
-      deductSpareParts({
-        referenceId: breakdownId,
-        machineId,
-        completionDate,
-        sparePartsUsed,
-        purpose: 'Breakdown',
-        updatedBy: 'Engineer',
-      }),
+    ({ sparePartsUsed = [] }) => deductSpareParts({ sparePartsUsed }),
     [deductSpareParts]
   );
 
   const visibleSpareParts =
     isAuthenticated && canViewSpareParts ? spareParts : [];
+  const visibleTransactions =
+    isAuthenticated && canViewSpareParts ? transactions : [];
 
   return (
     <InventoryContext.Provider
       value={{
         spareParts: visibleSpareParts,
-        transactions,
-        stockLedger: transactions,
+        transactions: visibleTransactions,
+        stockLedger: visibleTransactions,
         isSparePartsLoading,
         sparePartsError:
           isAuthenticated && canViewSpareParts ? sparePartsError : '',
+        isTransactionsLoading,
+        transactionsError:
+          isAuthenticated && canViewSpareParts ? transactionsError : '',
         refreshSpareParts,
+        refreshTransactions,
         fetchSparePartById,
         createSparePart,
         updateSparePart,

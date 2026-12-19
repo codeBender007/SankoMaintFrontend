@@ -41,7 +41,10 @@ const SparePartsInventory = () => {
     transactions,
     isSparePartsLoading,
     sparePartsError,
+    isTransactionsLoading,
+    transactionsError,
     refreshSpareParts,
+    refreshTransactions,
     fetchSparePartById,
     createSparePart,
     updateSparePart,
@@ -63,6 +66,7 @@ const SparePartsInventory = () => {
   // Transaction history filters
   const [txnSearch, setTxnSearch] = useState('');
   const [txnTypeFilter, setTxnTypeFilter] = useState('All Types');
+  const [txnPartFilter, setTxnPartFilter] = useState('All Parts');
 
   // Add / Edit / Delete Spare Part Modals
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -247,13 +251,19 @@ const SparePartsInventory = () => {
     const matchesSearch =
       !q ||
       String(txn.transactionId || '').toLowerCase().includes(q) ||
+      String(txn.partId ?? '').toLowerCase().includes(q) ||
       String(txn.partName || '').toLowerCase().includes(q) ||
       String(txn.party || '').toLowerCase().includes(q) ||
-      String(txn.machine || '').toLowerCase().includes(q);
+      String(txn.machine || '').toLowerCase().includes(q) ||
+      String(txn.purpose || '').toLowerCase().includes(q) ||
+      String(txn.updatedBy || '').toLowerCase().includes(q);
     const matchesType =
       txnTypeFilter === 'All Types' || txn.transactionType === txnTypeFilter;
+    const matchesPart =
+      txnPartFilter === 'All Parts' ||
+      String(txn.partId ?? '') === String(txnPartFilter);
 
-    return matchesSearch && matchesType;
+    return matchesSearch && matchesType && matchesPart;
   });
 
   const partsPagination = usePagination(
@@ -265,7 +275,7 @@ const SparePartsInventory = () => {
   const txnPagination = usePagination(
     visibleTransactions,
     10,
-    `${activeRole}|${txnSearch}|${txnTypeFilter}`
+    `${activeRole}|${txnSearch}|${txnTypeFilter}|${txnPartFilter}`
   );
 
   const handleResetFilters = () => {
@@ -578,7 +588,10 @@ const SparePartsInventory = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('history')}
+            onClick={() => {
+              setActiveTab('history');
+              refreshTransactions();
+            }}
             className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'history'
                 ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
@@ -602,13 +615,18 @@ const SparePartsInventory = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={isSparePartsLoading}
-            onClick={() => refreshSpareParts()}
+            disabled={isSparePartsLoading || isTransactionsLoading}
+            onClick={() => {
+              refreshSpareParts();
+              refreshTransactions();
+            }}
             className="h-10 px-3.5 rounded-xl bg-white hover:bg-[#f8fafc] border border-[#d6deeb] text-[#334155] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${
-                isSparePartsLoading ? 'animate-spin text-[#0b57d0]' : ''
+                isSparePartsLoading || isTransactionsLoading
+                  ? 'animate-spin text-[#0b57d0]'
+                  : ''
               }`}
             />
             <span>Refresh</span>
@@ -809,6 +827,22 @@ const SparePartsInventory = () => {
       ) : (
         /* TAB 2: STOCK HISTORY */
         <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden">
+          {transactionsError && (
+            <div className="mx-6 mt-5 p-3.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{transactionsError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => refreshTransactions()}
+                className="px-3 py-1 rounded-lg bg-white border border-[#fecaca] hover:bg-[#fee2e2] text-[#b91c1c] font-bold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           <div className="p-6 border-b border-[#f1f5f9] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start gap-2.5">
               <History className="w-5 h-5 text-[#0b57d0] shrink-0 mt-0.5" />
@@ -819,20 +853,32 @@ const SparePartsInventory = () => {
                 <p className="text-xs font-medium text-[#64748b] mt-0.5">
                   {isTechnician
                     ? `Showing your own stock records (${currentUserName})`
-                    : 'Session log of spare part additions and breakdown deductions'}
+                    : 'Live server ledger of spare part additions, adjustments, and deductions'}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <div className="w-full sm:w-60">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
+              <div className="w-full sm:w-56">
                 <SearchInput
                   value={txnSearch}
                   onChange={setTxnSearch}
-                  placeholder="Search txn ID, part, machine..."
+                  placeholder="Search txn, part, machine..."
                   variant="bordered"
                 />
               </div>
+              <select
+                value={txnPartFilter}
+                onChange={(e) => setTxnPartFilter(e.target.value)}
+                className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer max-w-[200px]"
+              >
+                <option value="All Parts">All Parts</option>
+                {spareParts.map((p) => (
+                  <option key={p.partId} value={String(p.partId)}>
+                    #{p.partId} — {p.partName}
+                  </option>
+                ))}
+              </select>
               <select
                 value={txnTypeFilter}
                 onChange={(e) => setTxnTypeFilter(e.target.value)}
@@ -850,7 +896,7 @@ const SparePartsInventory = () => {
               <thead>
                 <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
                   <th className="py-3.5 px-4">Transaction ID</th>
-                  <th className="py-3.5 px-4">Part Name</th>
+                  <th className="py-3.5 px-4">Part</th>
                   <th className="py-3.5 px-4">Type</th>
                   <th className="py-3.5 px-4">Quantity</th>
                   <th className="py-3.5 px-4">Previous Stock</th>
@@ -863,64 +909,89 @@ const SparePartsInventory = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
-                {txnPagination.paginatedItems.map((txn) => (
-                  <tr
-                    key={txn.transactionId}
-                    className="hover:bg-[#f8fafc]/80 transition-colors"
-                  >
-                    <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
-                      {txn.transactionId}
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
-                      {txn.partName}
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <StatusBadge
-                        status={txn.transactionType}
-                        variant={
-                          txn.transactionType === 'Stock In' ? 'green' : 'orange'
-                        }
-                        showDot
-                      />
-                    </td>
-                    <td className="py-3.5 px-4 font-extrabold text-[#0f172a] whitespace-nowrap">
-                      {txn.transactionType === 'Stock In' ? '+' : '-'}
-                      {txn.quantity}
-                    </td>
-                    <td className="py-3.5 px-4 text-[#64748b] font-semibold whitespace-nowrap">
-                      {txn.previousStock}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-[#0f172a] whitespace-nowrap">
-                      {txn.updatedStock}
-                    </td>
-                    <td className="py-3.5 px-4 text-[#475569] whitespace-nowrap">
-                      {txn.machine}
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-[#334155] whitespace-nowrap">
-                      {txn.party}
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-lg bg-[#f3f6fb] text-[#334155] text-xs font-bold">
-                        {txn.purpose}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-[#64748b] whitespace-nowrap">
-                      {txn.transactionDate}
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-[#334155] whitespace-nowrap">
-                      {txn.updatedBy}
-                    </td>
-                  </tr>
-                ))}
-                {visibleTransactions.length === 0 && (
+                {isTransactionsLoading && transactions.length === 0 ? (
                   <tr>
                     <td
                       colSpan={11}
-                      className="py-10 text-center text-sm text-[#64748b]"
+                      className="py-12 text-center text-xs font-semibold text-[#64748b]"
                     >
-                      No stock transactions recorded in this session yet.
+                      <div className="inline-flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                        <span>Loading stock history from server...</span>
+                      </div>
                     </td>
                   </tr>
+                ) : (
+                  <>
+                    {txnPagination.paginatedItems.map((txn) => (
+                      <tr
+                        key={txn.transaction_id ?? txn.transactionId}
+                        className="hover:bg-[#f8fafc]/80 transition-colors"
+                      >
+                        <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                          {txn.transactionId}
+                        </td>
+                        <td className="py-3.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
+                          {txn.partId != null && (
+                            <span className="mr-1.5 text-[11px] font-bold text-[#64748b]">
+                              #{txn.partId}
+                            </span>
+                          )}
+                          <span>{txn.partName}</span>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <StatusBadge
+                            status={txn.transactionType}
+                            variant={
+                              txn.transactionType === 'Stock In'
+                                ? 'green'
+                                : 'orange'
+                            }
+                            showDot
+                          />
+                        </td>
+                        <td className="py-3.5 px-4 font-extrabold text-[#0f172a] whitespace-nowrap">
+                          {txn.transactionType === 'Stock In' ? '+' : '-'}
+                          {txn.quantity}
+                        </td>
+                        <td className="py-3.5 px-4 text-[#64748b] font-semibold whitespace-nowrap">
+                          {txn.previousStock}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-[#0f172a] whitespace-nowrap">
+                          {txn.updatedStock}
+                        </td>
+                        <td className="py-3.5 px-4 text-[#475569] whitespace-nowrap">
+                          {txn.machine}
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-[#334155] whitespace-nowrap">
+                          {txn.party}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#f3f6fb] text-[#334155] text-xs font-bold">
+                            {txn.purpose}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-[#64748b] whitespace-nowrap">
+                          {txn.transactionDate}
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-[#334155] whitespace-nowrap">
+                          {txn.updatedBy}
+                        </td>
+                      </tr>
+                    ))}
+                    {visibleTransactions.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={11}
+                          className="py-10 text-center text-sm text-[#64748b]"
+                        >
+                          {transactions.length === 0
+                            ? 'No spare part stock transactions recorded yet.'
+                            : 'No stock transactions match your current filters.'}
+                        </td>
+                      </tr>
+                    )}
+                  </>
                 )}
               </tbody>
             </table>

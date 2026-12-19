@@ -107,6 +107,53 @@ export const normalizeSparePart = (raw) => {
   };
 };
 
+export const normalizeSparePartTransaction = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const rawType = String(
+    raw.transaction_type ?? raw.transactionType ?? ''
+  ).trim();
+  const displayType =
+    raw.transactionType ||
+    (['ADD', 'RETURN', 'STOCK IN'].includes(rawType.toUpperCase())
+      ? 'Stock In'
+      : 'Stock Out');
+  const partId = raw.partId ?? raw.PartId ?? raw.part_id ?? null;
+  const partName = String(raw.partName ?? raw.part_name ?? '').trim();
+  const txCode = String(
+    raw.transactionId ??
+      raw.transaction_code ??
+      (raw.transaction_id != null ? `TXN-${raw.transaction_id}` : '')
+  ).trim();
+  const dateLabel =
+    raw.transactionDate ||
+    (raw.transaction_date
+      ? String(raw.transaction_date).replace('T', ' ').slice(0, 16)
+      : '');
+
+  return {
+    transaction_id: raw.transaction_id ?? null,
+    transactionId: txCode,
+    partId,
+    partCode: partId != null ? String(partId) : '',
+    partName,
+    description: partName,
+    transaction_type: rawType,
+    transactionType: displayType,
+    quantity: Number(raw.quantity ?? 0) || 0,
+    previousStock: Number(raw.previousStock ?? raw.previous_stock ?? 0) || 0,
+    updatedStock: Number(raw.updatedStock ?? raw.updated_stock ?? 0) || 0,
+    machineId: raw.machine_id ?? null,
+    machine: raw.machine || raw.machine_name || '—',
+    breakdownId: raw.breakdown_id ?? null,
+    party: raw.party || raw.issued_to_reference || raw.updated_by_name || '—',
+    purpose: raw.purpose || '—',
+    transactionDate: dateLabel,
+    dateTime: dateLabel,
+    updatedBy: raw.updatedBy || raw.updated_by_name || '—',
+  };
+};
+
 const buildSparePartPayload = (data = {}) => {
   const payload = {};
   if (data.partName !== undefined || data.PartName !== undefined) {
@@ -184,6 +231,59 @@ export const inventoryService = {
 
     return {
       spareParts: allRaw.map(normalizeSparePart).filter(Boolean),
+      total: Number(firstRes?.total ?? allRaw.length),
+      page: Number(firstRes?.page ?? 1),
+      totalPages,
+    };
+  },
+
+  // GET /api/spare-parts/transactions
+  async fetchSparePartTransactions(params = {}) {
+    const pageSize = params.page_size ?? 200;
+    const firstQuery = buildQueryString({
+      search: params.search,
+      transaction_type: params.transaction_type,
+      part_id: params.part_id,
+      page: params.page ?? 1,
+      page_size: pageSize,
+    });
+    const firstRes = await apiClient.get(
+      `/api/spare-parts/transactions${firstQuery}`
+    );
+    const firstItems = Array.isArray(firstRes?.items)
+      ? firstRes.items
+      : Array.isArray(firstRes)
+        ? firstRes
+        : [];
+    const totalPages = Number(firstRes?.total_pages || 1);
+
+    let allRaw = [...firstItems];
+    if (!params.page && totalPages > 1) {
+      const pagePromises = [];
+      for (let p = 2; p <= totalPages; p += 1) {
+        const qs = buildQueryString({
+          search: params.search,
+          transaction_type: params.transaction_type,
+          part_id: params.part_id,
+          page: p,
+          page_size: pageSize,
+        });
+        pagePromises.push(
+          apiClient.get(`/api/spare-parts/transactions${qs}`)
+        );
+      }
+      const restPages = await Promise.all(pagePromises);
+      restPages.forEach((res) => {
+        if (Array.isArray(res?.items)) {
+          allRaw = allRaw.concat(res.items);
+        }
+      });
+    }
+
+    return {
+      transactions: allRaw
+        .map(normalizeSparePartTransaction)
+        .filter(Boolean),
       total: Number(firstRes?.total ?? allRaw.length),
       page: Number(firstRes?.page ?? 1),
       totalPages,
