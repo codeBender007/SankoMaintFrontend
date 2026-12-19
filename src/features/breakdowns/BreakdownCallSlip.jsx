@@ -1,3 +1,4 @@
+import { Plus, Trash2 } from 'lucide-react';
 import sankoLogo from '../../assets/images/login-logo.png';
 
 const splitDateTimeLocal = (val) => {
@@ -18,7 +19,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       time: false,
       problemDescription: false,
       correctiveAction: false,
+      rootCause: false,
       handoverDateTime: false,
+      spareParts: false,
       complainBy: false,
       attendedBy: false,
       productionInchargeSig: false,
@@ -37,14 +40,16 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       complainBy: true,
       attendedBy: false,
       correctiveAction: false,
+      rootCause: false,
       handoverDateTime: false,
+      spareParts: false,
       productionInchargeSig: false,
       maintenanceInchargeSig: false,
       ...fieldLocks,
     };
   }
 
-  // Step 2: Engineer fills Attended By, Corrective Action, Handover Date/Time & Maintenance Incharge Sig
+  // Step 2: Engineer fills Attended By, Corrective Action, Root Cause, Spare Parts, Handover Date/Time & Maintenance Incharge Sig
   if (mode === 'engineer_update') {
     return {
       machine: false,
@@ -54,7 +59,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       complainBy: false,
       attendedBy: true,
       correctiveAction: true,
+      rootCause: true,
       handoverDateTime: true,
+      spareParts: true,
       maintenanceInchargeSig: true,
       productionInchargeSig: false,
       ...fieldLocks,
@@ -71,7 +78,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       complainBy: false,
       attendedBy: false,
       correctiveAction: false,
+      rootCause: false,
       handoverDateTime: false,
+      spareParts: false,
       maintenanceInchargeSig: false,
       productionInchargeSig: true,
       ...fieldLocks,
@@ -85,7 +94,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
     time: true,
     problemDescription: true,
     correctiveAction: true,
+    rootCause: true,
     handoverDateTime: true,
+    spareParts: true,
     complainBy: true,
     attendedBy: true,
     productionInchargeSig: true,
@@ -106,6 +117,7 @@ const BreakdownCallSlip = ({
   onChange,
   machines = [],
   engineerOptions = [],
+  spareParts = [],
   mode = 'create',
   role = '',
   fieldLocks,
@@ -149,6 +161,55 @@ const BreakdownCallSlip = ({
   const datalistId = `call-slip-engineers-${value.id || 'new'}`;
   const { datePart: handoverDatePart, timePart: handoverTimePart } =
     splitDateTimeLocal(value.handoverDateTime);
+
+  const sparePartRows =
+    Array.isArray(value.sparePartsUsed) && value.sparePartsUsed.length > 0
+      ? value.sparePartsUsed
+      : [{ partCode: '', partName: '', unit: '', quantityUsed: '' }];
+
+  const handleSpareRowChange = (index, field, nextVal) => {
+    if (typeof onChange !== 'function') return;
+    const nextRows = sparePartRows.map((row, idx) => {
+      if (idx !== index) return row;
+      if (field === 'partCode') {
+        const matchedPart = spareParts.find((p) => p.partCode === nextVal);
+        return {
+          ...row,
+          partCode: nextVal,
+          partName: matchedPart?.description || '',
+          unit: matchedPart?.unit || 'pcs',
+          quantityUsed: nextVal ? row.quantityUsed || '1' : '',
+        };
+      }
+      return {
+        ...row,
+        [field]: nextVal,
+      };
+    });
+    handleFieldChange('sparePartsUsed', nextRows);
+  };
+
+  const handleAddSpareRow = () => {
+    if (typeof onChange !== 'function') return;
+    handleFieldChange('sparePartsUsed', [
+      ...sparePartRows,
+      { partCode: '', partName: '', unit: '', quantityUsed: '' },
+    ]);
+  };
+
+  const handleRemoveSpareRow = (index) => {
+    if (typeof onChange !== 'function') return;
+    if (sparePartRows.length <= 1) {
+      handleFieldChange('sparePartsUsed', [
+        { partCode: '', partName: '', unit: '', quantityUsed: '' },
+      ]);
+      return;
+    }
+    handleFieldChange(
+      'sparePartsUsed',
+      sparePartRows.filter((_, idx) => idx !== index)
+    );
+  };
 
   const handleHandoverPartChange = (part, nextPartVal) => {
     if (part === 'date') {
@@ -290,19 +351,19 @@ const BreakdownCallSlip = ({
         <table className="w-full border-collapse table-fixed border-b border-black text-xs text-black">
           <thead>
             <tr className="bg-[#f8fafc] print:bg-white border-b border-black text-[11px] font-extrabold uppercase tracking-wide text-center">
-              <th className="w-[14%] py-2.5 px-2 border-r border-black">
+              <th className="w-[13%] py-2.5 px-2 border-r border-black">
                 DATE
               </th>
-              <th className="w-[12%] py-2.5 px-2 border-r border-black">
+              <th className="w-[11%] py-2.5 px-2 border-r border-black">
                 TIME
               </th>
-              <th className="w-[27%] py-2.5 px-2 border-r border-black">
+              <th className="w-[25%] py-2.5 px-2 border-r border-black">
                 PROBLEM DESCRIPTION
               </th>
-              <th className="w-[25%] py-2.5 px-2 border-r border-black">
+              <th className="w-[31%] py-2.5 px-2 border-r border-black">
                 CORRECTIVE ACTION / ROOT CAUSE
               </th>
-              <th className="w-[22%] py-2.5 px-2">HAND OVER DATE / TIME</th>
+              <th className="w-[20%] py-2.5 px-2">HAND OVER DATE / TIME</th>
             </tr>
           </thead>
           <tbody>
@@ -365,28 +426,56 @@ const BreakdownCallSlip = ({
                 />
               </td>
 
-              {/* CORRECTIVE ACTION / ROOT CAUSE */}
+              {/* CORRECTIVE ACTION / ROOT CAUSE (Two Separate Inputs in One Column) */}
               <td
                 className={`p-2 border-r border-black h-44 ${getCellBg(
-                  editable.correctiveAction,
+                  editable.correctiveAction || editable.rootCause,
                   mode
                 )}`}
               >
-                <textarea
-                  required={isEngineerStep}
-                  disabled={!editable.correctiveAction}
-                  rows={7}
-                  value={value.correctiveAction || ''}
-                  onChange={(e) =>
-                    handleFieldChange('correctiveAction', e.target.value)
-                  }
-                  placeholder={
-                    editable.correctiveAction
-                      ? 'Enter corrective action taken / root cause...'
-                      : 'Filled by Engineer during repair update'
-                  }
-                  className="w-full h-full min-h-[148px] p-1.5 bg-transparent text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none disabled:text-[#334155] disabled:cursor-not-allowed"
-                />
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-0.5">
+                      Corrective Action
+                    </label>
+                    <textarea
+                      aria-label="Corrective Action"
+                      required={isEngineerStep}
+                      disabled={!editable.correctiveAction}
+                      rows={3}
+                      value={value.correctiveAction || ''}
+                      onChange={(e) =>
+                        handleFieldChange('correctiveAction', e.target.value)
+                      }
+                      placeholder={
+                        editable.correctiveAction
+                          ? 'Enter corrective action taken...'
+                          : 'Filled by Engineer'
+                      }
+                      className="w-full p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-0.5">
+                      Root Cause
+                    </label>
+                    <textarea
+                      aria-label="Root Cause"
+                      disabled={!editable.rootCause}
+                      rows={3}
+                      value={value.rootCause || ''}
+                      onChange={(e) =>
+                        handleFieldChange('rootCause', e.target.value)
+                      }
+                      placeholder={
+                        editable.rootCause
+                          ? 'Enter root cause identified...'
+                          : 'Filled by Engineer'
+                      }
+                      className="w-full p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                    />
+                  </div>
+                </div>
               </td>
 
               {/* HAND OVER DATE / TIME */}
@@ -440,7 +529,154 @@ const BreakdownCallSlip = ({
           </tbody>
         </table>
 
-        {/* 4. Signatures Row (4 Columns) */}
+        {/* 4. Spare Parts Used Row (Directly Above Complaint / Signatures Row) */}
+        <div
+          className={`flex flex-col sm:flex-row sm:items-stretch border-b border-black text-xs ${getCellBg(
+            editable.spareParts,
+            mode
+          )}`}
+        >
+          <div className="px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wide text-black sm:w-[22%] sm:border-r border-black shrink-0 bg-[#f8fafc] print:bg-white flex items-center">
+            <span>SPARE PARTS USED :</span>
+          </div>
+
+          <div className="flex-1 p-2 space-y-2">
+            {editable.spareParts ? (
+              sparePartRows.map((row, idx) => {
+                const selectedPart = spareParts.find(
+                  (p) => p.partCode === row.partCode
+                );
+                const maxStock = selectedPart
+                  ? Number(selectedPart.availableStock)
+                  : undefined;
+
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+                  >
+                    <select
+                      aria-label={`Spare Part ${idx + 1}`}
+                      value={row.partCode || ''}
+                      onChange={(e) =>
+                        handleSpareRowChange(idx, 'partCode', e.target.value)
+                      }
+                      className="flex-1 min-w-[220px] h-8 px-2 bg-white border border-[#cbd5e1] rounded text-xs font-semibold text-black focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                    >
+                      <option value="">Select Spare Part (Optional)</option>
+                      {spareParts.map((part) => (
+                        <option
+                          key={part.partCode}
+                          value={part.partCode}
+                          disabled={
+                            part.availableStock <= 0 &&
+                            row.partCode !== part.partCode
+                          }
+                        >
+                          {part.partCode} — {part.description} (Stock:{' '}
+                          {part.availableStock} {part.unit || 'pcs'})
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <input
+                        type="number"
+                        min="1"
+                        max={maxStock && maxStock > 0 ? maxStock : undefined}
+                        disabled={!row.partCode}
+                        value={row.quantityUsed ?? ''}
+                        onChange={(e) =>
+                          handleSpareRowChange(
+                            idx,
+                            'quantityUsed',
+                            e.target.value
+                          )
+                        }
+                        placeholder="Qty"
+                        aria-label={`Quantity Used ${idx + 1}`}
+                        className="w-20 h-8 px-2 bg-white border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0b57d0] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] disabled:cursor-not-allowed"
+                      />
+                      {selectedPart?.unit && (
+                        <span className="text-[11px] font-semibold text-[#475569] min-w-[30px]">
+                          {selectedPart.unit}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 print:hidden">
+                      {idx === sparePartRows.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={handleAddSpareRow}
+                          title="Add another spare part"
+                          aria-label="Add spare part row"
+                          className="h-8 w-8 inline-flex items-center justify-center rounded border border-[#0b57d0] bg-[#eef4ff] hover:bg-[#dce7ff] text-[#0b57d0] transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      )}
+                      {(sparePartRows.length > 1 || row.partCode) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSpareRow(idx)}
+                          title={
+                            sparePartRows.length > 1
+                              ? 'Remove spare part row'
+                              : 'Clear selection'
+                          }
+                          aria-label="Remove spare part row"
+                          className="h-8 w-8 inline-flex items-center justify-center rounded border border-[#fecaca] bg-[#feeceb] hover:bg-[#fecaca]/60 text-[#dc2626] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="min-h-[32px] flex flex-wrap items-center gap-2 px-1">
+                {Array.isArray(value.sparePartsUsed) &&
+                value.sparePartsUsed.some(
+                  (sp) => sp?.partCode && Number(sp?.quantityUsed || sp?.quantity || 0) > 0
+                ) ? (
+                  value.sparePartsUsed
+                    .filter(
+                      (sp) =>
+                        sp?.partCode &&
+                        Number(sp?.quantityUsed || sp?.quantity || 0) > 0
+                    )
+                    .map((sp, idx) => {
+                      const matched = spareParts.find(
+                        (p) => p.partCode === sp.partCode
+                      );
+                      const label =
+                        sp.partName || matched?.description || sp.partCode;
+                      const qty = sp.quantityUsed ?? sp.quantity ?? sp.qty;
+                      const unit = sp.unit || matched?.unit || 'pcs';
+                      return (
+                        <span
+                          key={`${sp.partCode}-${idx}`}
+                          className="inline-flex items-center px-2 py-0.5 border border-black/40 bg-[#f8fafc] rounded text-[11px] font-semibold text-black"
+                        >
+                          {sp.partCode} — {label} ({qty} {unit})
+                        </span>
+                      );
+                    })
+                ) : (
+                  <span className="text-[11px] text-[#64748b]">
+                    {mode === 'create'
+                      ? 'Filled by Engineer during repair update'
+                      : 'None'}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 5. Signatures Row (4 Columns) */}
         <div className="grid grid-cols-4 text-xs">
           {/* COMPLAIN BY */}
           <div

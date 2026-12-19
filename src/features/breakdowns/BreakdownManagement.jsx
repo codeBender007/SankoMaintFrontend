@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
+import { useInventory } from '../../context/InventoryContext';
 import { useMachines } from '../../context/MachineContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { getUsers } from '../users/userService';
@@ -67,8 +68,10 @@ const BreakdownManagement = () => {
     closeBreakdown,
     updateBreakdown,
     deleteBreakdown,
+    saveBreakdownExtras,
     getRcaByBreakdownId,
   } = useBreakdowns();
+  const { spareParts, deductSparePartsForBreakdown } = useInventory();
   const { machines } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
   const { notify } = useNotifications();
@@ -109,7 +112,11 @@ const BreakdownManagement = () => {
       time: startTimeOnly,
       problemDescription: '',
       correctiveAction: '',
+      rootCause: '',
       handoverDateTime: '',
+      sparePartsUsed: [
+        { partCode: '', partName: '', unit: '', quantityUsed: '' },
+      ],
       complainBy: '',
       attendedBy: '',
       productionInchargeSig: '',
@@ -262,7 +269,17 @@ const BreakdownManagement = () => {
       time: item.time || startParts[1]?.slice(0, 5) || startTimeOnly,
       problemDescription: item.problemDescription || '',
       correctiveAction: item.correctiveAction || '',
+      rootCause: item.rootCause || '',
       handoverDateTime: item.handoverDateTime || '',
+      sparePartsUsed:
+        Array.isArray(item.sparePartsUsed) && item.sparePartsUsed.length > 0
+          ? item.sparePartsUsed.map((sp) => ({
+              partCode: sp.partCode || '',
+              partName: sp.partName || sp.name || '',
+              unit: sp.unit || 'pcs',
+              quantityUsed: String(sp.quantityUsed ?? sp.quantity ?? sp.qty ?? ''),
+            }))
+          : [{ partCode: '', partName: '', unit: '', quantityUsed: '' }],
       complainBy: item.complainBy || item.reportedBy || '',
       attendedBy:
         item.attendedBy ||
@@ -299,7 +316,11 @@ const BreakdownManagement = () => {
       time: startTimeOnly,
       problemDescription: '',
       correctiveAction: '',
+      rootCause: '',
       handoverDateTime: '',
+      sparePartsUsed: [
+        { partCode: '', partName: '', unit: '', quantityUsed: '' },
+      ],
       complainBy: defaultComplainBy,
       attendedBy: '',
       productionInchargeSig: '',
@@ -396,6 +417,71 @@ const BreakdownManagement = () => {
     }
   };
 
+  const validateAndNormalizeSpareParts = (rawRows = [], existingUsed = []) => {
+    const validRows = (Array.isArray(rawRows) ? rawRows : []).filter(
+      (r) => r && String(r.partCode || '').trim()
+    );
+
+    const requestedByCode = new Map();
+    const normalized = [];
+
+    for (const row of validRows) {
+      const code = String(row.partCode).trim();
+      const qty = Number(row.quantityUsed);
+      if (!Number.isFinite(qty) || qty <= 0 || !Number.isInteger(qty)) {
+        return {
+          error: `Please enter a valid whole-number quantity (≥ 1) for spare part ${code}.`,
+          normalized: [],
+          deltaToDeduct: [],
+        };
+      }
+      const partObj = spareParts.find((p) => p.partCode === code);
+      requestedByCode.set(code, (requestedByCode.get(code) || 0) + qty);
+      normalized.push({
+        partCode: code,
+        partName: partObj?.description || row.partName || code,
+        unit: partObj?.unit || row.unit || 'pcs',
+        quantityUsed: qty,
+      });
+    }
+
+    const existingByCode = new Map();
+    for (const prev of Array.isArray(existingUsed) ? existingUsed : []) {
+      if (!prev?.partCode) continue;
+      const prevQty = Number(prev.quantityUsed ?? prev.quantity ?? prev.qty ?? 0);
+      if (prevQty > 0) {
+        existingByCode.set(
+          prev.partCode,
+          (existingByCode.get(prev.partCode) || 0) + prevQty
+        );
+      }
+    }
+
+    const deltaToDeduct = [];
+    for (const [code, totalRequested] of requestedByCode.entries()) {
+      const alreadyDeducted = existingByCode.get(code) || 0;
+      const additionalNeeded = totalRequested - alreadyDeducted;
+      if (additionalNeeded > 0) {
+        const partObj = spareParts.find((p) => p.partCode === code);
+        if (partObj && additionalNeeded > Number(partObj.availableStock || 0)) {
+          return {
+            error: `Insufficient stock for ${partObj.partCode} (${partObj.description}). Available: ${partObj.availableStock} ${partObj.unit || 'pcs'}.`,
+            normalized: [],
+            deltaToDeduct: [],
+          };
+        }
+        deltaToDeduct.push({
+          partCode: code,
+          partName: partObj?.description || code,
+          unit: partObj?.unit || 'pcs',
+          quantityUsed: additionalNeeded,
+        });
+      }
+    }
+
+    return { error: '', normalized, deltaToDeduct };
+  };
+
   const handleReportSubmit = async (e) => {
     e.preventDefault();
     if (isSubmittingSlip) return;
@@ -428,6 +514,19 @@ const BreakdownManagement = () => {
         }
       }
 
+      const {
+        error: spareError,
+        normalized: normalizedSpareParts,
+        deltaToDeduct,
+      } = validateAndNormalizeSpareParts(
+        reportForm.sparePartsUsed,
+        targetItem.sparePartsUsed
+      );
+      if (spareError) {
+        setSlipError(spareError);
+        return;
+      }
+
       setIsSubmittingSlip(true);
       try {
         const res = await resolveBreakdown(editingBreakdownId, {
@@ -440,6 +539,18 @@ const BreakdownManagement = () => {
             (reportForm.attendedBy || targetItem.attendedBy || '').trim() ||
             currentUserName,
         });
+        saveBreakdownExtras(editingBreakdownId, {
+          rootCause: (reportForm.rootCause || '').trim(),
+          sparePartsUsed: normalizedSpareParts,
+        });
+        if (deltaToDeduct.length > 0) {
+          deductSparePartsForBreakdown({
+            breakdownId: editingBreakdownId,
+            machineId: targetItem.machineId,
+            completionDate: handoverIso.replace('T', ' '),
+            sparePartsUsed: deltaToDeduct,
+          });
+        }
         const requiresRcaFlow = Boolean(res?.breakdown?.requiresRca);
         handleCloseCallSlipModal();
         notify({
@@ -525,6 +636,22 @@ const BreakdownManagement = () => {
       }
       const handoverIso = rawHandover || null;
 
+      const existingItem = breakdowns.find(
+        (b) => b.breakdownId === editingBreakdownId
+      );
+      const {
+        error: spareError,
+        normalized: normalizedSpareParts,
+        deltaToDeduct,
+      } = validateAndNormalizeSpareParts(
+        reportForm.sparePartsUsed,
+        existingItem?.sparePartsUsed
+      );
+      if (spareError) {
+        setSlipError(spareError);
+        return;
+      }
+
       setIsSubmittingSlip(true);
       try {
         const res = await updateBreakdown(editingBreakdownId, {
@@ -543,6 +670,18 @@ const BreakdownManagement = () => {
           maintenanceInchargeSig:
             (reportForm.maintenanceInchargeSig || '').trim() || null,
         });
+        saveBreakdownExtras(editingBreakdownId, {
+          rootCause: (reportForm.rootCause || '').trim(),
+          sparePartsUsed: normalizedSpareParts,
+        });
+        if (deltaToDeduct.length > 0) {
+          deductSparePartsForBreakdown({
+            breakdownId: editingBreakdownId,
+            machineId: numericMachineId,
+            completionDate: (handoverIso || startIso).replace('T', ' '),
+            sparePartsUsed: deltaToDeduct,
+          });
+        }
         handleCloseCallSlipModal();
         notify({
           type: 'success',
@@ -997,7 +1136,7 @@ const BreakdownManagement = () => {
               Boolean(editingBreakdownId)))
         }
         onClose={handleCloseCallSlipModal}
-        maxWidth="max-w-5xl"
+        maxWidth="max-w-6xl"
         title={
           callSlipMode === 'engineer_update'
             ? `Engineer Repair Update — ${editingBreakdownId}`
@@ -1009,7 +1148,7 @@ const BreakdownManagement = () => {
         }
         subtitle={
           callSlipMode === 'engineer_update'
-            ? 'Step 2 • Fill Attended By, Corrective Action / Root Cause, Hand Over Date/Time & Maintenance Signature'
+            ? 'Step 2 • Fill Attended By, Corrective Action, Root Cause, Spare Parts Used, Hand Over Date/Time & Maintenance Signature'
             : callSlipMode === 'prod_signoff'
               ? 'Step 3 • Verify repair details and confirm Production Incharge Signature'
               : 'DO.NO- STD / TR / F07 • Official Machine / Mould Breakdown Call Slip'
@@ -1025,6 +1164,7 @@ const BreakdownManagement = () => {
             onChange={setReportForm}
             machines={machineCatalog}
             engineerOptions={engineerOptions}
+            spareParts={spareParts}
             mode={callSlipMode}
             role={activeRole || ''}
           />
@@ -1267,13 +1407,47 @@ const BreakdownManagement = () => {
                           )}
                         </p>
                       </div>
+                      <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <p className="font-bold text-[#334155]">
+                            Corrective Action
+                          </p>
+                          <p className="text-[#0f172a] mt-0.5 leading-relaxed">
+                            {selectedBreakdown.correctiveAction || '—'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="font-bold text-[#334155]">
+                            Root Cause
+                          </p>
+                          <p className="text-[#0f172a] mt-0.5 leading-relaxed">
+                            {selectedBreakdown.rootCause ||
+                              linkedRca?.finalRootCause ||
+                              '—'}
+                          </p>
+                        </div>
+                      </div>
                       <div className="sm:col-span-3">
                         <p className="font-bold text-[#334155]">
-                          Corrective Action / Root Cause
+                          Spare Parts Used
                         </p>
-                        <p className="text-[#0f172a] mt-0.5 leading-relaxed">
-                          {selectedBreakdown.correctiveAction || '—'}
-                        </p>
+                        {Array.isArray(selectedBreakdown.sparePartsUsed) &&
+                        selectedBreakdown.sparePartsUsed.length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {selectedBreakdown.sparePartsUsed.map((sp, idx) => (
+                              <span
+                                key={`${sp.partCode || idx}-${idx}`}
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#bbf7d0] text-[#15803d] font-semibold"
+                              >
+                                {sp.partCode} — {sp.partName || sp.name || sp.partCode} (
+                                {sp.quantityUsed ?? sp.quantity ?? sp.qty}{' '}
+                                {sp.unit || 'pcs'})
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[#64748b] mt-0.5">None</p>
+                        )}
                       </div>
                       <div>
                         <p className="font-bold text-[#334155]">

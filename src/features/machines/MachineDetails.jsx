@@ -5,7 +5,9 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { ArrowLeft, Printer, Loader2 } from 'lucide-react';
+import { ArrowLeft, Download, Loader2 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import sankoLogo from '../../assets/images/login-logo.png';
 import { machineService } from './machineService';
 import { useMachines } from '../../context/MachineContext';
@@ -33,13 +35,17 @@ const formatSpareUsed = (breakdown) => {
   if (typeof breakdown.spareUsed === 'string' && breakdown.spareUsed.trim()) {
     return breakdown.spareUsed.trim();
   }
-  if (Array.isArray(breakdown.sparePartsUsed) && breakdown.sparePartsUsed.length > 0) {
+  if (
+    Array.isArray(breakdown.sparePartsUsed) &&
+    breakdown.sparePartsUsed.length > 0
+  ) {
     return breakdown.sparePartsUsed
       .map((sp) => {
         if (typeof sp === 'string') return sp;
         const name = sp?.partName || sp?.name || sp?.partCode || '';
-        const qty = sp?.quantity ?? sp?.qty;
-        return name ? (qty ? `${name} (${qty})` : name) : '';
+        const qty = sp?.quantityUsed ?? sp?.quantity ?? sp?.qty;
+        const unit = sp?.unit ? ` ${sp.unit}` : '';
+        return name ? (qty ? `${name} (${qty}${unit})` : name) : '';
       })
       .filter(Boolean)
       .join(', ');
@@ -47,8 +53,32 @@ const formatSpareUsed = (breakdown) => {
   return '';
 };
 
+const loadImageAsDataUrl = (src) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        resolve({
+          dataUrl: canvas.toDataURL('image/png'),
+          width: canvas.width,
+          height: canvas.height,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
 const MachineDetails = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { machineId: routeMachineId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -68,6 +98,7 @@ const MachineDetails = () => {
 
   const [fetchedMachine, setFetchedMachine] = useState(null);
   const [isLoadingSingle, setIsLoadingSingle] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -118,16 +149,6 @@ const MachineDetails = () => {
     return machines[0] || null;
   }, [fetchedMachine, location.state, machines, queryId]);
 
-  const groupedMachineOptions = useMemo(() => {
-    const groups = new Map();
-    machines.forEach((m) => {
-      const groupName = m.equipmentType || m.MainMachine || 'Machines';
-      if (!groups.has(groupName)) groups.set(groupName, []);
-      groups.get(groupName).push(m);
-    });
-    return Array.from(groups.entries());
-  }, [machines]);
-
   const historyRows = useMemo(() => {
     if (!machine) return [];
 
@@ -157,8 +178,7 @@ const MachineDetails = () => {
         key: b.breakdownId || `row-${idx + 1}`,
         sno: String(idx + 1),
         date: formatCardDate(b.breakdownDate || b.date || b.startTime),
-        problem:
-          b.problemDescription || linkedRca?.problemDescription || '',
+        problem: b.problemDescription || linkedRca?.problemDescription || '',
         correctiveAction:
           b.correctiveAction ||
           linkedRca?.permanentCountermeasure ||
@@ -166,8 +186,8 @@ const MachineDetails = () => {
           b.rca?.correctiveAction ||
           '',
         rootCause:
-          linkedRca?.finalRootCause ||
           b.rootCause ||
+          linkedRca?.finalRootCause ||
           b.rca?.rootCause ||
           '',
         preventiveAction:
@@ -195,15 +215,6 @@ const MachineDetails = () => {
     }
     return padded;
   }, [machine, breakdowns, getRcaByBreakdownId]);
-
-  const handleMachineChange = (nextId) => {
-    if (!nextId) return;
-    if (routeMachineId) {
-      navigate(`/machines/${encodeURIComponent(nextId)}`);
-    } else {
-      setSearchParams({ id: nextId });
-    }
-  };
 
   if ((isMachinesLoading || isLoadingSingle) && !machine) {
     return (
@@ -243,9 +254,179 @@ const MachineDetails = () => {
       : ` / ${displayId}`;
   const machineNameNoDisplay = `${machineName}${machineNoPart}`;
 
+  const handleDownloadPdf = async () => {
+    setIsExportingPdf(true);
+    try {
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const margin = 8;
+      const totalWidth = 297 - margin * 2; // 281mm
+      let y = margin;
+
+      doc.setDrawColor(0, 0, 0);
+      doc.setTextColor(0, 0, 0);
+
+      // Row 1: Logo + Company Name
+      const row1H = 13;
+      doc.setLineWidth(0.5);
+      doc.rect(margin, y, totalWidth, row1H);
+
+      const logoImg = await loadImageAsDataUrl(sankoLogo);
+      if (logoImg?.dataUrl) {
+        const logoH = 9.5;
+        const logoW =
+          logoImg.height > 0 ? (logoImg.width / logoImg.height) * logoH : 12;
+        doc.addImage(
+          logoImg.dataUrl,
+          'PNG',
+          margin + 2.5,
+          y + (row1H - logoH) / 2,
+          logoW,
+          logoH
+        );
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text(
+        'SANKO GOSEI TECHNOLOGY INDIA LTD',
+        margin + totalWidth / 2,
+        y + 8.5,
+        { align: 'center' }
+      );
+      y += row1H;
+
+      // Row 2: Sheet Subtitle
+      const row2H = 9;
+      doc.setLineWidth(0.5);
+      doc.rect(margin, y, totalWidth, row2H);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12.5);
+      doc.text('MACHINE HISTORY CARD', margin + totalWidth / 2, y + 6.2, {
+        align: 'center',
+      });
+      y += row2H;
+
+      // Rows 3-5: Left Blank Box + Right Metadata Box (matches 6-col / 3-col split)
+      const leftBoxW = 15 + 24 + 45 + 48 + 37 + 37; // 206mm
+      const rightBoxW = totalWidth - leftBoxW; // 75mm
+      const metaRowH = 6;
+      const metaTotalH = metaRowH * 3;
+
+      doc.setLineWidth(0.5);
+      doc.rect(margin, y, leftBoxW, metaTotalH);
+      doc.rect(margin + leftBoxW, y, rightBoxW, metaTotalH);
+
+      const metaLines = [
+        'FORMATE NO-STD/MNT/F07',
+        'REVISION NO -00',
+        'REVISION DATE-18.11.2018',
+      ];
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      metaLines.forEach((line, idx) => {
+        const rowTop = y + idx * metaRowH;
+        if (idx > 0) {
+          doc.setLineWidth(0.25);
+          doc.line(margin + leftBoxW, rowTop, margin + totalWidth, rowTop);
+        }
+        doc.text(line, margin + leftBoxW + 2, rowTop + 4.2);
+      });
+      y += metaTotalH;
+
+      // Row 6: MACHINE NAME/NO
+      const row6H = 8;
+      doc.setLineWidth(0.4);
+      doc.rect(margin, y, totalWidth, row6H);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text('MACHINE NAME/NO', margin + 2, y + 5.4);
+      doc.setFont('helvetica', 'normal');
+      doc.text(machineNameNoDisplay, margin + 40, y + 5.4);
+      y += row6H;
+
+      // Row 7 + Table Rows (connected cleanly to Row 6)
+      const tableBody = historyRows.map((row) => [
+        row.sno || '',
+        row.date || '',
+        row.problem || '',
+        row.correctiveAction || '',
+        row.rootCause || '',
+        row.preventiveAction || '',
+        row.spareUsed || '',
+        row.reportedBy || '',
+        row.attendedBy || '',
+      ]);
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: margin, right: margin, bottom: margin },
+        tableWidth: totalWidth,
+        theme: 'grid',
+        head: [
+          [
+            'S.NO.',
+            'DATE',
+            'PROBLEM',
+            'CORRECTIVE ACTION',
+            'ROOT CAUSE',
+            'PREVENTIVE ACTION',
+            'SPARE USED',
+            'REPORTED BY',
+            'ATTENDED BY',
+          ],
+        ],
+        body: tableBody,
+        styles: {
+          font: 'helvetica',
+          fontSize: 7.5,
+          textColor: [0, 0, 0],
+          lineColor: [0, 0, 0],
+          lineWidth: 0.25,
+          cellPadding: { top: 1.5, right: 1.5, bottom: 1.5, left: 1.5 },
+          valign: 'top',
+          minCellHeight: 6.8,
+          overflow: 'linebreak',
+        },
+        headStyles: {
+          fillColor: [255, 255, 255],
+          textColor: [0, 0, 0],
+          fontStyle: 'bold',
+          fontSize: 7.5,
+          halign: 'left',
+          valign: 'middle',
+          lineColor: [0, 0, 0],
+          lineWidth: 0.35,
+        },
+        columnStyles: {
+          0: { cellWidth: 15, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 24 },
+          2: { cellWidth: 45 },
+          3: { cellWidth: 48 },
+          4: { cellWidth: 37 },
+          5: { cellWidth: 37 },
+          6: { cellWidth: 25 },
+          7: { cellWidth: 25 },
+          8: { cellWidth: 25 },
+        },
+      });
+
+      const safeFileName = (machineName || displayId || 'machine')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+      doc.save(`Machine_History_Card_${safeFileName || 'STD_MNT_F07'}.pdf`);
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      {/* Top Action Bar (hidden when printing) */}
+      {/* Top Action Bar (excluded from PDF export and print) */}
       <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <button
           type="button"
@@ -257,43 +438,18 @@ const MachineDetails = () => {
         </button>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="history-card-machine-select"
-              className="text-xs font-bold text-[#64748b] whitespace-nowrap"
-            >
-              Select Machine:
-            </label>
-            <select
-              id="history-card-machine-select"
-              value={machine.isSubMachine ? '' : String(machine.id)}
-              onChange={(e) => handleMachineChange(e.target.value)}
-              className="h-9 max-w-[260px] px-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-            >
-              {machine.isSubMachine && (
-                <option value="">
-                  {displayId} — {machineName}
-                </option>
-              )}
-              {groupedMachineOptions.map(([group, groupItems]) => (
-                <optgroup key={group} label={group}>
-                  {groupItems.map((m) => (
-                    <option key={m.id} value={String(m.id)}>
-                      {m.id} — {m.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-all cursor-pointer"
+            disabled={isExportingPdf}
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold transition-all cursor-pointer disabled:cursor-wait"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print / PDF</span>
+            {isExportingPdf ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>{isExportingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
           </button>
         </div>
       </div>
@@ -304,14 +460,14 @@ const MachineDetails = () => {
           <table className="w-full border-collapse table-fixed border-2 border-black text-black">
             <colgroup>
               <col className="w-[5.5%]" />
-              <col className="w-[8.5%]" />
-              <col className="w-[16%]" />
-              <col className="w-[17%]" />
+              <col className="w-[10%]" />
+              <col className="w-[15.5%]" />
+              <col className="w-[16.5%]" />
               <col className="w-[13%]" />
               <col className="w-[13%]" />
               <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
+              <col className="w-[8.75%]" />
+              <col className="w-[8.75%]" />
             </colgroup>
 
             <tbody>

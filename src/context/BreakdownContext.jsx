@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { useAuth } from './AuthContext';
 import { calculateDowntimeMinutes } from '../features/breakdowns/breakdownData';
+import { loadFromStorage, saveToStorage } from '../utils/storage';
 import {
   breakdownService,
   extractBreakdownApiError,
@@ -19,6 +20,7 @@ import {
 } from '../features/breakdowns/rcaService';
 
 const BreakdownContext = createContext(null);
+const BREAKDOWN_EXTRAS_STORAGE_KEY = 'sanko_gosei_breakdown_extras_v1';
 
 const getNextSequenceNumber = (items, idField, fallbackBase = 0) => {
   let maxNum = fallbackBase;
@@ -51,11 +53,30 @@ export const BreakdownProvider = ({ children }) => {
 
   const [breakdowns, setBreakdowns] = useState([]);
   const [rcaReports, setRcaReports] = useState([]);
+  const [breakdownExtras, setBreakdownExtras] = useState(() =>
+    loadFromStorage(BREAKDOWN_EXTRAS_STORAGE_KEY, {})
+  );
   const [isBreakdownsLoading, setIsBreakdownsLoading] = useState(false);
   const [breakdownsError, setBreakdownsError] = useState('');
   const [isRcaLoading, setIsRcaLoading] = useState(false);
   const [rcaError, setRcaError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    saveToStorage(BREAKDOWN_EXTRAS_STORAGE_KEY, breakdownExtras);
+  }, [breakdownExtras]);
+
+  const saveBreakdownExtras = useCallback((breakdownIdentifier, extras = {}) => {
+    const key = String(breakdownIdentifier || '').trim();
+    if (!key) return;
+    setBreakdownExtras((prev) => ({
+      ...prev,
+      [key]: {
+        ...(prev[key] || {}),
+        ...extras,
+      },
+    }));
+  }, []);
 
   const upsertLocalBreakdown = useCallback((item) => {
     if (!item) return;
@@ -294,6 +315,11 @@ export const BreakdownProvider = ({ children }) => {
       setRcaReports((prev) =>
         prev.filter((r) => r.breakdownId !== breakdownIdentifier)
       );
+      setBreakdownExtras((prev) => {
+        const next = { ...prev };
+        delete next[String(breakdownIdentifier)];
+        return next;
+      });
       await Promise.all([refreshBreakdowns(), refreshRcaReports()]);
       return result;
     },
@@ -420,13 +446,31 @@ export const BreakdownProvider = ({ children }) => {
     [upsertLocalRca, refreshRcaReports, refreshBreakdowns]
   );
 
-  const mergeBreakdownWithRca = (b, rcaList) => {
+  const mergeBreakdownWithRca = (b, rcaList, extrasMap = {}) => {
+    const extras =
+      extrasMap[b.breakdownId] ||
+      (b.breakdown_id != null ? extrasMap[String(b.breakdown_id)] : null) ||
+      null;
+    const enrichedBase = extras
+      ? {
+          ...b,
+          rootCause:
+            extras.rootCause !== undefined
+              ? extras.rootCause
+              : b.rootCause || '',
+          sparePartsUsed: Array.isArray(extras.sparePartsUsed)
+            ? extras.sparePartsUsed
+            : b.sparePartsUsed || [],
+        }
+      : b;
+
     const linked = rcaList.find(
       (r) =>
-        r.breakdownId === b.breakdownId ||
-        (b.breakdown_id != null && r.breakdown_id === b.breakdown_id)
+        r.breakdownId === enrichedBase.breakdownId ||
+        (enrichedBase.breakdown_id != null &&
+          r.breakdown_id === enrichedBase.breakdown_id)
     );
-    if (!linked) return b;
+    if (!linked) return enrichedBase;
 
     const rcaSummary = {
       rootCause: linked.finalRootCause,
@@ -438,38 +482,38 @@ export const BreakdownProvider = ({ children }) => {
       engineerRemarks: linked.engineerRemarks || '',
     };
 
-    if (b.status === 'Closed') {
+    if (enrichedBase.status === 'Closed') {
       return {
-        ...b,
-        adminRemarks: b.adminRemarks || linked.adminRemarks || '',
-        closedBy: b.closedBy || linked.closedBy || '',
-        closedAt: b.closedAt || linked.closedAt || '',
+        ...enrichedBase,
+        adminRemarks: enrichedBase.adminRemarks || linked.adminRemarks || '',
+        closedBy: enrichedBase.closedBy || linked.closedBy || '',
+        closedAt: enrichedBase.closedAt || linked.closedAt || '',
         rca: rcaSummary,
       };
     }
 
     if (linked.status === 'Closed') {
       return {
-        ...b,
+        ...enrichedBase,
         status:
-          b.status === 'Pending Engineer Update'
-            ? b.status
+          enrichedBase.status === 'Pending Engineer Update'
+            ? enrichedBase.status
             : 'Pending Prod Eng Sign-off',
-        adminRemarks: b.adminRemarks || linked.adminRemarks || '',
+        adminRemarks: enrichedBase.adminRemarks || linked.adminRemarks || '',
         rca: rcaSummary,
       };
     }
 
-    if (b.status === 'Pending Engineer Update') {
+    if (enrichedBase.status === 'Pending Engineer Update') {
       return {
-        ...b,
+        ...enrichedBase,
         rca: rcaSummary,
       };
     }
 
     if (linked.status === 'Pending Admin Review') {
       return {
-        ...b,
+        ...enrichedBase,
         status: 'Pending Admin Approval',
         rca: rcaSummary,
       };
@@ -477,13 +521,13 @@ export const BreakdownProvider = ({ children }) => {
 
     if (linked.status === 'Draft') {
       return {
-        ...b,
+        ...enrichedBase,
         status: 'Pending RCA',
         rca: rcaSummary,
       };
     }
 
-    return { ...b, rca: rcaSummary };
+    return { ...enrichedBase, rca: rcaSummary };
   };
 
   const visibleRcaReports = useMemo(
@@ -493,7 +537,9 @@ export const BreakdownProvider = ({ children }) => {
 
   const visibleBreakdowns =
     isAuthenticated && canViewBreakdowns
-      ? breakdowns.map((b) => mergeBreakdownWithRca(b, visibleRcaReports))
+      ? breakdowns.map((b) =>
+          mergeBreakdownWithRca(b, visibleRcaReports, breakdownExtras)
+        )
       : [];
 
   // Helper: breakdowns eligible for RCA (> 30 minutes / Major, not yet Closed/Resolved)
@@ -547,6 +593,7 @@ export const BreakdownProvider = ({ children }) => {
         closeBreakdown,
         updateBreakdown,
         deleteBreakdown,
+        saveBreakdownExtras,
         fetchRcaById,
         fetchRcaByBreakdown,
         saveRcaReport,

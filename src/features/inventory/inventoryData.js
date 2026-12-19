@@ -56,23 +56,27 @@ export const STAFF_OPTIONS = [
   'Vikram Singh (Engineer)',
 ];
 
+export const SPARE_PART_STATUSES = ['Critical', 'In Stock', 'Out of Stock'];
+
 export const STOCK_STATUS_VARIANTS = {
   'In Stock': 'green',
-  'Reorder Required': 'orange',
-  'Critical Stock': 'red',
+  Critical: 'orange',
   'Out of Stock': 'red',
 };
 
-export const getStockStatus = (availableStock, minStockLevel, reorderLevel) => {
+export const normalizeStockStatus = (status, availableStock, minStockLevel) => {
+  if (SPARE_PART_STATUSES.includes(status)) return status;
+  if (status === 'Critical Stock' || status === 'Reorder Required') {
+    return 'Critical';
+  }
+  return getStockStatus(availableStock, minStockLevel);
+};
+
+export const getStockStatus = (availableStock, minStockLevel) => {
   const qty = Number(availableStock);
   const min = Number(minStockLevel);
-  const reorder =
-    reorderLevel !== undefined && reorderLevel !== null && reorderLevel !== ''
-      ? Number(reorderLevel)
-      : min;
   if (qty <= 0) return 'Out of Stock';
-  if (qty <= min) return 'Critical Stock';
-  if (qty <= reorder) return 'Reorder Required';
+  if (qty <= min) return 'Critical';
   return 'In Stock';
 };
 
