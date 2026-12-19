@@ -544,7 +544,7 @@ const BreakdownManagement = () => {
           sparePartsUsed: normalizedSpareParts,
         });
         if (deltaToDeduct.length > 0) {
-          deductSparePartsForBreakdown({
+          await deductSparePartsForBreakdown({
             breakdownId: editingBreakdownId,
             machineId: targetItem.machineId,
             completionDate: handoverIso.replace('T', ' '),
@@ -675,7 +675,7 @@ const BreakdownManagement = () => {
           sparePartsUsed: normalizedSpareParts,
         });
         if (deltaToDeduct.length > 0) {
-          deductSparePartsForBreakdown({
+          await deductSparePartsForBreakdown({
             breakdownId: editingBreakdownId,
             machineId: numericMachineId,
             completionDate: (handoverIso || startIso).replace('T', ' '),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertCircle,
   Clock,
@@ -6,6 +6,8 @@ import {
   Edit3,
   Trash2,
   RotateCcw,
+  RefreshCw,
+  Loader2,
   History,
   Check,
 } from 'lucide-react';
@@ -17,14 +19,13 @@ import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
 import TablePagination from '../../components/common/TablePagination';
 import { usePagination } from '../../hooks/usePagination';
-import { loadFromStorage, saveToStorage } from '../../utils/storage';
+import { extractSparePartApiError } from './inventoryService';
 import {
   SPARE_PART_STATUSES,
   STOCK_STATUS_VARIANTS,
   normalizeStockStatus,
 } from './inventoryData';
 
-const REORDER_ALERTS_STORAGE_KEY = 'sanko_gosei_reorder_alerts_v1';
 const REMIND_LATER_MS = 30 * 60 * 1000;
 const getCurrentTimestampMs = () => Date.now();
 
@@ -33,29 +34,24 @@ const SEVERITY_RANK = {
   'Out of Stock': 2,
 };
 
-const loadInitialReorderAlerts = () => {
-  const stored = loadFromStorage(REORDER_ALERTS_STORAGE_KEY, null);
-  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
-    return {};
-  }
-  return stored;
-};
-
 const SparePartsInventory = () => {
   const { activeRole, user, hasPermission } = useAuth();
-  const { spareParts, transactions, saveSparePart, deleteSparePart } =
-    useInventory();
+  const {
+    spareParts,
+    transactions,
+    isSparePartsLoading,
+    sparePartsError,
+    refreshSpareParts,
+    fetchSparePartById,
+    createSparePart,
+    updateSparePart,
+    deleteSparePart,
+  } = useInventory();
   const { notify } = useNotifications();
 
-  const [reorderAlertState, setReorderAlertState] = useState(
-    loadInitialReorderAlerts
-  );
+  const [reorderAlertState, setReorderAlertState] = useState({});
   const [isManualAlertOpen, setIsManualAlertOpen] = useState(false);
   const [nowMs, setNowMs] = useState(getCurrentTimestampMs);
-
-  useEffect(() => {
-    saveToStorage(REORDER_ALERTS_STORAGE_KEY, reorderAlertState);
-  }, [reorderAlertState]);
 
   // Active tab: 'parts' (Spare Parts List) | 'history' (Stock History)
   const [activeTab, setActiveTab] = useState('parts');
@@ -71,8 +67,11 @@ const SparePartsInventory = () => {
   // Add / Edit / Delete Spare Part Modals
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isSavingPart, setIsSavingPart] = useState(false);
   const [partFormError, setPartFormError] = useState('');
   const [deletingPart, setDeletingPart] = useState(null);
+  const [isDeletingPart, setIsDeletingPart] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [partForm, setPartForm] = useState({
     partId: '',
     partName: '',
@@ -117,7 +116,7 @@ const SparePartsInventory = () => {
 
   const pendingAutoAlertParts = canReceiveStockAlerts
     ? alertParts.filter((part) => {
-        const entry = reorderAlertState[part.partId];
+        const entry = reorderAlertState[String(part.partId)];
         const currentRank = SEVERITY_RANK[part.stockStatus] || 0;
         if (!entry) return true;
         if (entry.acknowledged) {
@@ -134,6 +133,7 @@ const SparePartsInventory = () => {
 
   const isStockAlertModalOpen =
     canReceiveStockAlerts &&
+    !isSparePartsLoading &&
     (pendingAutoAlertParts.length > 0 ||
       (isManualAlertOpen && alertParts.length > 0));
 
@@ -141,6 +141,8 @@ const SparePartsInventory = () => {
     pendingAutoAlertParts.length > 0 ? pendingAutoAlertParts : alertParts;
 
   const reconcileAlertForPart = (part) => {
+    if (!part || part.partId == null) return;
+    const key = String(part.partId);
     const nextStatus = normalizeStockStatus(
       part.status,
       part.availableStock,
@@ -149,17 +151,17 @@ const SparePartsInventory = () => {
     const nextRank = SEVERITY_RANK[nextStatus] || 0;
     setNowMs(getCurrentTimestampMs());
     setReorderAlertState((prev) => {
-      const existing = prev[part.partId];
+      const existing = prev[key];
       if (nextRank === 0) {
         if (!existing) return prev;
         const next = { ...prev };
-        delete next[part.partId];
+        delete next[key];
         return next;
       }
       const prevRank = SEVERITY_RANK[existing?.lastSeverity] || 0;
       if (existing && nextRank > prevRank) {
         const next = { ...prev };
-        delete next[part.partId];
+        delete next[key];
         return next;
       }
       return prev;
@@ -172,7 +174,7 @@ const SparePartsInventory = () => {
     setReorderAlertState((prev) => {
       const next = { ...prev };
       partsToAck.forEach((part) => {
-        next[part.partId] = {
+        next[String(part.partId)] = {
           acknowledged: true,
           acknowledgedSeverity: part.stockStatus,
           remindUntil: null,
@@ -195,7 +197,8 @@ const SparePartsInventory = () => {
       setReorderAlertState((prev) => {
         const next = { ...prev };
         partsToSnooze.forEach((part) => {
-          const existing = prev[part.partId];
+          const key = String(part.partId);
+          const existing = prev[key];
           if (
             existing?.acknowledged &&
             (SEVERITY_RANK[existing.acknowledgedSeverity] || 0) >=
@@ -203,7 +206,7 @@ const SparePartsInventory = () => {
           ) {
             return;
           }
-          next[part.partId] = {
+          next[key] = {
             acknowledged: false,
             acknowledgedSeverity: null,
             remindUntil,
@@ -221,8 +224,12 @@ const SparePartsInventory = () => {
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
-      part.partId.toLowerCase().includes(q) ||
-      part.partName.toLowerCase().includes(q);
+      String(part.partId ?? '')
+        .toLowerCase()
+        .includes(q) ||
+      String(part.partName || '')
+        .toLowerCase()
+        .includes(q);
     const matchesStatus =
       statusFilter === 'All Status' || part.stockStatus === statusFilter;
     return matchesSearch && matchesStatus;
@@ -271,7 +278,7 @@ const SparePartsInventory = () => {
     setIsEditMode(false);
     setPartFormError('');
     setPartForm({
-      partId: `SP-${101 + spareParts.length}`,
+      partId: '',
       partName: '',
       availableStock: 10,
       minStockLevel: 5,
@@ -281,8 +288,8 @@ const SparePartsInventory = () => {
     setIsFormModalOpen(true);
   };
 
-  const handleOpenEditModal = (part) => {
-    if (!canEditPart && !canAddPart) return;
+  const handleOpenEditModal = async (part) => {
+    if (!canEditPart) return;
     setIsEditMode(true);
     setPartFormError('');
     setPartForm({
@@ -294,43 +301,71 @@ const SparePartsInventory = () => {
       status: part.stockStatus,
     });
     setIsFormModalOpen(true);
+
+    // Sync latest server record via GET /api/spare-parts/{part_id}
+    try {
+      const fresh = await fetchSparePartById(part.partId);
+      if (fresh) {
+        setPartForm({
+          partId: fresh.partId,
+          partName: fresh.partName,
+          availableStock: fresh.availableStock,
+          minStockLevel: fresh.minStockLevel,
+          maxStockLevel: fresh.maxStockLevel,
+          status: normalizeStockStatus(
+            fresh.status,
+            fresh.availableStock,
+            fresh.minStockLevel
+          ),
+        });
+      }
+    } catch {
+      // Keep row values if background single-item refresh fails
+    }
   };
 
-  const handleConfirmDeletePart = () => {
-    if (!deletingPart) return;
+  const handleConfirmDeletePart = async () => {
+    if (!deletingPart || isDeletingPart || !canEditPart) return;
     const removed = deletingPart;
-    deleteSparePart(removed.partId);
-    setReorderAlertState((prev) => {
-      if (!prev[removed.partId]) return prev;
-      const next = { ...prev };
-      delete next[removed.partId];
-      return next;
-    });
-    setDeletingPart(null);
-    notify({
-      type: 'info',
-      title: 'Spare Part Deleted',
-      message: `${removed.partId} (${removed.partName}) removed from inventory.`,
-      roles: ['Admin', 'Engineer'],
-      route: '/inventory/spare-parts',
-    });
+    setIsDeletingPart(true);
+    setDeleteError('');
+    try {
+      await deleteSparePart(removed.partId);
+      setReorderAlertState((prev) => {
+        const key = String(removed.partId);
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setDeletingPart(null);
+      notify({
+        type: 'info',
+        title: 'Spare Part Deleted',
+        message: `Part #${removed.partId} (${removed.partName}) removed from inventory.`,
+        roles: ['Admin', 'Engineer'],
+        route: '/inventory/spare-parts',
+      });
+    } catch (err) {
+      setDeleteError(
+        extractSparePartApiError(err, 'Failed to delete spare part.')
+      );
+    } finally {
+      setIsDeletingPart(false);
+    }
   };
 
-  const handlePartSubmit = (e) => {
+  const handlePartSubmit = async (e) => {
     e.preventDefault();
-    if (isEditMode && !canEditPart && !canAddPart) return;
+    if (isSavingPart) return;
+    if (isEditMode && !canEditPart) return;
     if (!isEditMode && !canAddPart) return;
 
-    const partId = partForm.partId.trim();
     const partName = partForm.partName.trim();
     const availableStock = Number(partForm.availableStock);
     const minStockLevel = Number(partForm.minStockLevel);
     const maxStockLevel = Number(partForm.maxStockLevel);
 
-    if (!partId) {
-      setPartFormError('Part ID is required.');
-      return;
-    }
     if (!partName) {
       setPartFormError('Part Name is required.');
       return;
@@ -338,25 +373,30 @@ const SparePartsInventory = () => {
     if (
       partForm.availableStock === '' ||
       Number.isNaN(availableStock) ||
-      availableStock < 0
+      availableStock < 0 ||
+      !Number.isInteger(availableStock)
     ) {
-      setPartFormError('Available Stock must be 0 or greater.');
+      setPartFormError('Available Stock must be a whole number (0 or greater).');
       return;
     }
     if (
       partForm.minStockLevel === '' ||
       Number.isNaN(minStockLevel) ||
-      minStockLevel < 0
+      minStockLevel < 0 ||
+      !Number.isInteger(minStockLevel)
     ) {
-      setPartFormError('Min Stock must be 0 or greater.');
+      setPartFormError('Min Stock must be a whole number (0 or greater).');
       return;
     }
     if (
       partForm.maxStockLevel === '' ||
       Number.isNaN(maxStockLevel) ||
-      maxStockLevel < minStockLevel
+      maxStockLevel < minStockLevel ||
+      !Number.isInteger(maxStockLevel)
     ) {
-      setPartFormError('Max Stock must be greater than or equal to Min Stock.');
+      setPartFormError(
+        'Max Stock must be a whole number greater than or equal to Min Stock.'
+      );
       return;
     }
     if (!SPARE_PART_STATUSES.includes(partForm.status)) {
@@ -364,44 +404,48 @@ const SparePartsInventory = () => {
       return;
     }
 
-    if (!isEditMode) {
-      const duplicateExists = spareParts.some(
-        (p) => p.partId.toLowerCase() === partId.toLowerCase()
-      );
-      if (duplicateExists) {
-        setPartFormError(
-          `Part ID "${partId}" already exists. Please enter a unique Part ID.`
-        );
-        return;
-      }
-    }
-
-    const saved = saveSparePart(
-      {
-        partId,
-        partName,
-        availableStock,
-        minStockLevel,
-        maxStockLevel,
-        status: partForm.status,
-        unit: 'pcs',
-      },
-      isEditMode,
-      currentUserName
-    );
-
-    reconcileAlertForPart(saved);
+    setIsSavingPart(true);
     setPartFormError('');
-    setIsFormModalOpen(false);
-    notify({
-      type: 'success',
-      title: isEditMode ? 'Spare Part Updated' : 'Spare Part Added',
-      message: `${saved.partId} (${saved.partName}) ${
-        isEditMode ? 'updated' : 'added to inventory'
-      }.`,
-      roles: ['Admin', 'Engineer'],
-      route: '/inventory/spare-parts',
-    });
+    try {
+      const payload = {
+        PartName: partName,
+        AvailableStock: availableStock,
+        MinStock: minStockLevel,
+        MaxStock: maxStockLevel,
+        Status: partForm.status,
+      };
+
+      const res = isEditMode
+        ? await updateSparePart(partForm.partId, payload)
+        : await createSparePart(payload, currentUserName);
+
+      if (res?.sparePart) {
+        reconcileAlertForPart(res.sparePart);
+      }
+      setIsFormModalOpen(false);
+      notify({
+        type: 'success',
+        title: isEditMode ? 'Spare Part Updated' : 'Spare Part Added',
+        message:
+          res?.message ||
+          `${res?.sparePart?.partName || partName} ${
+            isEditMode ? 'updated' : 'added to inventory'
+          }.`,
+        roles: ['Admin', 'Engineer'],
+        route: '/inventory/spare-parts',
+      });
+    } catch (err) {
+      setPartFormError(
+        extractSparePartApiError(
+          err,
+          isEditMode
+            ? 'Failed to update spare part.'
+            : 'Failed to add spare part.'
+        )
+      );
+    } finally {
+      setIsSavingPart(false);
+    }
   };
 
   return (
@@ -491,7 +535,24 @@ const SparePartsInventory = () => {
         )}
       </section>
 
-      {/* Tab Switcher + Add Spare Part Action */}
+      {/* API Error Banner */}
+      {sparePartsError && (
+        <div className="p-3.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{sparePartsError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => refreshSpareParts()}
+            className="px-3 py-1 rounded-lg bg-white border border-[#fecaca] hover:bg-[#fee2e2] text-[#b91c1c] font-bold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Tab Switcher + Refresh + Add Spare Part Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
           <button
@@ -539,6 +600,20 @@ const SparePartsInventory = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isSparePartsLoading}
+            onClick={() => refreshSpareParts()}
+            className="h-10 px-3.5 rounded-xl bg-white hover:bg-[#f8fafc] border border-[#d6deeb] text-[#334155] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                isSparePartsLoading ? 'animate-spin text-[#0b57d0]' : ''
+              }`}
+            />
+            <span>Refresh</span>
+          </button>
+
           {canAddPart && (
             <button
               type="button"
@@ -601,7 +676,7 @@ const SparePartsInventory = () => {
             </div>
           </section>
 
-          {/* 6-Column Spare Parts List Table */}
+          {/* Spare Parts List Table (6 Data Columns + Actions) */}
           <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden">
             <div className="p-6 border-b border-[#f1f5f9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -609,7 +684,7 @@ const SparePartsInventory = () => {
                   Spare Parts List
                 </h3>
                 <p className="text-xs font-medium text-[#64748b] mt-0.5">
-                  Current stock levels, thresholds, and availability status
+                  Live inventory stock levels, thresholds, and availability status
                 </p>
               </div>
               <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold self-start sm:self-auto">
@@ -631,70 +706,91 @@ const SparePartsInventory = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
-                  {partsPagination.paginatedItems.map((part) => (
-                    <tr
-                      key={part.partId}
-                      className="hover:bg-[#f8fafc]/80 transition-colors"
-                    >
-                      <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
-                        {part.partId}
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold text-[#0f172a]">
-                        {part.partName}
-                      </td>
-                      <td className="py-3.5 px-4 font-extrabold text-[#0f172a] whitespace-nowrap">
-                        {part.availableStock}
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold text-[#64748b] whitespace-nowrap">
-                        {part.minStockLevel}
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold text-[#64748b] whitespace-nowrap">
-                        {part.maxStockLevel}
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <StatusBadge
-                          status={part.stockStatus}
-                          variant={
-                            STOCK_STATUS_VARIANTS[part.stockStatus] || 'slate'
-                          }
-                          showDot
-                        />
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        {(canEditPart || canAddPart) ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditModal(part)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeletingPart(part)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fef2f2] hover:bg-[#dc2626] text-[#dc2626] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Delete</span>
-                            </button>
-                          </>
-                        ) : (
-                          <span className="text-xs text-[#94a3b8]">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredParts.length === 0 && (
+                  {isSparePartsLoading && partsWithStatus.length === 0 ? (
                     <tr>
                       <td
                         colSpan={7}
-                        className="py-10 text-center text-sm text-[#64748b]"
+                        className="py-12 text-center text-xs font-semibold text-[#64748b]"
                       >
-                        No spare parts match your current search or filters.
+                        <div className="inline-flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                          <span>Loading spare parts from server...</span>
+                        </div>
                       </td>
                     </tr>
+                  ) : (
+                    <>
+                      {partsPagination.paginatedItems.map((part) => (
+                        <tr
+                          key={part.partId}
+                          className="hover:bg-[#f8fafc]/80 transition-colors"
+                        >
+                          <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                            {part.partId}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-[#0f172a]">
+                            {part.partName}
+                          </td>
+                          <td className="py-3.5 px-4 font-extrabold text-[#0f172a] whitespace-nowrap">
+                            {part.availableStock}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-[#64748b] whitespace-nowrap">
+                            {part.minStockLevel}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-[#64748b] whitespace-nowrap">
+                            {part.maxStockLevel}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <StatusBadge
+                              status={part.stockStatus}
+                              variant={
+                                STOCK_STATUS_VARIANTS[part.stockStatus] || 'slate'
+                              }
+                              showDot
+                            />
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                            {canEditPart ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditModal(part)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteError('');
+                                    setDeletingPart(part);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fef2f2] hover:bg-[#dc2626] text-[#dc2626] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-xs text-[#94a3b8]">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                      {filteredParts.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="py-10 text-center text-sm text-[#64748b]"
+                          >
+                            {partsWithStatus.length === 0
+                              ? 'No spare parts found. Click "Add Spare Part" to create one.'
+                              : 'No spare parts match your current search or filters.'}
+                          </td>
+                        </tr>
+                      )}
+                    </>
                   )}
                 </tbody>
               </table>
@@ -723,7 +819,7 @@ const SparePartsInventory = () => {
                 <p className="text-xs font-medium text-[#64748b] mt-0.5">
                   {isTechnician
                     ? `Showing your own stock records (${currentUserName})`
-                    : 'Immutable ledger of spare part additions and breakdown deductions'}
+                    : 'Session log of spare part additions and breakdown deductions'}
                 </p>
               </div>
             </div>
@@ -822,7 +918,7 @@ const SparePartsInventory = () => {
                       colSpan={11}
                       className="py-10 text-center text-sm text-[#64748b]"
                     >
-                      No stock transactions found for the current filters.
+                      No stock transactions recorded in this session yet.
                     </td>
                   </tr>
                 )}
@@ -845,10 +941,13 @@ const SparePartsInventory = () => {
       <Modal
         isOpen={isFormModalOpen}
         onClose={() => {
+          if (isSavingPart) return;
           setIsFormModalOpen(false);
           setPartFormError('');
         }}
-        title={isEditMode ? `Edit Spare Part (${partForm.partId})` : 'Add Spare Part'}
+        title={
+          isEditMode ? `Edit Spare Part (#${partForm.partId})` : 'Add Spare Part'
+        }
         subtitle={
           isEditMode
             ? 'Update spare part stock levels and status'
@@ -870,19 +969,13 @@ const SparePartsInventory = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-bold text-[#334155] mb-1.5">
-                Part ID *
+                Part ID
               </label>
               <input
                 type="text"
-                required
-                disabled={isEditMode}
-                value={partForm.partId}
-                onChange={(e) => {
-                  setPartForm({ ...partForm, partId: e.target.value });
-                  setPartFormError('');
-                }}
-                placeholder="e.g. SP-109"
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
+                disabled
+                value={isEditMode ? String(partForm.partId) : 'Auto-generated'}
+                className="w-full h-10 px-3 bg-[#f1f5f9] border border-[#d6deeb] rounded-xl font-bold text-[#64748b] cursor-not-allowed"
               />
             </div>
 
@@ -893,13 +986,14 @@ const SparePartsInventory = () => {
               <input
                 type="text"
                 required
+                disabled={isSavingPart}
                 value={partForm.partName}
                 onChange={(e) => {
                   setPartForm({ ...partForm, partName: e.target.value });
                   setPartFormError('');
                 }}
                 placeholder="Enter spare part name..."
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
               />
             </div>
           </div>
@@ -912,13 +1006,15 @@ const SparePartsInventory = () => {
               <input
                 type="number"
                 min="0"
+                step="1"
                 required
+                disabled={isSavingPart}
                 value={partForm.availableStock}
                 onChange={(e) => {
                   setPartForm({ ...partForm, availableStock: e.target.value });
                   setPartFormError('');
                 }}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
               />
             </div>
 
@@ -929,13 +1025,15 @@ const SparePartsInventory = () => {
               <input
                 type="number"
                 min="0"
+                step="1"
                 required
+                disabled={isSavingPart}
                 value={partForm.minStockLevel}
                 onChange={(e) => {
                   setPartForm({ ...partForm, minStockLevel: e.target.value });
                   setPartFormError('');
                 }}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
               />
             </div>
 
@@ -946,13 +1044,15 @@ const SparePartsInventory = () => {
               <input
                 type="number"
                 min="0"
+                step="1"
                 required
+                disabled={isSavingPart}
                 value={partForm.maxStockLevel}
                 onChange={(e) => {
                   setPartForm({ ...partForm, maxStockLevel: e.target.value });
                   setPartFormError('');
                 }}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
               />
             </div>
           </div>
@@ -963,12 +1063,13 @@ const SparePartsInventory = () => {
             </label>
             <select
               required
+              disabled={isSavingPart}
               value={partForm.status}
               onChange={(e) => {
                 setPartForm({ ...partForm, status: e.target.value });
                 setPartFormError('');
               }}
-              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60"
             >
               {SPARE_PART_STATUSES.map((st) => (
                 <option key={st} value={st}>
@@ -981,16 +1082,25 @@ const SparePartsInventory = () => {
           <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">
             <button
               type="button"
+              disabled={isSavingPart}
               onClick={() => setIsFormModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              disabled={isSavingPart}
+              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
             >
-              {isEditMode ? 'Save Changes' : 'Save Spare Part'}
+              {isSavingPart && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {isSavingPart
+                  ? 'Saving...'
+                  : isEditMode
+                    ? 'Save Changes'
+                    : 'Save Spare Part'}
+              </span>
             </button>
           </div>
         </form>
@@ -999,41 +1109,59 @@ const SparePartsInventory = () => {
       {/* Modal 2: Delete Spare Part Confirmation */}
       <Modal
         isOpen={Boolean(deletingPart)}
-        onClose={() => setDeletingPart(null)}
+        onClose={() => {
+          if (isDeletingPart) return;
+          setDeletingPart(null);
+          setDeleteError('');
+        }}
         maxWidth="max-w-md"
         title="Delete Spare Part"
-        subtitle="Confirm removal from frontend inventory list"
+        subtitle="This action permanently deletes the spare part from the server"
       >
         {deletingPart && (
           <div className="p-6 space-y-4 text-xs">
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
             <p className="text-[#334155] leading-relaxed">
               Are you sure you want to delete{' '}
               <strong className="text-[#0f172a]">
-                {deletingPart.partId} — {deletingPart.partName}
+                #{deletingPart.partId} — {deletingPart.partName}
               </strong>
-              ? This action removes the item from the Spare Parts List.
+              ?
             </p>
             <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">
               <button
                 type="button"
-                onClick={() => setDeletingPart(null)}
-                className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
+                disabled={isDeletingPart}
+                onClick={() => {
+                  setDeletingPart(null);
+                  setDeleteError('');
+                }}
+                className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={isDeletingPart}
                 onClick={handleConfirmDeletePart}
-                className="px-4 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
               >
-                Delete Spare Part
+                {isDeletingPart && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>{isDeletingPart ? 'Deleting...' : 'Delete Spare Part'}</span>
               </button>
             </div>
           </div>
         )}
       </Modal>
 
-      {/* Modal 2: Minimal Professional Stock Alert Popup (Critical & Out of Stock) */}
+      {/* Modal 3: Minimal Professional Stock Alert Popup (Critical & Out of Stock) */}
       <Modal
         isOpen={isStockAlertModalOpen}
         onClose={() => handleRemindLaterAlerts(modalAlertParts)}
@@ -1045,7 +1173,7 @@ const SparePartsInventory = () => {
         <div className="p-5 overflow-y-auto space-y-3 text-xs">
           <div className="divide-y divide-[#e2e8f0] border border-[#e2e8f0] rounded-xl overflow-hidden bg-white">
             {modalAlertParts.map((part) => {
-              const entry = reorderAlertState[part.partId];
+              const entry = reorderAlertState[String(part.partId)];
               const isAlreadyAck =
                 Boolean(entry?.acknowledged) &&
                 (SEVERITY_RANK[entry.acknowledgedSeverity] || 0) >=
@@ -1059,7 +1187,7 @@ const SparePartsInventory = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-mono text-[11px] font-bold text-[#0b57d0] bg-[#f1f5f9] px-2 py-0.5 rounded">
-                        {part.partId}
+                        #{part.partId}
                       </span>
                       <span className="font-semibold text-[#0f172a] truncate">
                         {part.partName}
