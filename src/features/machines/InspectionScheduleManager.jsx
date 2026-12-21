@@ -29,7 +29,7 @@ import {
 } from './inspectionScheduleService';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 /**
  * Reusable Machine Inspection Schedule manager providing:
@@ -54,26 +54,12 @@ const InspectionScheduleManager = ({
   const { user, activeRole, hasPermission } = useAuth();
   const { notify } = useNotifications();
 
-  const perms = getMachineChecksheetPermissions(hasPermission);
-  const isTechnicianOnly = perms.canFillAndSubmit && !perms.canManageSchedules;
   const normalizedRole = String(activeRole || user?.role || user?.roleName || '')
     .trim()
     .toLowerCase();
-  const isLoggedInEngineer = normalizedRole === 'engineer';
-  const loggedInEngineerId = user?.userId || user?.id || null;
-  const loggedInEngineerCode = String(user?.employeeCode || '').trim();
-  const loggedInEngineerName = String(
-    user?.fullName || user?.name || loggedInEngineerCode || ''
-  ).trim();
-  const loggedInEngineerKey = loggedInEngineerCode
-    ? `code:${loggedInEngineerCode.toLowerCase()}`
-    : loggedInEngineerName
-      ? `name:${loggedInEngineerName.toLowerCase()}`
-      : '';
+  const perms = getMachineChecksheetPermissions(hasPermission, normalizedRole);
+  const isEngineerAssigneeOnly = perms.canFillAndSubmit && !perms.canManageSchedules;
 
-  const [backendTechnicians, setBackendTechnicians] = useState([]);
-  const [isLoadingTechnicians, setIsLoadingTechnicians] = useState(false);
-  const [technicianLoadNote, setTechnicianLoadNote] = useState('');
   const [backendEngineers, setBackendEngineers] = useState([]);
   const [isLoadingEngineers, setIsLoadingEngineers] = useState(false);
   const [engineerLoadNote, setEngineerLoadNote] = useState('');
@@ -81,52 +67,6 @@ const InspectionScheduleManager = ({
   useEffect(() => {
     if (!perms.canManageSchedules) return undefined;
     let isMounted = true;
-
-    const loadTechnicians = async () => {
-      setIsLoadingTechnicians(true);
-      setTechnicianLoadNote('');
-      try {
-        const users = await getUsers({ role: 'Technician', status: 'Active' });
-        if (!isMounted) return;
-        const normalized = users
-          .filter((u) => {
-            const roleName = String(u.roleName || u.role || '')
-              .trim()
-              .toLowerCase();
-            const statusVal = String(u.status || '').trim().toLowerCase();
-            const isActiveUser =
-              (!statusVal || statusVal === 'active') && u.isActive !== false;
-            return (!roleName || roleName === 'technician') && isActiveUser;
-          })
-          .map((u) => {
-            const code = String(u.employeeCode || '').trim();
-            const name = String(u.fullName || u.name || code).trim();
-            const key = code
-              ? `code:${code.toLowerCase()}`
-              : `name:${name.toLowerCase()}`;
-            return {
-              key,
-              id: u.userId || u.id || null,
-              employeeCode: code,
-              name,
-            };
-          });
-        setBackendTechnicians(normalized);
-        if (normalized.length === 0) {
-          setTechnicianLoadNote(
-            'No active Technician accounts found in User Management. You can still enter a technician name below.'
-          );
-        }
-      } catch {
-        if (!isMounted) return;
-        setBackendTechnicians([]);
-        setTechnicianLoadNote(
-          'Unable to load Technicians from User Management API. Enter technician details manually.'
-        );
-      } finally {
-        if (isMounted) setIsLoadingTechnicians(false);
-      }
-    };
 
     const loadEngineers = async () => {
       setIsLoadingEngineers(true);
@@ -158,43 +98,33 @@ const InspectionScheduleManager = ({
             };
           });
         setBackendEngineers(normalized);
-        if (normalized.length === 0 && !isLoggedInEngineer) {
-          setEngineerLoadNote('No active Engineer accounts found in User Management.');
+        if (normalized.length === 0) {
+          setEngineerLoadNote(
+            'No active Engineer accounts found in User Management. You can still enter an Engineer name below.'
+          );
         }
       } catch {
         if (!isMounted) return;
         setBackendEngineers([]);
-        if (!isLoggedInEngineer) {
-          setEngineerLoadNote('Unable to load Engineers from User Management API.');
-        }
+        setEngineerLoadNote(
+          'Unable to load Engineers from User Management API. Enter Engineer details manually.'
+        );
       } finally {
         if (isMounted) setIsLoadingEngineers(false);
       }
     };
 
-    loadTechnicians();
     loadEngineers();
     return () => {
       isMounted = false;
     };
-  }, [perms.canManageSchedules, isLoggedInEngineer]);
+  }, [perms.canManageSchedules]);
 
   const engineerOptions = useMemo(() => {
     const map = new Map();
     for (const eng of backendEngineers) {
       if (!eng.key) continue;
       map.set(eng.key, eng);
-    }
-
-    if (isLoggedInEngineer && loggedInEngineerKey) {
-      if (!map.has(loggedInEngineerKey)) {
-        map.set(loggedInEngineerKey, {
-          key: loggedInEngineerKey,
-          id: loggedInEngineerId,
-          employeeCode: loggedInEngineerCode,
-          name: loggedInEngineerName,
-        });
-      }
     }
     for (const sch of inspectionSchedules) {
       const code = String(sch.engineerCode || '').trim();
@@ -213,45 +143,12 @@ const InspectionScheduleManager = ({
       });
     }
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [
-    backendEngineers,
-    inspectionSchedules,
-    isLoggedInEngineer,
-    loggedInEngineerKey,
-    loggedInEngineerId,
-    loggedInEngineerCode,
-    loggedInEngineerName,
-  ]);
-
-  const technicianOptions = useMemo(() => {
-    const map = new Map();
-    for (const tech of backendTechnicians) {
-      if (!tech.key) continue;
-      map.set(tech.key, tech);
-    }
-    for (const sch of inspectionSchedules) {
-      const code = String(sch.technicianCode || '').trim();
-      const name = String(sch.technicianName || '').trim();
-      const key = code
-        ? `code:${code.toLowerCase()}`
-        : name
-          ? `name:${name.toLowerCase()}`
-          : '';
-      if (!key || map.has(key)) continue;
-      map.set(key, {
-        key,
-        id: sch.technicianId || null,
-        employeeCode: code,
-        name: name || code,
-      });
-    }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [backendTechnicians, inspectionSchedules]);
+  }, [backendEngineers, inspectionSchedules]);
 
   const roleScopedSchedules = useMemo(() => {
-    if (!isTechnicianOnly) return inspectionSchedules;
+    if (!isEngineerAssigneeOnly) return inspectionSchedules;
     return inspectionSchedules.filter((s) => isSameTechnician(s, user));
-  }, [inspectionSchedules, isTechnicianOnly, user]);
+  }, [inspectionSchedules, isEngineerAssigneeOnly, user]);
 
   // List modal filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -291,12 +188,9 @@ const InspectionScheduleManager = ({
 
   const buildEmptyForm = () => ({
     machineId: machines[0]?.id || '',
-    technicianKey: technicianOptions[0]?.key || '',
-    manualTechnicianName: '',
-    manualTechnicianCode: '',
-    engineerKey: isLoggedInEngineer
-      ? loggedInEngineerKey
-      : engineerOptions[0]?.key || '',
+    engineerKey: engineerOptions[0]?.key || '',
+    manualEngineerName: '',
+    manualEngineerCode: '',
     frequency: 'Daily',
     weeklyDay: 1,
     monthlyDate: 1,
@@ -311,11 +205,8 @@ const InspectionScheduleManager = ({
   const [formData, setFormData] = useState(() => buildEmptyForm());
 
   const resolvedFormMachineId = formData.machineId || machines[0]?.id || '';
-  const resolvedFormTechnicianKey =
-    formData.technicianKey || technicianOptions[0]?.key || '';
-  const resolvedFormEngineerKey = isLoggedInEngineer
-    ? loggedInEngineerKey
-    : formData.engineerKey || engineerOptions[0]?.key || '';
+  const resolvedFormEngineerKey =
+    formData.engineerKey || engineerOptions[0]?.key || '';
 
   const handleCloseForm = () => {
     setEditingScheduleId(null);
@@ -325,30 +216,20 @@ const InspectionScheduleManager = ({
   };
 
   const handleOpenEditModal = (sch) => {
-    const code = String(sch.technicianCode || '').trim();
-    const name = String(sch.technicianName || '').trim();
-    const key = code
-      ? `code:${code.toLowerCase()}`
-      : name
-        ? `name:${name.toLowerCase()}`
+    const engCode = String(sch.engineerCode || sch.technicianCode || '').trim();
+    const engName = String(sch.engineerName || sch.technicianName || '').trim();
+    const engKey = engCode
+      ? `code:${engCode.toLowerCase()}`
+      : engName
+        ? `name:${engName.toLowerCase()}`
         : '';
-    const engCode = String(sch.engineerCode || '').trim();
-    const engName = String(sch.engineerName || '').trim();
-    const engKey = isLoggedInEngineer
-      ? loggedInEngineerKey
-      : engCode
-        ? `code:${engCode.toLowerCase()}`
-        : engName
-          ? `name:${engName.toLowerCase()}`
-          : '';
 
     setEditingScheduleId(sch.scheduleId);
     setFormData({
       machineId: sch.machineId,
-      technicianKey: key,
-      manualTechnicianName: name,
-      manualTechnicianCode: code,
       engineerKey: engKey,
+      manualEngineerName: engName,
+      manualEngineerCode: engCode,
       frequency: sch.frequency,
       weeklyDay: sch.weeklyDay ?? 1,
       monthlyDate: sch.monthlyDate ?? 1,
@@ -373,19 +254,19 @@ const InspectionScheduleManager = ({
       return;
     }
 
-    let resolvedTech = technicianOptions.find(
-      (t) => t.key === resolvedFormTechnicianKey
+    let resolvedEngineer = engineerOptions.find(
+      (eng) => eng.key === resolvedFormEngineerKey
     );
-    if (!resolvedTech && formData.manualTechnicianName.trim()) {
-      resolvedTech = {
+    if (!resolvedEngineer && formData.manualEngineerName.trim()) {
+      resolvedEngineer = {
         id: null,
-        name: formData.manualTechnicianName.trim(),
-        employeeCode: formData.manualTechnicianCode.trim(),
+        name: formData.manualEngineerName.trim(),
+        employeeCode: formData.manualEngineerCode.trim(),
       };
     }
 
-    if (!resolvedTech || !resolvedTech.name) {
-      setFormError('Please select or enter an assigned Technician.');
+    if (!resolvedEngineer || !resolvedEngineer.name) {
+      setFormError('Please select or enter an assigned Engineer.');
       return;
     }
 
@@ -399,24 +280,16 @@ const InspectionScheduleManager = ({
       return;
     }
 
-    const resolvedEngineer = isLoggedInEngineer
-      ? {
-        id: loggedInEngineerId,
-        employeeCode: loggedInEngineerCode,
-        name: loggedInEngineerName,
-      }
-      : engineerOptions.find((eng) => eng.key === resolvedFormEngineerKey) || null;
-
     const startDateObj = parseIsoDateLocal(formData.startDate);
     const payload = {
       machineId: selectedMachine.id,
       machineName: selectedMachine.name,
-      technicianId: resolvedTech.id || null,
-      technicianCode: resolvedTech.employeeCode || '',
-      technicianName: resolvedTech.name,
-      engineerId: resolvedEngineer?.id || null,
-      engineerCode: resolvedEngineer?.employeeCode || '',
-      engineerName: resolvedEngineer?.name || '',
+      technicianId: resolvedEngineer.id || null,
+      technicianCode: resolvedEngineer.employeeCode || '',
+      technicianName: resolvedEngineer.name,
+      engineerId: resolvedEngineer.id || null,
+      engineerCode: resolvedEngineer.employeeCode || '',
+      engineerName: resolvedEngineer.name,
       frequency: formData.frequency,
       weeklyDay:
         formData.frequency === 'Weekly'
@@ -511,7 +384,7 @@ const InspectionScheduleManager = ({
               <select
                 value={frequencyFilter}
                 onChange={(e) => setFrequencyFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="All Frequencies">All Frequencies</option>
                 {INSPECTION_FREQUENCIES.map((freq) => (
@@ -524,7 +397,7 @@ const InspectionScheduleManager = ({
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="All">All Status</option>
                 <option value="Active">Active</option>
@@ -538,7 +411,7 @@ const InspectionScheduleManager = ({
                   setFrequencyFilter('All Frequencies');
                   setStatusFilter('All');
                 }}
-                className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -554,7 +427,7 @@ const InspectionScheduleManager = ({
                     onCloseList();
                     onOpenCreateForm();
                   }}
-                  className="h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                  className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Inspection</span>
@@ -570,7 +443,7 @@ const InspectionScheduleManager = ({
                   <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
                     <th className="py-3 px-4 whitespace-nowrap">Schedule ID</th>
                     <th className="py-3 px-4 whitespace-nowrap">Machine</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Assigned Technician</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Assigned Engineer</th>
                     <th className="py-3 px-4 whitespace-nowrap">Frequency</th>
                     <th className="py-3 px-4 whitespace-nowrap">Schedule Rule</th>
                     <th className="py-3 px-4 whitespace-nowrap">Start – End Date</th>
@@ -587,7 +460,7 @@ const InspectionScheduleManager = ({
                         {sch.scheduleId}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-bold text-[#0b57d0]">{sch.machineId}</p>
+                        <p className="font-bold text-[#0c1bd6]">{sch.machineId}</p>
                         <p className="text-[11px] text-[#64748b]">{sch.machineName}</p>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -625,7 +498,7 @@ const InspectionScheduleManager = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(sch)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>Edit</span>
@@ -722,117 +595,68 @@ const InspectionScheduleManager = ({
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">
-                Assigned Technician *
-              </label>
-              {technicianOptions.length > 0 ? (
-                <select
+          <div>
+            <label className="block font-bold text-[#334155] mb-1.5">
+              Assign To (Engineer) *
+            </label>
+            {engineerOptions.length > 0 ? (
+              <select
+                required
+                value={resolvedFormEngineerKey}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, engineerKey: e.target.value }))
+                }
+                disabled={isLoadingEngineers && engineerOptions.length === 0}
+                className={inputCls}
+              >
+                <option value="">
+                  {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
+                </option>
+                {engineerOptions.map((eng) => (
+                  <option key={eng.key} value={eng.key}>
+                    {eng.name}
+                    {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
                   required
-                  value={resolvedFormTechnicianKey}
+                  value={formData.manualEngineerName}
                   onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, technicianKey: e.target.value }))
+                    setFormData((prev) => ({
+                      ...prev,
+                      manualEngineerName: e.target.value,
+                    }))
+                  }
+                  placeholder={
+                    isLoadingEngineers
+                      ? 'Loading Engineers...'
+                      : 'Engineer Full Name'
                   }
                   className={inputCls}
-                >
-                  <option value="">Select Technician</option>
-                  {technicianOptions.map((tech) => (
-                    <option key={tech.key} value={tech.key}>
-                      {tech.name}
-                      {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    required
-                    value={formData.manualTechnicianName}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        manualTechnicianName: e.target.value,
-                      }))
-                    }
-                    placeholder={
-                      isLoadingTechnicians
-                        ? 'Loading Technicians...'
-                        : 'Technician Full Name'
-                    }
-                    className={inputCls}
-                  />
-                  <input
-                    type="text"
-                    value={formData.manualTechnicianCode}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        manualTechnicianCode: e.target.value,
-                      }))
-                    }
-                    placeholder="Employee Code (optional)"
-                    className={inputCls}
-                  />
-                </div>
-              )}
-              {technicianLoadNote && (
-                <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
-                  {technicianLoadNote}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">
-                Assigned Engineer
-              </label>
-              {isLoggedInEngineer ? (
-                <>
-                  <input
-                    type="text"
-                    readOnly
-                    disabled
-                    value={
-                      loggedInEngineerCode
-                        ? `${loggedInEngineerName} (${loggedInEngineerCode})`
-                        : loggedInEngineerName
-                    }
-                    className="w-full h-10 px-3 bg-[#f1f5f9] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#475569] cursor-not-allowed"
-                  />
-                  <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
-                    Auto-assigned to logged-in Engineer.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <select
-                    value={resolvedFormEngineerKey}
-                    onChange={(e) =>
-                      setFormData((prev) => ({ ...prev, engineerKey: e.target.value }))
-                    }
-                    disabled={isLoadingEngineers && engineerOptions.length === 0}
-                    className={inputCls}
-                  >
-                    <option value="">
-                      {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
-                    </option>
-                    {engineerOptions.map((eng) => (
-                      <option key={eng.key} value={eng.key}>
-                        {eng.name}
-                        {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  {engineerLoadNote && (
-                    <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
-                      {engineerLoadNote}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
+                />
+                <input
+                  type="text"
+                  value={formData.manualEngineerCode}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      manualEngineerCode: e.target.value,
+                    }))
+                  }
+                  placeholder="Employee Code (optional)"
+                  className={inputCls}
+                />
+              </div>
+            )}
+            {engineerLoadNote && (
+              <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
+                {engineerLoadNote}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -918,7 +742,7 @@ const InspectionScheduleManager = ({
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
             >
               {editingScheduleId ? 'Save Changes' : 'Create Schedule'}
             </button>

@@ -152,8 +152,8 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
             onClick={() => inputRef.current?.click()}
             className={`border-2 border-dashed rounded-2xl p-8 text-center transition-colors cursor-pointer ${
               dragging
-                ? 'border-[#0b57d0] bg-[#eef4ff]/60'
-                : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b57d0]'
+                ? 'border-[#0c1bd6] bg-[#eef4ff]/60'
+                : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0c1bd6]'
             }`}
           >
             <input
@@ -166,12 +166,12 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
                 e.target.value = '';
               }}
             />
-            <div className="w-12 h-12 rounded-2xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center mx-auto mb-3">
+            <div className="w-12 h-12 rounded-2xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center mx-auto mb-3">
               <UploadCloud className="w-6 h-6" />
             </div>
             <p className="text-sm font-bold text-[#0f172a]">
               Drop your Excel workbook here, or{' '}
-              <span className="text-[#0b57d0] underline">browse</span>
+              <span className="text-[#0c1bd6] underline">browse</span>
             </p>
             <p className="text-[11px] text-[#64748b] mt-1">
               Supports .xlsx, .xls, and .xlsm workbooks (e.g. MOULDING Revised (2))
@@ -215,7 +215,7 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
                   value={selectedSheet}
                   onChange={(e) => setSelectedSheet(e.target.value)}
                   disabled={isImporting}
-                  className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                  className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                 >
                   {sheetMeta.map((s) => (
                     <option key={s.name} value={s.name}>
@@ -231,7 +231,7 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
                   onChange={(e) => setSelectedSheet(e.target.value)}
                   placeholder="Auto-detect active sheet"
                   disabled={isImporting}
-                  className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                  className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                 />
               )}
             </div>
@@ -244,7 +244,7 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
                 value={duplicateMode}
                 onChange={(e) => setDuplicateMode(e.target.value)}
                 disabled={isImporting}
-                className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               >
                 <option value="skip">Skip duplicate Serial No rows</option>
                 <option value="nullify_duplicate_serial">
@@ -257,7 +257,7 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
 
         {/* Info Banner */}
         {file && !importResult && !error && (
-          <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#eef4ff] border border-[#bfdbfe] text-[#1e40af] text-[11px] font-medium">
+          <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#eef4ff] border border-[#bfdbfe] text-[#07118c] text-[11px] font-medium">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
               The backend parser will automatically detect main machine sections,
@@ -318,7 +318,7 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
                   {importResult.detectedMainMachines.map((cat) => (
                     <span
                       key={cat}
-                      className="px-2 py-0.5 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-[11px] font-bold"
+                      className="px-2 py-0.5 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-[11px] font-bold"
                     >
                       {cat}
                     </span>
@@ -374,7 +374,7 @@ const ExcelUploadModal = ({ isOpen, onClose, onImportSuccess }) => {
               type="button"
               disabled={!canConfirmImport}
               onClick={handleConfirmImport}
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-50 text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-50 text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
             >
               {isImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{isImporting ? 'Uploading...' : 'Upload & Import'}</span>

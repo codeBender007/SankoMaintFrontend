@@ -15,6 +15,9 @@ export const extractBreakdownApiError = (
   err,
   fallbackMessage = 'Unable to complete breakdown request.'
 ) => {
+  if (err?.statusCode === 401) {
+    return 'Your session has expired or you are not authorized. Please sign in again.';
+  }
   const detail = err?.data?.detail;
   if (typeof detail === 'string' && detail.trim()) {
     return detail.trim();
@@ -61,6 +64,39 @@ export const normalizeBreakdown = (raw) => {
   const downtimeMinutes = raw.downtimeMinutes ?? raw.downtime_minutes ?? null;
   const requiresRca = Boolean(raw.requiresRca ?? raw.requires_rca);
 
+  const rawSpareParts = Array.isArray(raw.sparePartsUsed)
+    ? raw.sparePartsUsed
+    : Array.isArray(raw.spare_parts_used)
+      ? raw.spare_parts_used
+      : [];
+  const sparePartsUsed = rawSpareParts
+    .filter((sp) => sp && typeof sp === 'object')
+    .map((sp) => {
+      const partId = sp.partId ?? sp.PartId ?? sp.part_id ?? null;
+      const partCode = String(
+        sp.partCode ?? sp.part_code ?? (partId != null ? partId : '')
+      ).trim();
+      const partName = String(
+        sp.partName ?? sp.PartName ?? sp.part_name ?? sp.name ?? partCode
+      ).trim();
+      const quantityUsed = Number(
+        sp.quantityUsed ?? sp.quantity_used ?? sp.quantity ?? sp.qty ?? 0
+      );
+      return {
+        usageId: sp.usage_id ?? sp.usageId ?? null,
+        partId,
+        PartId: partId,
+        partCode,
+        partName,
+        PartName: partName,
+        quantityUsed,
+        quantity_used: quantityUsed,
+        unit: sp.unit || 'pcs',
+      };
+    })
+    .filter((sp) => sp.partCode && sp.quantityUsed > 0);
+  const rootCauseVal = raw.rootCause ?? raw.root_cause ?? '';
+
   return {
     ...raw,
     breakdown_id: raw.breakdown_id ?? null,
@@ -95,8 +131,11 @@ export const normalizeBreakdown = (raw) => {
       'Unassigned',
     assigned_engineer_id: raw.assigned_engineer_id ?? null,
     assignedEngineerUser: raw.assignedEngineerUser ?? null,
-    correctiveAction: raw.correctiveAction || '',
-    rootCause: raw.rootCause ?? '',
+    correctiveAction: raw.correctiveAction ?? raw.corrective_action ?? '',
+    rootCause: rootCauseVal,
+    root_cause: rootCauseVal,
+    sparePartsUsed,
+    spare_parts_used: sparePartsUsed,
     maintenanceRemarks: raw.maintenanceRemarks ?? '',
     handoverDateTime: raw.handoverDateTime || '',
     resolved_at: raw.resolved_at || null,
@@ -155,24 +194,38 @@ export const breakdownService = {
     };
   },
 
-  // PATCH /api/breakdowns/{breakdown_identifier}/resolve
+  // PATCH /api/breakdowns/{breakdown_identifier}/resolve (with PUT fallback)
   async resolveBreakdown(breakdownIdentifier, payload) {
-    const data = await apiClient.patch(
-      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}/resolve`,
-      payload
-    );
+    const endpoint = `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}/resolve`;
+    let data;
+    try {
+      data = await apiClient.patch(endpoint, payload);
+    } catch (err) {
+      if (err?.statusCode === 405) {
+        data = await apiClient.put(endpoint, payload);
+      } else {
+        throw err;
+      }
+    }
     return {
       message: data?.message || 'Breakdown repair submitted.',
       breakdown: normalizeBreakdown(data?.breakdown ?? data),
     };
   },
 
-  // PATCH /api/breakdowns/{breakdown_identifier}/close
+  // PATCH /api/breakdowns/{breakdown_identifier}/close (with PUT fallback)
   async closeBreakdown(breakdownIdentifier, payload = {}) {
-    const data = await apiClient.patch(
-      `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}/close`,
-      payload
-    );
+    const endpoint = `/api/breakdowns/${encodeURIComponent(String(breakdownIdentifier))}/close`;
+    let data;
+    try {
+      data = await apiClient.patch(endpoint, payload);
+    } catch (err) {
+      if (err?.statusCode === 405) {
+        data = await apiClient.put(endpoint, payload);
+      } else {
+        throw err;
+      }
+    }
     return {
       message: data?.message || 'Breakdown sign-off / closure processed.',
       breakdown: normalizeBreakdown(data?.breakdown ?? data),

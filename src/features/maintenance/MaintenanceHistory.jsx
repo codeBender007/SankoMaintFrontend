@@ -6,10 +6,20 @@ import PMHistory from './PMHistory';
 
 const MaintenanceHistory = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { hasPermission } = useAuth();
+  const { activeRole, user, hasPermission } = useAuth();
+  const normRole = String(activeRole || user?.role || user?.roleName || '')
+    .trim()
+    .toLowerCase();
+  const isAllowedWorkflowRole =
+    normRole === 'admin' ||
+    normRole === 'production engineer' ||
+    normRole === 'engineer';
+  const isTechnician = normRole === 'technician';
 
-  const canViewInspectionHistory = hasPermission('inspections.view');
-  const canViewPmHistory = hasPermission('pm.view_history');
+  const canViewInspectionHistory =
+    !isTechnician && (isAllowedWorkflowRole || hasPermission('inspections.view'));
+  const canViewPmHistory =
+    !isTechnician && (isAllowedWorkflowRole || hasPermission('pm.view_history'));
 
   const rawTab = searchParams.get('tab');
   const activeTab =
@@ -57,8 +67,8 @@ const MaintenanceHistory = () => {
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
                 className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${isActive
-                    ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
-                    : 'text-[#475569] hover:text-[#0b57d0]'
+                    ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                    : 'text-[#475569] hover:text-[#0c1bd6]'
                   }`}
               >
                 <Icon className="w-4 h-4" />
@@ -70,7 +80,7 @@ const MaintenanceHistory = () => {
 
         <span
           className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${activeTab === 'inspection'
-              ? 'bg-[#eef4ff] text-[#0b57d0]'
+              ? 'bg-[#eef4ff] text-[#0c1bd6]'
               : 'bg-[#e8f8ef] text-[#15803d]'
             }`}
         >

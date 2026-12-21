@@ -83,7 +83,7 @@ const PMScheduleManagerModal = ({
             <select
               value={frequencyFilter}
               onChange={(e) => setFrequencyFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Frequencies">All Frequencies</option>
               {PM_FREQUENCIES.map((freq) => (
@@ -96,7 +96,7 @@ const PMScheduleManagerModal = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Status">All Status</option>
               {PM_STATUSES.map((st) => (
@@ -113,7 +113,7 @@ const PMScheduleManagerModal = ({
                 setFrequencyFilter('All Frequencies');
                 setStatusFilter('All Status');
               }}
-              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -126,7 +126,7 @@ const PMScheduleManagerModal = ({
                   onClose();
                   onOpenAddPm();
                 }}
-                className="h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add PM</span>
@@ -163,7 +163,7 @@ const PMScheduleManagerModal = ({
                         {task.pmId}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-bold text-[#0b57d0]">{task.machineId}</p>
+                        <p className="font-bold text-[#0c1bd6]">{task.machineId}</p>
                         <p className="text-[11px] text-[#64748b]">{task.machineName}</p>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -201,7 +201,7 @@ const PMScheduleManagerModal = ({
                               onClose();
                               onEditPmTask(task);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>Edit</span>

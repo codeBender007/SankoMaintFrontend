@@ -21,8 +21,43 @@ export const CHECKSHEET_STATUS_VARIANTS = {
   Closed: 'green',
 };
 
-// Centralized RBAC mapping using dedicated Machine Inspection permission keys in SankoDB
-export const getMachineChecksheetPermissions = (hasPermission) => {
+// Centralized RBAC mapping for the 4-step Inspection workflow:
+// 1. Admin / Production Engineer: Create & Assign schedule to Engineer
+// 2. Assigned Engineer: Fill & Submit checksheet
+// 3. Production Engineer: Review checksheet (Pass / Rework)
+// 4. Admin: Final Approval & Close
+// Technician: Blocked from Inspection schedule & checksheet actions
+export const getMachineChecksheetPermissions = (hasPermission, activeRole = '') => {
+  const normRole = String(activeRole || '').trim().toLowerCase();
+  if (normRole) {
+    const isAdmin = normRole === 'admin';
+    const isProdEng = normRole === 'production engineer';
+    const isEngineer = normRole === 'engineer';
+    const isTechnician = normRole === 'technician';
+
+    if (isTechnician) {
+      return {
+        canView: false,
+        canManageSchedules: false,
+        canFillAndSubmit: false,
+        canEngineerReview: false,
+        canAdminApprove: false,
+        canViewHistory: false,
+      };
+    }
+
+    if (isAdmin || isProdEng || isEngineer) {
+      return {
+        canView: true,
+        canManageSchedules: isAdmin || isProdEng,
+        canFillAndSubmit: isEngineer,
+        canEngineerReview: isProdEng,
+        canAdminApprove: isAdmin,
+        canViewHistory: true,
+      };
+    }
+  }
+
   const canView = Boolean(hasPermission('inspections.view'));
 
   return {

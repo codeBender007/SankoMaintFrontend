@@ -3,7 +3,7 @@ const VARIANT_STYLES = {
   green: { badge: 'bg-[#e8f8ef] text-[#15803d]', dot: 'bg-[#16a34a]' },
   red: { badge: 'bg-[#feeceb] text-[#b91c1c]', dot: 'bg-[#dc2626]' },
   orange: { badge: 'bg-[#fff4e5] text-[#c2410c]', dot: 'bg-[#ea580c]' },
-  blue: { badge: 'bg-[#eef4ff] text-[#0b57d0]', dot: 'bg-[#0b57d0]' },
+  blue: { badge: 'bg-[#eef4ff] text-[#0c1bd6]', dot: 'bg-[#0c1bd6]' },
   slate: { badge: 'bg-[#f1f5f9] text-[#475569]', dot: 'bg-[#94a3b8]' },
 };
 

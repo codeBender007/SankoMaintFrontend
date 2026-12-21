@@ -133,7 +133,7 @@ const RCAForm = () => {
   if (isLoading) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-3">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0b57d0] mx-auto" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#0c1bd6] mx-auto" />
         <p className="text-sm font-semibold text-[#64748b]">
           Loading Problem Analysis Sheet from server...
         </p>
@@ -157,7 +157,7 @@ const RCAForm = () => {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
           >
             <span>Retry</span>
           </button>
@@ -182,7 +182,7 @@ const RCAForm = () => {
         <button
           type="button"
           onClick={() => navigate('/breakdowns/rca')}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to RCA Management</span>
@@ -354,14 +354,14 @@ const RCAForm = () => {
         <button
           type="button"
           onClick={() => navigate('/breakdowns/rca')}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b57d0] hover:text-[#0947ab] cursor-pointer w-fit"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0c1bd6] hover:text-[#0915ad] cursor-pointer w-fit"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to RCA Action Plans</span>
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+          <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
             {effectiveBreakdownId}
           </span>
           {(effectiveMachineId || effectiveMachineName) && (
@@ -372,7 +372,7 @@ const RCAForm = () => {
             </span>
           )}
           {savedRca?.rcaId && (
-            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
               {savedRca.rcaId}
             </span>
           )}
@@ -402,7 +402,7 @@ const RCAForm = () => {
 
       {isReadOnly && (
         <div className="print:hidden p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-[#334155] text-xs font-semibold flex items-center gap-2">
-          <Lock className="w-4 h-4 text-[#0b57d0] shrink-0" />
+          <Lock className="w-4 h-4 text-[#0c1bd6] shrink-0" />
           <span>
             {isSubmittedOrClosed
               ? `This RCA report is ${currentStatus} and is locked in read-only mode.`
@@ -448,7 +448,7 @@ const RCAForm = () => {
               <button
                 type="submit"
                 disabled={isSaving || isUploadingPhoto}
-                className="flex-1 sm:flex-none h-10 px-6 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                className="flex-1 sm:flex-none h-10 px-6 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
               >
                 {isSaving ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

@@ -230,12 +230,12 @@ const ProductionMonitoring = () => {
                 Production Date
               </label>
               <div className="relative">
-                <Calendar className="w-4 h-4 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Calendar className="w-4 h-4 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="w-full h-10 pl-9 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                  className="w-full h-10 pl-9 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
                 />
               </div>
             </div>
@@ -247,7 +247,7 @@ const ProductionMonitoring = () => {
               <select
                 value={selectedMachine}
                 onChange={(e) => setSelectedMachine(e.target.value)}
-                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 {machineFilterOptions.map((m) => (
                   <option key={m} value={m}>
@@ -262,7 +262,7 @@ const ProductionMonitoring = () => {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -272,7 +272,7 @@ const ProductionMonitoring = () => {
               <button
                 type="button"
                 onClick={handleOpenAddEntry}
-                className="h-10 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="h-10 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Enter Production Data</span>
@@ -329,7 +329,7 @@ const ProductionMonitoring = () => {
                       }`}
                   >
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="font-bold text-[#0b57d0] block">{row.machineId}</span>
+                      <span className="font-bold text-[#0c1bd6] block">{row.machineId}</span>
                       <span className="text-xs font-semibold text-[#0f172a]">
                         {row.machineName}
                       </span>
@@ -382,7 +382,7 @@ const ProductionMonitoring = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedRecordId(row.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View</span>
@@ -432,7 +432,7 @@ const ProductionMonitoring = () => {
               onChange={(e) =>
                 setEntryForm({ ...entryForm, planId: e.target.value })
               }
-              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-70 focus:outline-none focus:border-[#0b57d0]"
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-70 focus:outline-none focus:border-[#0c1bd6]"
             >
               {availablePlans.map((p) => (
                 <option key={p.planId} value={p.planId}>
@@ -456,7 +456,7 @@ const ProductionMonitoring = () => {
                   setEntryForm({ ...entryForm, actualProduction: e.target.value })
                 }
                 placeholder="e.g. 2350"
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 
@@ -473,7 +473,7 @@ const ProductionMonitoring = () => {
                   setEntryForm({ ...entryForm, rejectedQuantity: e.target.value })
                 }
                 placeholder="e.g. 25"
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
           </div>
@@ -488,7 +488,7 @@ const ProductionMonitoring = () => {
             </div>
             <div>
               <p className="text-[#64748b] font-medium">Achievement %</p>
-              <p className="text-base font-extrabold text-[#0b57d0] mt-0.5">
+              <p className="text-base font-extrabold text-[#0c1bd6] mt-0.5">
                 {entryAchievementPreview}%
               </p>
             </div>
@@ -505,7 +505,7 @@ const ProductionMonitoring = () => {
                 setEntryForm({ ...entryForm, remarks: e.target.value })
               }
               placeholder="Enter production notes, scrap reasons, or stoppage observations..."
-              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             />
           </div>
 
@@ -519,7 +519,7 @@ const ProductionMonitoring = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
             >
               {editingRecordId ? 'Update Production Data' : 'Save Production Data'}
             </button>
@@ -535,7 +535,7 @@ const ProductionMonitoring = () => {
         headerContent={
           selectedRecord && (
             <div className="flex items-center gap-2.5">
-              <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+              <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
                 {selectedRecord.machineId}
               </span>
               <div>
@@ -565,7 +565,7 @@ const ProductionMonitoring = () => {
               <div className="p-6 space-y-4 text-xs">
                 <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <Cpu className="w-4 h-4 text-[#0b57d0]" />
+                    <Cpu className="w-4 h-4 text-[#0c1bd6]" />
                     <div>
                       <p className="text-[#64748b]">Product Name</p>
                       <p className="font-bold text-[#0f172a] mt-0.5">
@@ -573,7 +573,7 @@ const ProductionMonitoring = () => {
                       </p>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] font-bold">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] font-bold">
                     {selectedRecord.planId}
                   </span>
                 </div>
@@ -604,10 +604,10 @@ const ProductionMonitoring = () => {
                     </p>
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#eef4ff] col-span-2">
-                    <p className="text-[#0b57d0] font-medium">
+                    <p className="text-[#0c1bd6] font-medium">
                       Production Achievement
                     </p>
-                    <p className="text-base font-extrabold text-[#0b57d0] mt-1">
+                    <p className="text-base font-extrabold text-[#0c1bd6] mt-1">
                       {pct}%
                     </p>
                   </div>
@@ -641,7 +641,7 @@ const ProductionMonitoring = () => {
                   <button
                     type="button"
                     onClick={() => setSelectedRecordId(null)}
-                    className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold cursor-pointer"
                   >
                     Close Details
                   </button>

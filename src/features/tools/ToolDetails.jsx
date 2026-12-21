@@ -77,7 +77,7 @@ const ToolDetails = () => {
         <button
           type="button"
           onClick={() => navigate('/inventory/tools')}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Tool Management</span>
@@ -103,7 +103,7 @@ const ToolDetails = () => {
             <button
               type="button"
               onClick={() => navigate('/inventory/tools')}
-              className="h-9 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="h-9 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back</span>
@@ -111,7 +111,7 @@ const ToolDetails = () => {
 
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+                <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
                   {selectedTool.toolId}
                 </span>
                 <span className="px-2.5 py-1 rounded-lg bg-[#f3f6fb] text-[#334155] text-xs font-bold">
@@ -140,7 +140,7 @@ const ToolDetails = () => {
 
           <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
             <p className="text-[#64748b] font-medium">Compatible Machine</p>
-            <p className="text-sm font-bold text-[#0b57d0] mt-1">
+            <p className="text-sm font-bold text-[#0c1bd6] mt-1">
               {selectedTool.compatibleMachine}
             </p>
           </div>
@@ -148,7 +148,7 @@ const ToolDetails = () => {
           <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
             <p className="text-[#64748b] font-medium">Current Location</p>
             <p className="text-sm font-bold text-[#0f172a] mt-1 inline-flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#0b57d0]" />
+              <MapPin className="w-4 h-4 text-[#0c1bd6]" />
               {selectedTool.currentLocation}
             </p>
           </div>
@@ -162,7 +162,7 @@ const ToolDetails = () => {
             <div className="w-full h-1.5 bg-[#e2e8f0] rounded-full overflow-hidden mt-2">
               <div
                 className={`h-full rounded-full ${
-                  refurbDueSoon ? 'bg-[#dc2626]' : 'bg-[#0b57d0]'
+                  refurbDueSoon ? 'bg-[#dc2626]' : 'bg-[#0c1bd6]'
                 }`}
                 style={{ width: `${usagePct}%` }}
               />
@@ -195,7 +195,7 @@ const ToolDetails = () => {
         {/* Tool Usage & Recent Shot Logs */}
         <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6">
           <h3 className="text-sm font-extrabold text-[#0f172a] mb-2 flex items-center gap-2">
-            <RefreshCw className="w-4 h-4 text-[#0b57d0]" />
+            <RefreshCw className="w-4 h-4 text-[#0c1bd6]" />
             <span>Tool Usage &amp; Current Run Info</span>
           </h3>
           <p className="text-[#475569] leading-relaxed mb-4">
@@ -215,7 +215,7 @@ const ToolDetails = () => {
                   <span className="font-semibold text-[#0f172a]">
                     {u.date} ({u.shift}) • {u.machine}
                   </span>
-                  <span className="font-bold text-[#0b57d0]">{u.shots}</span>
+                  <span className="font-bold text-[#0c1bd6]">{u.shots}</span>
                 </div>
               ))
             ) : (
@@ -233,7 +233,7 @@ const ToolDetails = () => {
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold text-[#0f172a] flex items-center gap-2">
-              <Edit3 className="w-4 h-4 text-[#0b57d0]" />
+              <Edit3 className="w-4 h-4 text-[#0c1bd6]" />
               <span>Update Location &amp; Refurbishment Schedule</span>
             </h3>
             {updateSaved && (
@@ -254,7 +254,7 @@ const ToolDetails = () => {
                 onChange={(e) =>
                   setEditForm({ ...editForm, currentLocation: e.target.value })
                 }
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 
@@ -267,7 +267,7 @@ const ToolDetails = () => {
                 onChange={(e) =>
                   setEditForm({ ...editForm, status: e.target.value })
                 }
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="In Press">In Press</option>
                 <option value="In Tool Room">In Tool Room</option>
@@ -301,7 +301,7 @@ const ToolDetails = () => {
                     nextRefurbishmentDate: e.target.value,
                   })
                 }
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
           </div>
@@ -316,13 +316,13 @@ const ToolDetails = () => {
               onChange={(e) =>
                 setEditForm({ ...editForm, remarks: e.target.value })
               }
-              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full h-10 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+            className="w-full h-10 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
           >
             Save Tool Updates
           </button>
@@ -332,7 +332,7 @@ const ToolDetails = () => {
       {/* 3. Tool Maintenance History Table */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
         <div className="p-6 border-b border-[#f1f5f9] flex items-center gap-2">
-          <Wrench className="w-4 h-4 text-[#0b57d0]" />
+          <Wrench className="w-4 h-4 text-[#0c1bd6]" />
           <h3 className="text-base font-extrabold text-[#0f172a]">
             Tool Maintenance History
           </h3>
@@ -356,7 +356,7 @@ const ToolDetails = () => {
                     <td className="py-3.5 px-5 font-semibold text-[#0f172a] whitespace-nowrap">
                       {mh.date}
                     </td>
-                    <td className="py-3.5 px-5 font-bold text-[#0b57d0] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
                       {mh.type}
                     </td>
                     <td className="py-3.5 px-5 text-[#475569]">{mh.description}</td>

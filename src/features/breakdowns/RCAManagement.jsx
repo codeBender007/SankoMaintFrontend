@@ -225,7 +225,7 @@ const RCAManagement = () => {
                   Root Cause Analysis reports submitted for machine breakdowns.
                 </p>
               </div>
-              <span className="px-3.5 py-1.5 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold self-start sm:self-auto">
+              <span className="px-3.5 py-1.5 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold self-start sm:self-auto">
                 Total Records: {adminRegisterRows.length}
               </span>
             </div>
@@ -250,7 +250,7 @@ const RCAManagement = () => {
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                  className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
                 >
                   {['All Status', 'Pending Admin Review', 'Closed'].map((st) => (
                     <option key={st} value={st}>
@@ -265,12 +265,12 @@ const RCAManagement = () => {
                   From Date
                 </label>
                 <div className="relative">
-                  <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="date"
                     value={fromDate}
                     onChange={(e) => setFromDate(e.target.value)}
-                    className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                    className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                   />
                 </div>
               </div>
@@ -281,12 +281,12 @@ const RCAManagement = () => {
                     To Date
                   </label>
                   <div className="relative">
-                    <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="date"
                       value={toDate}
                       onChange={(e) => setToDate(e.target.value)}
-                      className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                      className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                     />
                   </div>
                 </div>
@@ -295,7 +295,7 @@ const RCAManagement = () => {
                   type="button"
                   onClick={handleResetAdminFilters}
                   title="Refresh & Reset Filters"
-                  className="h-10 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  className="h-10 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${isAnyLoading ? 'animate-spin' : ''}`}
@@ -328,13 +328,13 @@ const RCAManagement = () => {
                       key={row.rcaId}
                       className="hover:bg-[#f8fafc]/80 transition-colors"
                     >
-                      <td className="py-3.5 px-5 font-extrabold text-[#0b57d0] whitespace-nowrap">
+                      <td className="py-3.5 px-5 font-extrabold text-[#0f172a] whitespace-nowrap">
                         {row.rcaId}
                       </td>
                       <td className="py-3.5 px-5 font-bold text-[#0f172a] whitespace-nowrap">
                         {row.breakdownId}
                       </td>
-                      <td className="py-3.5 px-5 font-bold text-[#0b57d0] whitespace-nowrap">
+                      <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
                         {row.machineId}
                       </td>
                       <td className="py-3.5 px-5 font-semibold text-[#0f172a] whitespace-nowrap">
@@ -361,7 +361,7 @@ const RCAManagement = () => {
                               `/breakdowns/rca/report?rcaId=${encodeURIComponent(row.rcaId)}`
                             )
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View Report</span>
@@ -373,7 +373,7 @@ const RCAManagement = () => {
                     <tr>
                       <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
                         <span className="inline-flex items-center gap-2 font-semibold">
-                          <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                          <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                           Loading RCA reports from server...
                         </span>
                       </td>
@@ -406,7 +406,7 @@ const RCAManagement = () => {
           <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <ClipboardCheck className="w-5 h-5 text-[#0b57d0] shrink-0 mt-0.5" />
+                <ClipboardCheck className="w-5 h-5 text-[#0c1bd6] shrink-0 mt-0.5" />
                 <div>
                   <h2 className="text-lg font-extrabold text-[#0f172a]">
                     RCA Action Plans
@@ -435,7 +435,7 @@ const RCAManagement = () => {
                 <select
                   value={engStatusFilter}
                   onChange={(e) => setEngStatusFilter(e.target.value)}
-                  className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                  className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
                 >
                   {[
                     'All Status',
@@ -454,7 +454,7 @@ const RCAManagement = () => {
               <button
                 type="button"
                 onClick={handleResetEngineerFilters}
-                className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isAnyLoading ? 'animate-spin' : ''}`}
@@ -491,7 +491,7 @@ const RCAManagement = () => {
                         key={row.breakdownId}
                         className="hover:bg-[#f8fafc]/80 transition-colors"
                       >
-                        <td className="py-3.5 px-5 font-extrabold text-[#0b57d0] whitespace-nowrap">
+                        <td className="py-3.5 px-5 font-extrabold text-[#0c1bd6] whitespace-nowrap">
                           {row.breakdownId}
                         </td>
                         <td className="py-3.5 px-5 whitespace-nowrap">
@@ -545,7 +545,7 @@ const RCAManagement = () => {
                             }
                             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isReadOnly
                               ? 'bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155]'
-                              : 'bg-[#0b57d0] hover:bg-[#0947ab] text-white shadow-[0_4px_12px_rgba(11,87,208,0.2)]'
+                              : 'bg-[#0c1bd6] hover:bg-[#0915ad] text-white shadow-[0_4px_12px_rgba(12,27,214,0.2)]'
                               }`}
                           >
                             {isReadOnly ? (
@@ -570,7 +570,7 @@ const RCAManagement = () => {
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
                         <span className="inline-flex items-center gap-2 font-semibold">
-                          <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                          <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                           Loading RCA action plans from server...
                         </span>
                       </td>

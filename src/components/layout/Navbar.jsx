@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Menu, ChevronDown, User, Settings, LogOut } from 'lucide-react';
+import { Menu, ChevronDown, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../common/NotificationBell';
 
@@ -19,7 +19,7 @@ const pageTitles = {
   '/breakdowns/rca': 'RCA Management',
   '/breakdowns/rca/form': 'RCA Report Form',
   '/breakdowns/rca/report': 'RCA Corrective Review',
-  '/machines/details': 'Machine Details',
+  '/machines/details': 'Machine History',
   '/production': 'Production Monitoring',
   '/production/plan': 'Production Plan',
   '/pm/calendar': 'Maintenance Calendar',
@@ -43,9 +43,10 @@ const Navbar = ({ onOpenMobileSidebar }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef(null);
 
+  const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
   const currentTitle =
-    pageTitles[location.pathname] ||
-    (location.pathname.startsWith('/machines/') ? 'Machine Details' : 'Dashboard');
+    pageTitles[normalizedPath] ||
+    (normalizedPath.startsWith('/machines/') ? 'Machine History' : 'Dashboard');
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -92,7 +93,7 @@ const Navbar = ({ onOpenMobileSidebar }) => {
             onClick={() => setIsProfileOpen(!isProfileOpen)}
             className="flex items-center gap-3 py-1 px-1.5 rounded-full hover:bg-[#f8fafc] transition-colors cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-full bg-[#0b57d0] text-white font-bold text-xs flex items-center justify-center shadow-[0_4px_10px_rgba(11,87,208,0.22)]">
+            <div className="w-9 h-9 rounded-full bg-[#0c1bd6] text-white font-bold text-xs flex items-center justify-center shadow-[0_4px_10px_rgba(12,27,214,0.22)]">
               {user?.initials || 'U'}
             </div>
             <div className="hidden sm:flex flex-col items-start text-left">
@@ -114,32 +115,13 @@ const Navbar = ({ onOpenMobileSidebar }) => {
                   {user?.email || user?.employeeCode || ''}
                 </p>
                 {user?.plant && (
-                  <span className="inline-block mt-2 px-2.5 py-0.5 text-[10.5px] font-bold rounded-md bg-[#0b57d0]/10 text-[#0b57d0]">
+                  <span className="inline-block mt-2 px-2.5 py-0.5 text-[10.5px] font-bold rounded-md bg-[#0c1bd6]/10 text-[#0c1bd6]">
                     {user.plant}
                   </span>
                 )}
               </div>
 
-              <div className="p-1.5 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => setIsProfileOpen(false)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#eff4ff] hover:text-[#0b57d0] transition-colors cursor-pointer"
-                >
-                  <User className="w-4 h-4" />
-                  <span>My Profile</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsProfileOpen(false)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#475569] hover:bg-[#eff4ff] hover:text-[#0b57d0] transition-colors cursor-pointer"
-                >
-                  <Settings className="w-4 h-4" />
-                  <span>Account Settings</span>
-                </button>
-              </div>
-
-              <div className="p-1.5 border-t border-[#edf1f7]">
+              <div className="p-1.5">
                 <button
                   type="button"
                   onClick={handleLogout}

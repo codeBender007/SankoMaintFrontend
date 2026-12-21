@@ -236,7 +236,7 @@ const PMChecklist = () => {
       {/* Role Switcher Banner */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
             <UserCheck className="w-5 h-5" />
           </div>
           <div>
@@ -258,7 +258,7 @@ const PMChecklist = () => {
           <button
             type="button"
             onClick={() => navigate('/pm/calendar')}
-            className="h-9 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>PM Calendar</span>
@@ -274,7 +274,7 @@ const PMChecklist = () => {
               ? 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
               : actionBanner.tone === 'red'
                 ? 'bg-[#feeceb] border-[#fecaca] text-[#b91c1c]'
-                : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0b57d0]'
+                : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0c1bd6]'
           }`}
         >
           {actionBanner.tone === 'red' ? (
@@ -313,7 +313,7 @@ const PMChecklist = () => {
                 {accessibleChecklists.length === 1 ? '' : 's'} available
               </p>
             </div>
-            <ClipboardCheck className="w-4 h-4 text-[#0b57d0]" />
+            <ClipboardCheck className="w-4 h-4 text-[#0c1bd6]" />
           </div>
 
           <div className="divide-y divide-[#f1f5f9] max-h-[680px] overflow-y-auto">
@@ -330,12 +330,12 @@ const PMChecklist = () => {
                   onClick={() => handleSelectChecklist(item.pmId)}
                   className={`w-full text-left p-4 transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#eef4ff]/70 border-l-4 border-[#0b57d0]'
+                      ? 'bg-[#eef4ff]/70 border-l-4 border-[#0c1bd6]'
                       : 'hover:bg-[#f8fafc]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-[#0b57d0]">
+                    <span className="text-xs font-extrabold text-[#0c1bd6]">
                       {item.pmId}
                     </span>
                     <StatusBadge
@@ -388,7 +388,7 @@ const PMChecklist = () => {
                     />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+                        <span className="px-2.5 py-0.5 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
                           {currentChecklist.pmId}
                         </span>
                         <StatusBadge
@@ -447,7 +447,7 @@ const PMChecklist = () => {
                   </div>
                   <div className="p-2.5 rounded-xl bg-white border border-[#edf1f7]">
                     <p className="text-[10.5px] text-[#64748b]">Submission Date</p>
-                    <p className="font-bold text-[#0b57d0] mt-0.5">
+                    <p className="font-bold text-[#0c1bd6] mt-0.5">
                       {currentChecklist.submissionDate}
                     </p>
                   </div>
@@ -498,7 +498,7 @@ const PMChecklist = () => {
                               className={`w-6 h-6 rounded-lg font-extrabold flex items-center justify-center shrink-0 ${
                                 isFail
                                   ? 'bg-[#dc2626] text-white'
-                                  : 'bg-[#eef4ff] text-[#0b57d0]'
+                                  : 'bg-[#eef4ff] text-[#0c1bd6]'
                               }`}
                             >
                               {index + 1}
@@ -559,7 +559,7 @@ const PMChecklist = () => {
                                   e.target.value
                                 )
                               }
-                              className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-lg font-bold text-[#0f172a] disabled:bg-[#f1f5f9] focus:outline-none focus:border-[#0b57d0]"
+                              className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-lg font-bold text-[#0f172a] disabled:bg-[#f1f5f9] focus:outline-none focus:border-[#0c1bd6]"
                             />
                           </div>
 
@@ -587,7 +587,7 @@ const PMChecklist = () => {
                                   ? 'Explain the failure details for Admin review...'
                                   : 'Add observation notes...'
                               }
-                              className={`w-full h-9 px-3 bg-white border rounded-lg font-medium text-[#0f172a] disabled:bg-[#f1f5f9] focus:outline-none focus:border-[#0b57d0] ${
+                              className={`w-full h-9 px-3 bg-white border rounded-lg font-medium text-[#0f172a] disabled:bg-[#f1f5f9] focus:outline-none focus:border-[#0c1bd6] ${
                                 isFail ? 'border-[#fca5a5]' : 'border-[#d6deeb]'
                               }`}
                             />
@@ -602,13 +602,13 @@ const PMChecklist = () => {
                 <div className="pt-4 border-t border-[#f1f5f9] space-y-3 text-xs">
                   <div className="flex items-center justify-between">
                     <h4 className="font-extrabold text-[#0f172a] flex items-center gap-1.5">
-                      <Camera className="w-4 h-4 text-[#0b57d0]" />
+                      <Camera className="w-4 h-4 text-[#0c1bd6]" />
                       <span>
                         Supporting Inspection Images ({currentChecklist.supportingImages.length})
                       </span>
                     </h4>
                     {isTechnicianEditable && (
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white font-bold cursor-pointer transition-colors">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white font-bold cursor-pointer transition-colors">
                         <Upload className="w-3.5 h-3.5" />
                         <span>Upload Images</span>
                         <input
@@ -638,7 +638,7 @@ const PMChecklist = () => {
                               <button
                                 type="button"
                                 onClick={() => setPreviewImage(img)}
-                                className="p-1.5 rounded-lg bg-[#eef4ff] text-[#0b57d0] hover:bg-[#0b57d0] hover:text-white cursor-pointer"
+                                className="p-1.5 rounded-lg bg-[#eef4ff] text-[#0c1bd6] hover:bg-[#0c1bd6] hover:text-white cursor-pointer"
                                 title="Preview Image"
                               >
                                 <Eye className="w-3.5 h-3.5" />
@@ -669,14 +669,14 @@ const PMChecklist = () => {
                 <div className="pt-4 border-t border-[#f1f5f9] space-y-3 text-xs">
                   <div className="flex items-center justify-between">
                     <h4 className="font-extrabold text-[#0f172a] flex items-center gap-1.5">
-                      <Package className="w-4 h-4 text-[#0b57d0]" />
+                      <Package className="w-4 h-4 text-[#0c1bd6]" />
                       <span>Spare Parts Consumed (Optional)</span>
                     </h4>
                     {isTechnicianEditable && (
                       <button
                         type="button"
                         onClick={handleAddSpareRow}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0b57d0] font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0c1bd6] font-bold cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add Part</span>
@@ -743,7 +743,7 @@ const PMChecklist = () => {
                       }))
                     }
                     placeholder="Enter overall machine condition, adjustments made, or failure summary..."
-                    className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] disabled:opacity-70 focus:outline-none focus:border-[#0b57d0]"
+                    className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] disabled:opacity-70 focus:outline-none focus:border-[#0c1bd6]"
                   />
                 </div>
 
@@ -761,7 +761,7 @@ const PMChecklist = () => {
                     <button
                       type="button"
                       onClick={handleRequestSubmit}
-                      className="h-10 px-6 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center gap-2 cursor-pointer"
+                      className="h-10 px-6 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
                       <span>Submit Checklist</span>

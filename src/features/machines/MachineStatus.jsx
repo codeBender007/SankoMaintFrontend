@@ -14,7 +14,7 @@ import ExcelUploadModal from './ExcelUploadModal';
 import SubMachinesModal from './SubMachinesModal';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const emptyForm = (machines, mainMachine = '') => ({
   MainMachine: mainMachine,
@@ -633,9 +633,9 @@ const MachineStatus = () => {
       {checksheetPerms.canAdminApprove && engineerApprovedCount > 0 && (
         <div className="bg-white rounded-2xl border border-[#bfdbfe] px-5 py-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs">
-            <ClipboardCheck className="w-4 h-4 text-[#0b57d0] shrink-0" />
+            <ClipboardCheck className="w-4 h-4 text-[#0c1bd6] shrink-0" />
             <span className="font-semibold text-[#334155]">
-              <strong className="text-[#0b57d0]">{engineerApprovedCount}</strong>{' '}
+              <strong className="text-[#0c1bd6]">{engineerApprovedCount}</strong>{' '}
               Engineer-approved checksheet{engineerApprovedCount > 1 ? 's are' : ' is'} awaiting
               Admin final approval.
             </span>
@@ -643,7 +643,7 @@ const MachineStatus = () => {
           <button
             type="button"
             onClick={() => navigate('/machines/inspection-history')}
-            className="px-3.5 py-1.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
+            className="px-3.5 py-1.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
           >
             Approve &amp; Close Checksheets
           </button>
@@ -653,7 +653,7 @@ const MachineStatus = () => {
       {checksheetPerms.canFillAndSubmit && technicianActiveCount > 0 && (
         <div className="bg-white rounded-2xl border border-[#edf1f7] px-5 py-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs">
-            <ClipboardCheck className="w-4 h-4 text-[#0b57d0] shrink-0" />
+            <ClipboardCheck className="w-4 h-4 text-[#0c1bd6] shrink-0" />
             <span className="font-semibold text-[#334155]">
               Open <strong>Machine Inspection</strong> to fill or submit assigned checksheets, or
               track your submitted checksheet statuses in Inspection History.
@@ -662,7 +662,7 @@ const MachineStatus = () => {
           <button
             type="button"
             onClick={() => navigate('/machines/inspection-history')}
-            className="px-3.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
+            className="px-3.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
           >
             My Checksheets ({technicianActiveCount})
           </button>
@@ -676,7 +676,7 @@ const MachineStatus = () => {
             <div>
               <h3 className="text-lg font-extrabold text-[#0f172a]">Machine Master Register &amp; Status</h3>
               <p className="text-xs font-medium text-[#64748b] mt-0.5">
-                Click View Details to inspect full machine profile &amp; telemetry
+                Click View History to inspect full machine history card
               </p>
             </div>
 
@@ -699,7 +699,7 @@ const MachineStatus = () => {
               <button
                 type="button"
                 onClick={() => setSubModalState({ isOpen: true, machine: null })}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0b57d0] hover:text-[#0b57d0] text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold transition-all cursor-pointer"
               >
                 <Layers className="w-4 h-4" />
                 <span>All Sub-Machines</span>
@@ -709,7 +709,7 @@ const MachineStatus = () => {
                   <button
                     type="button"
                     onClick={() => setIsUploadModalOpen(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0b57d0] hover:text-[#0b57d0] text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold transition-all cursor-pointer"
                   >
                     <Upload className="w-4 h-4" />
                     <span>Upload Excel</span>
@@ -717,7 +717,7 @@ const MachineStatus = () => {
                   <button
                     type="button"
                     onClick={handleOpenAddModal}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Add Machine</span>
@@ -744,7 +744,7 @@ const MachineStatus = () => {
                   setFilter3SubMachineId('');
                 }}
                 aria-label="Main Machine"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-60"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer sm:w-60"
               >
                 <option value="">Select Main Machine</option>
                 {mainGroupFilterOptions.map((cat) => (
@@ -763,7 +763,7 @@ const MachineStatus = () => {
                 }}
                 disabled={!filter1MainMachine || isFilter1Loading}
                 aria-label="Machine"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-64"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-64"
               >
                 {!filter1MainMachine ? (
                   <option value="">Select Main Machine First</option>
@@ -800,7 +800,7 @@ const MachineStatus = () => {
                   matchingAuxiliaryMachines.length === 0
                 }
                 aria-label="Auxiliary Machine"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-72"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:w-72"
               >
                 {filter1MainMachine && !isImmSelected ? (
                   <option value="">Not Applicable</option>
@@ -832,7 +832,7 @@ const MachineStatus = () => {
         <div className="overflow-x-auto">
           {isMachinesLoading || isFilter1Loading ? (
             <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
+              <Loader2 className="w-5 h-5 animate-spin text-[#0c1bd6]" />
               <span>Loading machines from database...</span>
             </div>
           ) : (
@@ -956,11 +956,11 @@ const MachineStatus = () => {
                             { state: { machine } }
                           )
                         }
-                        aria-label={`View details for ${machine.name || machine.id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                        aria-label={`View history for ${machine.name || machine.id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>View Details</span>
+                        <span>View History</span>
                       </button>
                       {machine.isSubMachine ? (
                         <button
@@ -997,7 +997,7 @@ const MachineStatus = () => {
                               type="button"
                               onClick={() => handleOpenEditModal(machine)}
                               aria-label={`Edit ${machine.name || machine.id}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Edit</span>
@@ -1096,7 +1096,7 @@ const MachineStatus = () => {
                   <button
                     type="button"
                     onClick={() => setIsCustomMainMachine((prev) => !prev)}
-                    className="text-[11px] font-bold text-[#0b57d0] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-[#0c1bd6] hover:underline cursor-pointer"
                   >
                     {isCustomMainMachine ? 'Select Existing' : '+ Custom'}
                   </button>
@@ -1336,7 +1336,7 @@ const MachineStatus = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
             >
               {isSubmitting ? 'Saving...' : editingMachineId ? 'Update Machine' : 'Save Machine'}
             </button>
@@ -1365,7 +1365,7 @@ const MachineStatus = () => {
           )}
           <p className="text-[#334155] font-medium leading-relaxed">
             Are you sure you want to delete machine{' '}
-            <strong className="text-[#0b57d0]">{deletingMachine?.id}</strong> (
+            <strong className="text-[#0c1bd6]">{deletingMachine?.id}</strong> (
             <strong className="text-[#0f172a]">{deletingMachine?.name}</strong>)? This will deactivate the machine from the active register.
           </p>
           <div className="flex justify-end gap-2.5 pt-2 border-t border-[#f1f5f9]">

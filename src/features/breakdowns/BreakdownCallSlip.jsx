@@ -452,7 +452,7 @@ const BreakdownCallSlip = ({
                           ? 'Enter corrective action taken...'
                           : 'Filled by Engineer'
                       }
-                      className="w-full p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                      className="w-full p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
                     />
                   </div>
                   <div>
@@ -472,7 +472,7 @@ const BreakdownCallSlip = ({
                           ? 'Enter root cause identified...'
                           : 'Filled by Engineer'
                       }
-                      className="w-full p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                      className="w-full p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -499,7 +499,7 @@ const BreakdownCallSlip = ({
                       onChange={(e) =>
                         handleHandoverPartChange('date', e.target.value)
                       }
-                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
                     />
                   </div>
                   <div>
@@ -515,7 +515,7 @@ const BreakdownCallSlip = ({
                       onChange={(e) =>
                         handleHandoverPartChange('time', e.target.value)
                       }
-                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0b57d0] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -561,7 +561,7 @@ const BreakdownCallSlip = ({
                       onChange={(e) =>
                         handleSpareRowChange(idx, 'partCode', e.target.value)
                       }
-                      className="flex-1 min-w-[220px] h-8 px-2 bg-white border border-[#cbd5e1] rounded text-xs font-semibold text-black focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                      className="flex-1 min-w-[220px] h-8 px-2 bg-white border border-[#cbd5e1] rounded text-xs font-semibold text-black focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
                     >
                       <option value="">Select Spare Part (Optional)</option>
                       {spareParts.map((part) => (
@@ -595,7 +595,7 @@ const BreakdownCallSlip = ({
                         }
                         placeholder="Qty"
                         aria-label={`Quantity Used ${idx + 1}`}
-                        className="w-20 h-8 px-2 bg-white border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0b57d0] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] disabled:cursor-not-allowed"
+                        className="w-20 h-8 px-2 bg-white border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] disabled:cursor-not-allowed"
                       />
                       {selectedPart?.unit && (
                         <span className="text-[11px] font-semibold text-[#475569] min-w-[30px]">
@@ -611,7 +611,7 @@ const BreakdownCallSlip = ({
                           onClick={handleAddSpareRow}
                           title="Add another spare part"
                           aria-label="Add spare part row"
-                          className="h-8 w-8 inline-flex items-center justify-center rounded border border-[#0b57d0] bg-[#eef4ff] hover:bg-[#dce7ff] text-[#0b57d0] transition-colors cursor-pointer"
+                          className="h-8 w-8 inline-flex items-center justify-center rounded border border-[#0c1bd6] bg-[#eef4ff] hover:bg-[#dce7ff] text-[#0c1bd6] transition-colors cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
                         </button>

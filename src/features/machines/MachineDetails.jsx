@@ -219,7 +219,7 @@ const MachineDetails = () => {
   if ((isMachinesLoading || isLoadingSingle) && !machine) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-12 flex flex-col items-center justify-center gap-3 text-xs font-semibold text-[#64748b]">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0b57d0]" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#0c1bd6]" />
         <span>Loading Machine History Card...</span>
       </div>
     );
@@ -234,7 +234,7 @@ const MachineDetails = () => {
         <button
           type="button"
           onClick={() => navigate('/machines')}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Machine Status</span>
@@ -431,7 +431,7 @@ const MachineDetails = () => {
         <button
           type="button"
           onClick={() => navigate('/machines')}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b57d0] hover:text-[#0947ab] cursor-pointer w-fit"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0c1bd6] hover:text-[#0915ad] cursor-pointer w-fit"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Machine Status</span>
@@ -442,7 +442,7 @@ const MachineDetails = () => {
             type="button"
             disabled={isExportingPdf}
             onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold transition-all cursor-pointer disabled:cursor-wait"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold transition-all cursor-pointer disabled:cursor-wait"
           >
             {isExportingPdf ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

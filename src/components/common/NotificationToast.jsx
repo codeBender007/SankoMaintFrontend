@@ -22,8 +22,8 @@ const TOAST_STYLES = {
   },
   info: {
     container: 'bg-white border-[#bfdbfe] text-[#0f172a]',
-    iconWrap: 'bg-[#eef4ff] text-[#0b57d0]',
-    accent: 'bg-[#0b57d0]',
+    iconWrap: 'bg-[#eef4ff] text-[#0c1bd6]',
+    accent: 'bg-[#0c1bd6]',
     Icon: Info,
   },
 };

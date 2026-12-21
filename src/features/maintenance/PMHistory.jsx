@@ -188,7 +188,7 @@ const PMHistory = () => {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             />
           </div>
 
@@ -200,7 +200,7 @@ const PMHistory = () => {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             />
           </div>
 
@@ -211,7 +211,7 @@ const PMHistory = () => {
             <select
               value={machineFilter}
               onChange={(e) => setMachineFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               {machineOptions.map((m) => (
                 <option key={m} value={m}>
@@ -228,7 +228,7 @@ const PMHistory = () => {
             <select
               value={technicianFilter}
               onChange={(e) => setTechnicianFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               {technicianOptions.map((t) => (
                 <option key={t} value={t}>
@@ -245,7 +245,7 @@ const PMHistory = () => {
             <select
               value={engineerFilter}
               onChange={(e) => setEngineerFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               {engineerOptions.map((eng) => (
                 <option key={eng} value={eng}>
@@ -262,7 +262,7 @@ const PMHistory = () => {
             <select
               value={resultFilter}
               onChange={(e) => setResultFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               {['All Results', 'Pass', 'Fail'].map((res) => (
                 <option key={res} value={res}>
@@ -279,7 +279,7 @@ const PMHistory = () => {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               {HISTORY_STATUS_OPTIONS.map((st) => (
                 <option key={st} value={st}>
@@ -301,13 +301,13 @@ const PMHistory = () => {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="px-3 py-1.5 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold">
+            <span className="px-3 py-1.5 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold">
               {filteredHistory.length} Record{filteredHistory.length === 1 ? '' : 's'}
             </span>
             <button
               type="button"
               onClick={handleResetFilters}
-              className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -341,7 +341,7 @@ const PMHistory = () => {
                   key={rec.pmId}
                   className="hover:bg-[#f8fafc]/80 transition-colors"
                 >
-                  <td className="py-3.5 px-4 font-extrabold text-[#0b57d0] whitespace-nowrap">
+                  <td className="py-3.5 px-4 font-extrabold text-[#0c1bd6] whitespace-nowrap">
                     {rec.pmId}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
@@ -390,7 +390,7 @@ const PMHistory = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedRecordId(rec.pmId)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>View Details</span>
@@ -434,7 +434,7 @@ const PMHistory = () => {
                 alt="Sanko Gosei"
                 className="h-7 w-auto object-contain mix-blend-multiply"
               />
-              <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+              <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
                 {selectedRecord.pmId}
               </span>
               <StatusBadge
@@ -468,7 +468,7 @@ const PMHistory = () => {
                   </div>
                   <div>
                     <p className="text-[#64748b]">PM Frequency</p>
-                    <p className="font-bold text-[#0b57d0] mt-0.5">
+                    <p className="font-bold text-[#0c1bd6] mt-0.5">
                       {selectedRecord.pmType}
                     </p>
                   </div>
@@ -498,7 +498,7 @@ const PMHistory = () => {
                   </div>
                   <div>
                     <p className="text-[#64748b]">Submission Date</p>
-                    <p className="font-bold text-[#0b57d0] mt-0.5">
+                    <p className="font-bold text-[#0c1bd6] mt-0.5">
                       {selectedRecord.submissionDate}
                     </p>
                   </div>
@@ -572,7 +572,7 @@ const PMHistory = () => {
                 {isFailedRecord && (
                   <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] space-y-2.5">
                     <p className="font-extrabold text-[#0f172a] flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#0b57d0]" />
+                      <ShieldCheck className="w-4 h-4 text-[#0c1bd6]" />
                       <span>Admin Failure Review</span>
                     </p>
                     {selectedRecord.pmStatus === 'Closed' ? (
@@ -614,7 +614,7 @@ const PMHistory = () => {
                   <button
                     type="button"
                     onClick={() => setSelectedRecordId(null)}
-                    className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold cursor-pointer"
                   >
                     Close
                   </button>

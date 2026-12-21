@@ -64,7 +64,7 @@ const AssetMouldList = () => {
         <button
           type="button"
           onClick={() => navigate('/assets/moulds/register')}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Register Mould</span>
@@ -77,7 +77,7 @@ const AssetMouldList = () => {
           value={moulds.length}
           support="Registered tooling assets"
           icon={Layers}
-          iconBg="bg-[#eef4ff] text-[#0b57d0]"
+          iconBg="bg-[#eef4ff] text-[#0c1bd6]"
         />
         <SummaryCard
           title="In Press"
@@ -91,7 +91,7 @@ const AssetMouldList = () => {
           value={inToolRoomCount}
           support="Staged & production ready"
           icon={Wrench}
-          iconBg="bg-[#eef4ff] text-[#0b57d0]"
+          iconBg="bg-[#eef4ff] text-[#0c1bd6]"
         />
         <SummaryCard
           title="Refurb / Wear Alerts"
@@ -115,7 +115,7 @@ const AssetMouldList = () => {
             <select
               value={cavityFilter}
               onChange={(e) => setCavityFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             >
               <option value="All">All Cavities</option>
               <option value="1-2">1–2 Cavities</option>
@@ -126,7 +126,7 @@ const AssetMouldList = () => {
             <select
               value={steelFilter}
               onChange={(e) => setSteelFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             >
               <option value="All">All Steel Grades</option>
               {STEEL_GRADES.map((g) => (
@@ -139,7 +139,7 @@ const AssetMouldList = () => {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             >
               <option value="All">All Statuses</option>
               {MOULD_STATUSES.map((s) => (
@@ -180,7 +180,7 @@ const AssetMouldList = () => {
                   );
                   return (
                     <tr key={m.id} className="hover:bg-[#f8fafc]/80 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                         {m.id}
                       </td>
                       <td className="py-3.5 px-4">
@@ -216,7 +216,7 @@ const AssetMouldList = () => {
                                 ? 'bg-[#dc2626]'
                                 : lifePct >= 75
                                 ? 'bg-[#ea580c]'
-                                : 'bg-[#0b57d0]'
+                                : 'bg-[#0c1bd6]'
                             }`}
                             style={{ width: `${lifePct}%` }}
                           />
@@ -238,7 +238,7 @@ const AssetMouldList = () => {
                           <button
                             type="button"
                             onClick={() => navigate(`/assets/moulds/specs?id=${m.id}`)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#dbeafe] text-[#0b57d0] font-semibold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#dbeafe] text-[#0c1bd6] font-semibold transition-colors cursor-pointer"
                           >
                             <span>Specs</span>
                             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -276,7 +276,7 @@ const AssetMouldList = () => {
           <button
             type="button"
             onClick={() => setSelectedMould(null)}
-            className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
           >
             Close
           </button>
@@ -302,7 +302,7 @@ const AssetMouldList = () => {
               ))}
             </div>
             {selectedMould.remarks && (
-              <div className="p-3 rounded-xl bg-[#eef4ff]/60 border border-[#0b57d0]/20 text-[#334155]">
+              <div className="p-3 rounded-xl bg-[#eef4ff]/60 border border-[#0c1bd6]/20 text-[#334155]">
                 <span className="font-bold text-[#0f172a]">Remarks: </span>
                 {selectedMould.remarks}
               </div>

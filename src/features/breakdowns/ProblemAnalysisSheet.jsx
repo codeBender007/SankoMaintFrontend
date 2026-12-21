@@ -278,7 +278,7 @@ const ProblemAnalysisSheet = ({
                               disabled={isReadOnly}
                               checked={Boolean(sheet.foundAt?.[item])}
                               onChange={() => handleToggleFoundAt(item)}
-                              className="w-3 h-3 accent-[#0b57d0]"
+                              className="w-3 h-3 accent-[#0c1bd6]"
                             />
                             <span>{item}</span>
                           </label>
@@ -293,7 +293,7 @@ const ProblemAnalysisSheet = ({
                             disabled={isReadOnly}
                             checked={Boolean(sheet.foundAt?.INPROCESS)}
                             onChange={() => handleToggleFoundAt('INPROCESS')}
-                            className="w-3 h-3 accent-[#0b57d0]"
+                            className="w-3 h-3 accent-[#0c1bd6]"
                           />
                           <span>INPROCESS</span>
                         </label>
@@ -305,7 +305,7 @@ const ProblemAnalysisSheet = ({
                             disabled={isReadOnly}
                             checked={Boolean(sheet.foundAt?.CUSTOMER)}
                             onChange={() => handleToggleFoundAt('CUSTOMER')}
-                            className="w-3 h-3 accent-[#0b57d0]"
+                            className="w-3 h-3 accent-[#0c1bd6]"
                           />
                           <span>CUSTOMER</span>
                         </label>
@@ -395,7 +395,7 @@ const ProblemAnalysisSheet = ({
                           <button
                             type="button"
                             onClick={() => retryPhotoLoad(problemPhotoUrl)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#eef4ff] text-[#0b57d0] font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#eef4ff] text-[#0c1bd6] font-bold cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>Retry</span>
@@ -404,7 +404,7 @@ const ProblemAnalysisSheet = ({
                             href={problemPhotoUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[#0b57d0] underline font-semibold inline-flex items-center gap-1"
+                            className="text-[#0c1bd6] underline font-semibold inline-flex items-center gap-1"
                           >
                             <span>Open URL</span>
                             <ExternalLink className="w-3 h-3" />
@@ -443,7 +443,7 @@ const ProblemAnalysisSheet = ({
                     )}
 
                     {isUploadingPhoto && (
-                      <div className="print:hidden absolute inset-0 bg-white/75 flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#0b57d0]">
+                      <div className="print:hidden absolute inset-0 bg-white/75 flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#0c1bd6]">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         <span>Uploading...</span>
                       </div>
@@ -456,7 +456,7 @@ const ProblemAnalysisSheet = ({
                         type="button"
                         disabled={isUploadingPhoto}
                         onClick={() => photoInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <Upload className="w-3 h-3" />
                         <span>Replace</span>
@@ -484,7 +484,7 @@ const ProblemAnalysisSheet = ({
                     type="button"
                     disabled={isUploadingPhoto}
                     onClick={() => photoInputRef.current?.click()}
-                    className="print:hidden flex flex-col items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#0b57d0] cursor-pointer disabled:opacity-60"
+                    className="print:hidden flex flex-col items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#0c1bd6] cursor-pointer disabled:opacity-60"
                   >
                     <Upload className="w-5 h-5" />
                     <span>Upload Problem Photo (1 Image)</span>
@@ -1277,7 +1277,7 @@ const ProblemAnalysisSheet = ({
                   href={enlargedPhotoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] hover:bg-[#0b57d0] hover:text-white text-xs font-bold transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] hover:bg-[#0c1bd6] hover:text-white text-xs font-bold transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open in New Tab</span>

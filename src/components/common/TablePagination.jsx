@@ -59,7 +59,7 @@ const TablePagination = ({
           type="button"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1 || totalItems === 0}
-          className="h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f3f6fb] hover:text-[#0b57d0] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-[#475569] transition-colors cursor-pointer"
+          className="h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f3f6fb] hover:text-[#0c1bd6] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-[#475569] transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
           <span>Previous</span>
@@ -81,8 +81,8 @@ const TablePagination = ({
               disabled={totalItems === 0}
               className={`min-w-8 h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                 currentPage === page
-                  ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
-                  : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa] hover:text-[#0b57d0]'
+                  ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                  : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa] hover:text-[#0c1bd6]'
               }`}
             >
               {page}
@@ -94,7 +94,7 @@ const TablePagination = ({
           type="button"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages || totalItems === 0}
-          className="h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f3f6fb] hover:text-[#0b57d0] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-[#475569] transition-colors cursor-pointer"
+          className="h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f3f6fb] hover:text-[#0c1bd6] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-[#475569] transition-colors cursor-pointer"
         >
           <span>Next</span>
           <ChevronRight className="w-3.5 h-3.5" />

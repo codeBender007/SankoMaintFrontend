@@ -3,7 +3,7 @@ import { Wrench, Plus, Trash2, AlertCircle } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const toDateTimeLocal = (val) => {
   if (!val) return '';
@@ -173,7 +173,7 @@ const RepairUpdateModal = ({
             value={issue}
             onChange={(e) => setIssue(e.target.value)}
             placeholder="Describe the root symptom or fault observed during inspection..."
-            className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+            className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
           />
         </div>
 
@@ -187,7 +187,7 @@ const RepairUpdateModal = ({
             value={correctiveAction}
             onChange={(e) => setCorrectiveAction(e.target.value)}
             placeholder="Describe the repair steps, replacements, or adjustments performed..."
-            className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+            className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
           />
         </div>
 
@@ -233,7 +233,7 @@ const RepairUpdateModal = ({
               type="button"
               onClick={handleAddSpareRow}
               disabled={spareParts.length === 0}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Spare Part</span>
@@ -261,7 +261,7 @@ const RepairUpdateModal = ({
                         onChange={(e) =>
                           handleSpareRowChange(idx, 'partCode', e.target.value)
                         }
-                        className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                        className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                       >
                         {spareParts.map((part) => (
                           <option key={part.partCode} value={part.partCode}>
@@ -285,7 +285,7 @@ const RepairUpdateModal = ({
                           )
                         }
                         placeholder="Qty"
-                        className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                        className="w-full h-9 px-2.5 bg-white border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                       />
                     </div>
                     <div className="col-span-2 flex justify-end">
@@ -315,7 +315,7 @@ const RepairUpdateModal = ({
           </button>
           <button
             type="submit"
-            className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Wrench className="w-3.5 h-3.5" />
             <span>Save Repair Update</span>

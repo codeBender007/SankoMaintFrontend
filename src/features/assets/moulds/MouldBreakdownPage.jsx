@@ -30,7 +30,7 @@ import {
 import { MOULD_BREAKDOWN_CATEGORIES, PRODUCTION_IMPACT_OPTIONS } from '../assetData';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const MouldBreakdownPage = () => {
   const { user, hasPermission } = useAuth();
@@ -430,7 +430,7 @@ const MouldBreakdownPage = () => {
                 <button
                   type="button"
                   onClick={handleOpenReportModal}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Report Breakdown</span>
@@ -452,7 +452,7 @@ const MouldBreakdownPage = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 {BREAKDOWN_STATUSES.map((st) => (
                   <option key={st} value={st}>
@@ -464,7 +464,7 @@ const MouldBreakdownPage = () => {
               <select
                 value={severityFilter}
                 onChange={(e) => setSeverityFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 {['All Severities', ...PRIORITY_OPTIONS].map((sev) => (
                   <option key={sev} value={sev}>
@@ -476,7 +476,7 @@ const MouldBreakdownPage = () => {
               <select
                 value={engineerFilter}
                 onChange={(e) => setEngineerFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="All Engineers">All Engineers</option>
                 <option value="Unassigned">Unassigned</option>
@@ -488,13 +488,13 @@ const MouldBreakdownPage = () => {
               </select>
 
               <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   title="Filter by Breakdown Date"
-                  className="h-9 pl-8 pr-3 bg-[#f3f6fb] hover:bg-[#edf2f9] focus:bg-white border border-[#d6deeb] focus:border-[#0b57d0] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none cursor-pointer"
+                  className="h-9 pl-8 pr-3 bg-[#f3f6fb] hover:bg-[#edf2f9] focus:bg-white border border-[#d6deeb] focus:border-[#0c1bd6] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none cursor-pointer"
                 />
               </div>
 
@@ -506,7 +506,7 @@ const MouldBreakdownPage = () => {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
@@ -514,7 +514,7 @@ const MouldBreakdownPage = () => {
               )}
             </div>
 
-            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold">
+            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold">
               {filteredBreakdowns.length} Records
             </span>
           </div>
@@ -524,7 +524,7 @@ const MouldBreakdownPage = () => {
         <div className="overflow-x-auto">
           {isLoading ? (
             <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
+              <Loader2 className="w-5 h-5 animate-spin text-[#0c1bd6]" />
               <span>Loading mould breakdown records...</span>
             </div>
           ) : (
@@ -562,7 +562,7 @@ const MouldBreakdownPage = () => {
                       key={item.breakdownId}
                       className="hover:bg-[#f8fafc] transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                         {item.breakdownId}
                       </td>
                       <td className="py-3.5 px-4 font-bold text-[#0f172a] whitespace-nowrap">
@@ -632,7 +632,7 @@ const MouldBreakdownPage = () => {
                         <button
                           type="button"
                           onClick={() => handleOpenDetails(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View Details</span>
@@ -843,7 +843,7 @@ const MouldBreakdownPage = () => {
                 setReportForm({ ...reportForm, problemDescription: e.target.value })
               }
               placeholder="Describe the mould breakdown incident..."
-              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               required
             />
           </div>
@@ -873,7 +873,7 @@ const MouldBreakdownPage = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
             >
               Submit Breakdown
             </button>
@@ -952,8 +952,8 @@ const MouldBreakdownPage = () => {
             {(selectedBreakdown.engineerFindings ||
               selectedBreakdown.repairActions ||
               selectedBreakdown.engineerRemarks) && (
-              <div className="p-3.5 rounded-xl bg-[#eef4ff]/60 border border-[#0b57d0]/20 space-y-1.5">
-                <p className="font-extrabold text-[#0b57d0]">Engineer Inspection &amp; Repair</p>
+              <div className="p-3.5 rounded-xl bg-[#eef4ff]/60 border border-[#0c1bd6]/20 space-y-1.5">
+                <p className="font-extrabold text-[#0c1bd6]">Engineer Inspection &amp; Repair</p>
                 <p>
                   <strong>Findings: </strong>
                   {selectedBreakdown.engineerFindings || '—'}
@@ -977,7 +977,7 @@ const MouldBreakdownPage = () => {
             {canAssignEngineer && selectedBreakdown.status !== 'Closed' && (
               <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#d6deeb] space-y-2.5">
                 <p className="font-extrabold text-[#0f172a] flex items-center gap-1.5">
-                  <UserCheck className="w-4 h-4 text-[#0b57d0]" />
+                  <UserCheck className="w-4 h-4 text-[#0c1bd6]" />
                   <span>Assign / Reassign Engineer</span>
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2.5">
@@ -995,7 +995,7 @@ const MouldBreakdownPage = () => {
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ type: 'assign' })}
-                    className="px-4 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold whitespace-nowrap cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold whitespace-nowrap cursor-pointer"
                   >
                     Assign Engineer
                   </button>
@@ -1149,7 +1149,7 @@ const MouldBreakdownPage = () => {
                 className={`font-extrabold ${
                   repairPreviewDowntime !== null && repairPreviewDowntime > 30
                     ? 'text-[#b91c1c]'
-                    : 'text-[#0b57d0]'
+                    : 'text-[#0c1bd6]'
                 }`}
               >
                 {formatDowntime(repairPreviewDowntime)}
@@ -1170,7 +1170,7 @@ const MouldBreakdownPage = () => {
                   setRepairForm({ ...repairForm, engineerFindings: e.target.value })
                 }
                 placeholder="Root observations during mould inspection..."
-                className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 
@@ -1185,7 +1185,7 @@ const MouldBreakdownPage = () => {
                   setRepairForm({ ...repairForm, repairActions: e.target.value })
                 }
                 placeholder="Describe repair steps completed..."
-                className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 
@@ -1213,7 +1213,7 @@ const MouldBreakdownPage = () => {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-[#0b57d0] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-[#0c1bd6] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
               >
                 Save Repair Update
               </button>
@@ -1255,7 +1255,7 @@ const MouldBreakdownPage = () => {
                   if (confirmAction.type === 'close') executeCloseBreakdown();
                   if (confirmAction.type === 'repair') executeRepairSubmit();
                 }}
-                className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
               >
                 Confirm
               </button>

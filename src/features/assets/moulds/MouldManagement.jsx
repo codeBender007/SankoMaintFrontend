@@ -41,7 +41,7 @@ const MouldManagement = () => {
                 onClick={() => handleTabChange(tab.id)}
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
+                    ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
                     : 'text-[#64748b] hover:bg-[#f4f7fb] hover:text-[#0f172a]'
                 }`}
               >

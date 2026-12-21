@@ -228,7 +228,7 @@ const ProductionPlan = () => {
         <div className="p-6 border-b border-[#f1f5f9] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
                 <ClipboardList className="w-5 h-5" />
               </div>
               <div>
@@ -243,7 +243,7 @@ const ProductionPlan = () => {
               <button
                 type="button"
                 onClick={handleOpenAddModal}
-                className="ml-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer shrink-0"
+                className="ml-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Production Plan</span>
@@ -263,7 +263,7 @@ const ProductionPlan = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 {['All Status', ...PLAN_STATUSES].map((st) => (
                   <option key={st} value={st}>
@@ -273,13 +273,13 @@ const ProductionPlan = () => {
               </select>
 
               <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   title="Filter by Target Date"
-                  className="h-9 pl-8 pr-3 bg-[#f3f6fb] hover:bg-[#edf2f9] focus:bg-white border border-[#d6deeb] focus:border-[#0b57d0] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none cursor-pointer"
+                  className="h-9 pl-8 pr-3 bg-[#f3f6fb] hover:bg-[#edf2f9] focus:bg-white border border-[#d6deeb] focus:border-[#0c1bd6] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none cursor-pointer"
                 />
               </div>
 
@@ -289,7 +289,7 @@ const ProductionPlan = () => {
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="h-9 px-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                    className="h-9 px-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset</span>
@@ -317,11 +317,11 @@ const ProductionPlan = () => {
             <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
               {paginatedPlans.map((plan) => (
                 <tr key={plan.planId} className="hover:bg-[#f8fafc]/80 transition-colors">
-                  <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                  <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                     {plan.planId}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="font-bold text-[#0b57d0] block">{plan.machineId}</span>
+                    <span className="font-bold text-[#0c1bd6] block">{plan.machineId}</span>
                     <span className="text-xs font-semibold text-[#0f172a]">
                       {plan.machineName}
                     </span>
@@ -359,7 +359,7 @@ const ProductionPlan = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(plan)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>Edit</span>
@@ -419,7 +419,7 @@ const ProductionPlan = () => {
               <select
                 value={formData.machineId}
                 onChange={(e) => handleMachineSelect(e.target.value)}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               >
                 {MACHINE_CATALOG.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -435,7 +435,7 @@ const ProductionPlan = () => {
             <select
               value={formData.department}
               onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             >
               {DEPARTMENT_OPTIONS.map((d) => (
                 <option key={d} value={d}>
@@ -456,7 +456,7 @@ const ProductionPlan = () => {
                 value={formData.productName}
                 onChange={(e) => setFormData({ ...formData, productName: e.target.value })}
                 placeholder="e.g. Door Trim Clip Housing"
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 
@@ -473,7 +473,7 @@ const ProductionPlan = () => {
                   setFormData({ ...formData, plannedQuantity: e.target.value })
                 }
                 placeholder="e.g. 2500"
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
           </div>
@@ -486,7 +486,7 @@ const ProductionPlan = () => {
                 required
                 value={formData.targetDate}
                 onChange={(e) => setFormData({ ...formData, targetDate: e.target.value })}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 
@@ -495,7 +495,7 @@ const ProductionPlan = () => {
               <select
                 value={formData.planStatus}
                 onChange={(e) => setFormData({ ...formData, planStatus: e.target.value })}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               >
                 {PLAN_STATUSES.map((st) => (
                   <option key={st} value={st}>
@@ -518,7 +518,7 @@ const ProductionPlan = () => {
                   assignedProductionEngineer: e.target.value,
                 })
               }
-              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             >
               {PRODUCTION_ENGINEERS.map((eng) => (
                 <option key={eng} value={eng}>
@@ -538,7 +538,7 @@ const ProductionPlan = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
             >
               {isEditMode ? 'Update Plan' : 'Save Production Plan'}
             </button>
@@ -553,7 +553,7 @@ const ProductionPlan = () => {
         headerContent={
           selectedPlan && (
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+              <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
                 {selectedPlan.planId}
               </span>
               <StatusBadge
@@ -584,7 +584,7 @@ const ProductionPlan = () => {
               </div>
               <div>
                 <p className="text-[#64748b]">Machine</p>
-                <p className="font-bold text-[#0b57d0] mt-0.5">
+                <p className="font-bold text-[#0c1bd6] mt-0.5">
                   {selectedPlan.machineId} — {selectedPlan.machineName}
                 </p>
               </div>
@@ -616,7 +616,7 @@ const ProductionPlan = () => {
                   onChange={(e) =>
                     handleUpdatePlanStatus(selectedPlan.planId, e.target.value)
                   }
-                  className="h-9 px-3 bg-white border border-[#cbd5e1] rounded-xl text-xs font-bold text-[#0b57d0] cursor-pointer"
+                  className="h-9 px-3 bg-white border border-[#cbd5e1] rounded-xl text-xs font-bold text-[#0c1bd6] cursor-pointer"
                 >
                   {PLAN_STATUSES.map((st) => (
                     <option key={st} value={st}>
@@ -636,7 +636,7 @@ const ProductionPlan = () => {
                     setSelectedPlanId(null);
                     handleOpenEditModal(target);
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#eef4ff] text-[#0b57d0] font-bold hover:bg-[#0b57d0] hover:text-white transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#eef4ff] text-[#0c1bd6] font-bold hover:bg-[#0c1bd6] hover:text-white transition-colors cursor-pointer"
                 >
                   Edit Plan
                 </button>

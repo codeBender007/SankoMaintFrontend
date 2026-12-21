@@ -9,7 +9,7 @@ const ProtectedRoute = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center gap-3 bg-[#f4f7fb] text-[#475569]">
-        <Loader2 className="w-7 h-7 text-[#0b57d0] animate-spin" />
+        <Loader2 className="w-7 h-7 text-[#0c1bd6] animate-spin" />
         <p className="text-sm font-semibold">Verifying session...</p>
       </div>
     );

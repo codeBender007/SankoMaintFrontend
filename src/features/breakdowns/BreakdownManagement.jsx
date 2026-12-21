@@ -68,10 +68,14 @@ const BreakdownManagement = () => {
     closeBreakdown,
     updateBreakdown,
     deleteBreakdown,
-    saveBreakdownExtras,
     getRcaByBreakdownId,
   } = useBreakdowns();
-  const { spareParts, deductSparePartsForBreakdown } = useInventory();
+  const {
+    spareParts,
+    deductSparePartsForBreakdown,
+    refreshSpareParts,
+    refreshTransactions,
+  } = useInventory();
   const { machines } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
   const { notify } = useNotifications();
@@ -435,9 +439,12 @@ const BreakdownManagement = () => {
           deltaToDeduct: [],
         };
       }
-      const partObj = spareParts.find((p) => p.partCode === code);
+      const partObj = spareParts.find(
+        (p) => String(p.partCode) === code || String(p.partId) === code
+      );
       requestedByCode.set(code, (requestedByCode.get(code) || 0) + qty);
       normalized.push({
+        partId: partObj?.partId ?? (Number.isNaN(Number(code)) ? null : Number(code)),
         partCode: code,
         partName: partObj?.description || row.partName || code,
         unit: partObj?.unit || row.unit || 'pcs',
@@ -517,7 +524,6 @@ const BreakdownManagement = () => {
       const {
         error: spareError,
         normalized: normalizedSpareParts,
-        deltaToDeduct,
       } = validateAndNormalizeSpareParts(
         reportForm.sparePartsUsed,
         targetItem.sparePartsUsed
@@ -527,10 +533,20 @@ const BreakdownManagement = () => {
         return;
       }
 
+      const trimmedRootCause = (reportForm.rootCause || '').trim();
+      const sparePartsPayload = normalizedSpareParts
+        .filter((sp) => sp.partId != null && !Number.isNaN(Number(sp.partId)))
+        .map((sp) => ({
+          PartId: Number(sp.partId),
+          quantity_used: sp.quantityUsed,
+        }));
+
       setIsSubmittingSlip(true);
       try {
         const res = await resolveBreakdown(editingBreakdownId, {
           correctiveAction: (reportForm.correctiveAction || '').trim(),
+          rootCause: trimmedRootCause || null,
+          root_cause: trimmedRootCause || null,
           handoverDateTime: handoverIso || undefined,
           maintenanceInchargeSig: (
             reportForm.maintenanceInchargeSig || ''
@@ -538,18 +554,10 @@ const BreakdownManagement = () => {
           attendedBy:
             (reportForm.attendedBy || targetItem.attendedBy || '').trim() ||
             currentUserName,
+          spare_parts_used: sparePartsPayload,
         });
-        saveBreakdownExtras(editingBreakdownId, {
-          rootCause: (reportForm.rootCause || '').trim(),
-          sparePartsUsed: normalizedSpareParts,
-        });
-        if (deltaToDeduct.length > 0) {
-          await deductSparePartsForBreakdown({
-            breakdownId: editingBreakdownId,
-            machineId: targetItem.machineId,
-            completionDate: handoverIso.replace('T', ' '),
-            sparePartsUsed: deltaToDeduct,
-          });
+        if (sparePartsPayload.length > 0) {
+          await Promise.all([refreshSpareParts(), refreshTransactions()]);
         }
         const requiresRcaFlow = Boolean(res?.breakdown?.requiresRca);
         handleCloseCallSlipModal();
@@ -641,7 +649,6 @@ const BreakdownManagement = () => {
       );
       const {
         error: spareError,
-        normalized: normalizedSpareParts,
         deltaToDeduct,
       } = validateAndNormalizeSpareParts(
         reportForm.sparePartsUsed,
@@ -651,6 +658,8 @@ const BreakdownManagement = () => {
         setSlipError(spareError);
         return;
       }
+
+      const trimmedRootCause = (reportForm.rootCause || '').trim();
 
       setIsSubmittingSlip(true);
       try {
@@ -662,6 +671,8 @@ const BreakdownManagement = () => {
           raisedAt: startIso,
           problemDescription: (reportForm.problemDescription || '').trim(),
           correctiveAction: (reportForm.correctiveAction || '').trim() || null,
+          rootCause: trimmedRootCause || null,
+          root_cause: trimmedRootCause || null,
           complainBy: (reportForm.complainBy || '').trim(),
           attendedBy: attendedEngineer || null,
           handoverDateTime: handoverIso,
@@ -669,10 +680,6 @@ const BreakdownManagement = () => {
             (reportForm.productionInchargeSig || '').trim() || null,
           maintenanceInchargeSig:
             (reportForm.maintenanceInchargeSig || '').trim() || null,
-        });
-        saveBreakdownExtras(editingBreakdownId, {
-          rootCause: (reportForm.rootCause || '').trim(),
-          sparePartsUsed: normalizedSpareParts,
         });
         if (deltaToDeduct.length > 0) {
           await deductSparePartsForBreakdown({
@@ -778,7 +785,7 @@ const BreakdownManagement = () => {
                   refreshRcaReports();
                 }}
                 disabled={isBreakdownsLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isBreakdownsLoading ? 'animate-spin' : ''}`}
@@ -790,7 +797,7 @@ const BreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/breakdowns/rca')}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
                   <span>RCA Management</span>
@@ -802,7 +809,7 @@ const BreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={handleOpenReportModal}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Report Breakdown</span>
@@ -835,13 +842,13 @@ const BreakdownManagement = () => {
               />
 
               <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   title="Filter by Breakdown Date"
-                  className="h-9 pl-8 pr-3 bg-[#f3f6fb] hover:bg-[#edf2f9] focus:bg-white border border-[#d6deeb] focus:border-[#0b57d0] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none cursor-pointer"
+                  className="h-9 pl-8 pr-3 bg-[#f3f6fb] hover:bg-[#edf2f9] focus:bg-white border border-[#d6deeb] focus:border-[#0c1bd6] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none cursor-pointer"
                 />
               </div>
 
@@ -849,7 +856,7 @@ const BreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
@@ -857,7 +864,7 @@ const BreakdownManagement = () => {
               )}
             </div>
 
-            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold">
+            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold">
               {filteredBreakdowns.length} Records
             </span>
           </div>
@@ -946,7 +953,7 @@ const BreakdownManagement = () => {
                     <td className="py-3.5 px-4 font-bold text-[#0f172a] whitespace-nowrap">
                       {item.breakdownId}
                     </td>
-                    <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                       {item.machineId}
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
@@ -1057,7 +1064,7 @@ const BreakdownManagement = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenDetails(item)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View Details</span>
@@ -1092,7 +1099,7 @@ const BreakdownManagement = () => {
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
                     <span className="inline-flex items-center gap-2 font-semibold">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                       Loading machine breakdowns from server...
                     </span>
                   </td>
@@ -1187,7 +1194,7 @@ const BreakdownManagement = () => {
             <button
               type="submit"
               disabled={isSubmittingSlip}
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
             >
               {isSubmittingSlip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>
@@ -1223,7 +1230,7 @@ const BreakdownManagement = () => {
           <button
             type="button"
             onClick={() => setSelectedBreakdownId(null)}
-            className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold cursor-pointer"
           >
             Close Details
           </button>
@@ -1289,7 +1296,7 @@ const BreakdownManagement = () => {
             return (
               <div className="p-6 overflow-y-auto space-y-5 text-xs">
                 {isDetailLoading && (
-                  <div className="p-2.5 rounded-xl bg-[#eef4ff] text-[#0b57d0] font-semibold flex items-center gap-2">
+                  <div className="p-2.5 rounded-xl bg-[#eef4ff] text-[#0c1bd6] font-semibold flex items-center gap-2">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Syncing latest breakdown details from server...</span>
                   </div>
@@ -1306,7 +1313,7 @@ const BreakdownManagement = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
                     <div>
                       <p className="text-[#64748b]">Breakdown ID</p>
-                      <p className="font-bold text-[#0b57d0] mt-0.5">
+                      <p className="font-bold text-[#0c1bd6] mt-0.5">
                         {selectedBreakdown.breakdownId}
                       </p>
                     </div>
@@ -1350,7 +1357,7 @@ const BreakdownManagement = () => {
                         {isLiveDetail ? 'Live Downtime' : 'Final Downtime'}
                       </p>
                       <p
-                        className={`text-sm font-extrabold mt-0.5 ${exceeds30 ? 'text-[#dc2626]' : 'text-[#0b57d0]'
+                        className={`text-sm font-extrabold mt-0.5 ${exceeds30 ? 'text-[#dc2626]' : 'text-[#0c1bd6]'
                           }`}
                       >
                         {formatDowntime(downtimeMins)}
@@ -1478,7 +1485,7 @@ const BreakdownManagement = () => {
                   <div className="p-4 rounded-xl bg-[#eef4ff]/50 border border-[#dce7ff] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <FileText className="w-4 h-4 text-[#0b57d0]" />
+                        <FileText className="w-4 h-4 text-[#0c1bd6]" />
                         <span className="font-extrabold text-[#0f172a]">
                           RCA &amp; Approval:
                         </span>
@@ -1514,7 +1521,7 @@ const BreakdownManagement = () => {
                               )}`
                             );
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span>Approve / View RCA</span>
@@ -1533,7 +1540,7 @@ const BreakdownManagement = () => {
                               )}`
                             );
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           <span>
@@ -1589,7 +1596,7 @@ const BreakdownManagement = () => {
           <p className="text-[#334155] font-medium leading-relaxed">
             Are you sure you want to delete breakdown{' '}
             <strong className="text-[#0f172a]">{deletingBreakdown?.breakdownId}</strong>{' '}
-            for <strong className="text-[#0b57d0]">{deletingBreakdown?.machineId}</strong>? Any linked RCA draft/report will also be removed.
+            for <strong className="text-[#0c1bd6]">{deletingBreakdown?.machineId}</strong>? Any linked RCA draft/report will also be removed.
           </p>
           {deleteError && (
             <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] font-bold">

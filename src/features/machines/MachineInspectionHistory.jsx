@@ -184,7 +184,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
         <button
           type="button"
           onClick={() => handleOpenRecord(rec)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
         >
           <Edit3 className="w-3.5 h-3.5" />
           <span>Continue Draft</span>
@@ -197,7 +197,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
         <button
           type="button"
           onClick={() => handleOpenRecord(rec)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>Review &amp; Approve</span>
@@ -222,7 +222,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
       <button
         type="button"
         onClick={() => handleOpenRecord(rec)}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
       >
         <Eye className="w-3.5 h-3.5" />
         <span>View Checksheet</span>
@@ -238,7 +238,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
           <button
             type="button"
             onClick={() => navigate('/machines')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Machine Status</span>
@@ -268,7 +268,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
             <select
               value={machineFilter}
               onChange={(e) => setMachineFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Machines">All Machines</option>
               {machines.map((m) => (
@@ -286,7 +286,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
             <select
               value={frequencyFilter}
               onChange={(e) => setFrequencyFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Frequencies">All Frequencies</option>
               {INSPECTION_FREQUENCIES.map((freq) => (
@@ -305,7 +305,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
             <select
               value={resultFilter}
               onChange={(e) => setResultFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               {['All Results', 'Pass', 'Fail'].map((res) => (
                 <option key={res} value={res}>
@@ -320,12 +320,12 @@ const MachineInspectionHistory = ({ embedded = false }) => {
               From Date
             </label>
             <div className="relative">
-              <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="date"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
           </div>
@@ -336,12 +336,12 @@ const MachineInspectionHistory = ({ embedded = false }) => {
                 To Date
               </label>
               <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                  className="w-full h-10 pl-8 pr-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                 />
               </div>
             </div>
@@ -350,7 +350,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
               type="button"
               onClick={handleResetFilters}
               title="Reset Filters"
-              className="h-10 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="h-10 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -385,7 +385,7 @@ const MachineInspectionHistory = ({ embedded = false }) => {
                     {rec.recordId}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    <p className="font-bold text-[#0b57d0]">{rec.machineId}</p>
+                    <p className="font-bold text-[#0c1bd6]">{rec.machineId}</p>
                     <p className="text-[11.5px] font-semibold text-[#0f172a]">
                       {rec.machineName}
                     </p>

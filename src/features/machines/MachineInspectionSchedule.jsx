@@ -36,7 +36,7 @@ import {
 } from './inspectionScheduleService';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const buildInitialForm = (
   machines = [],
@@ -619,7 +619,7 @@ const MachineInspectionSchedule = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <CalendarClock className="w-5 h-5 text-[#0b57d0] shrink-0" />
+              <CalendarClock className="w-5 h-5 text-[#0c1bd6] shrink-0" />
               <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
                 Machine Inspection
               </h2>
@@ -630,7 +630,7 @@ const MachineInspectionSchedule = () => {
             <button
               type="button"
               onClick={handleOpenCreateModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer shrink-0 self-start sm:self-auto"
             >
               <Plus className="w-4 h-4" />
               <span>Create Schedule</span>
@@ -646,7 +646,7 @@ const MachineInspectionSchedule = () => {
               onClick={() => handleSelectPageTab('schedule')}
               className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 activePageTab === 'schedule'
-                  ? 'border-[#0b57d0] text-[#0b57d0]'
+                  ? 'border-[#0c1bd6] text-[#0c1bd6]'
                   : 'border-transparent text-[#64748b] hover:text-[#0f172a]'
               }`}
             >
@@ -661,7 +661,7 @@ const MachineInspectionSchedule = () => {
               onClick={() => handleSelectPageTab('history')}
               className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 activePageTab === 'history'
-                  ? 'border-[#0b57d0] text-[#0b57d0]'
+                  ? 'border-[#0c1bd6] text-[#0c1bd6]'
                   : 'border-transparent text-[#64748b] hover:text-[#0f172a]'
               }`}
             >
@@ -690,7 +690,7 @@ const MachineInspectionSchedule = () => {
               onClick={() => setActiveTab('schedules')}
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'schedules'
-                  ? 'bg-white text-[#0b57d0] shadow-xs'
+                  ? 'bg-white text-[#0c1bd6] shadow-xs'
                   : 'text-[#64748b] hover:text-[#0f172a]'
               }`}
             >
@@ -701,7 +701,7 @@ const MachineInspectionSchedule = () => {
               onClick={() => setActiveTab('tasks')}
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'tasks'
-                  ? 'bg-white text-[#0b57d0] shadow-xs'
+                  ? 'bg-white text-[#0c1bd6] shadow-xs'
                   : 'text-[#64748b] hover:text-[#0f172a]'
               }`}
             >
@@ -720,7 +720,7 @@ const MachineInspectionSchedule = () => {
             <select
               value={machineFilter}
               onChange={(e) => setMachineFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Machines">All Machines</option>
               {machines.map((m) => (
@@ -734,7 +734,7 @@ const MachineInspectionSchedule = () => {
               <select
                 value={technicianFilter}
                 onChange={(e) => setTechnicianFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="All Technicians">All Technicians</option>
                 {filterTechnicianNames.map((name) => (
@@ -748,7 +748,7 @@ const MachineInspectionSchedule = () => {
             <select
               value={frequencyFilter}
               onChange={(e) => setFrequencyFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Frequencies">All Frequencies</option>
               {INSPECTION_FREQUENCIES.map((freq) => (
@@ -762,7 +762,7 @@ const MachineInspectionSchedule = () => {
               <select
                 value={scheduleStatusFilter}
                 onChange={(e) => setScheduleStatusFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="All">All Status</option>
                 <option value="Active">Active</option>
@@ -772,7 +772,7 @@ const MachineInspectionSchedule = () => {
               <select
                 value={taskStatusFilter}
                 onChange={(e) => setTaskStatusFilter(e.target.value)}
-                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 {[
                   'All Status',
@@ -794,7 +794,7 @@ const MachineInspectionSchedule = () => {
               type="button"
               onClick={handleResetFilters}
               title="Reset Filters"
-              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -829,7 +829,7 @@ const MachineInspectionSchedule = () => {
                       {sch.scheduleId}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <p className="font-bold text-[#0b57d0]">{sch.machineId}</p>
+                      <p className="font-bold text-[#0c1bd6]">{sch.machineId}</p>
                       <p className="text-[11px] text-[#64748b]">{sch.machineName}</p>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
@@ -867,7 +867,7 @@ const MachineInspectionSchedule = () => {
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(sch)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -923,7 +923,7 @@ const MachineInspectionSchedule = () => {
         <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="px-5 py-3 bg-[#f8fafc] border-b border-[#f1f5f9] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748b] font-medium">
             <span className="inline-flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#0b57d0]" />
+              <Calendar className="w-3.5 h-3.5 text-[#0c1bd6]" />
               <span>
                 Showing generated tasks from the past 14 days through the next 30 days (Daily schedules run every calendar day).
               </span>
@@ -959,7 +959,7 @@ const MachineInspectionSchedule = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <p className="font-bold text-[#0b57d0]">{task.machineId}</p>
+                      <p className="font-bold text-[#0c1bd6]">{task.machineId}</p>
                       <p className="text-[11px] text-[#64748b]">{task.machineName}</p>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
@@ -994,7 +994,7 @@ const MachineInspectionSchedule = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenTaskChecksheet(task)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                       >
                         <ClipboardCheck className="w-3.5 h-3.5" />
                         <span>
@@ -1359,7 +1359,7 @@ const MachineInspectionSchedule = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
             >
               {editingScheduleId ? 'Save Changes' : 'Create Schedule'}
             </button>

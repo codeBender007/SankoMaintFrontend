@@ -64,7 +64,7 @@ const TechnicianMyInspections = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <ClipboardCheck className="w-5 h-5 text-[#0b57d0]" />
+              <ClipboardCheck className="w-5 h-5 text-[#0c1bd6]" />
               <h3 className="text-base font-extrabold text-[#0f172a]">
                 My Inspections
               </h3>
@@ -81,7 +81,7 @@ const TechnicianMyInspections = () => {
           <button
             type="button"
             onClick={() => navigate('/pm/calendar?tab=inspection')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer self-start sm:self-auto"
           >
             <CalendarClock className="w-3.5 h-3.5" />
             <span>View Full Schedule</span>
@@ -100,8 +100,8 @@ const TechnicianMyInspections = () => {
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-[#0b57d0] text-white shadow-xs'
-                    : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa] hover:text-[#0b57d0]'
+                    ? 'bg-[#0c1bd6] text-white shadow-xs'
+                    : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa] hover:text-[#0c1bd6]'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -136,7 +136,7 @@ const TechnicianMyInspections = () => {
             {visibleTasks.map((task) => (
               <tr key={task.taskId} className="hover:bg-[#f8fafc] transition-colors">
                 <td className="py-3 px-5 whitespace-nowrap">
-                  <p className="font-bold text-[#0b57d0]">{task.machineId}</p>
+                  <p className="font-bold text-[#0c1bd6]">{task.machineId}</p>
                   <p className="text-[11.5px] font-medium text-[#334155]">
                     {task.machineName}
                   </p>
@@ -170,7 +170,7 @@ const TechnicianMyInspections = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenInspection(task)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                   >
                     <span>
                       {task.status === 'Submitted' ||

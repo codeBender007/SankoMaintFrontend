@@ -108,7 +108,7 @@ const RCAReportView = () => {
   if (isLoading) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-8 text-center space-y-3">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0b57d0] mx-auto" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#0c1bd6] mx-auto" />
         <p className="text-sm font-semibold text-[#64748b]">
           Loading RCA report details from server...
         </p>
@@ -132,7 +132,7 @@ const RCAReportView = () => {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
           >
             <span>Retry</span>
           </button>
@@ -161,7 +161,7 @@ const RCAReportView = () => {
         <button
           type="button"
           onClick={() => navigate('/breakdowns/rca')}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to RCA Reports Register</span>
@@ -261,14 +261,14 @@ const RCAReportView = () => {
         <button
           type="button"
           onClick={() => navigate('/breakdowns/rca')}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b57d0] hover:text-[#0947ab] cursor-pointer w-fit"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0c1bd6] hover:text-[#0915ad] cursor-pointer w-fit"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to RCA Reports Register</span>
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+          <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
             {report.rcaId}
           </span>
           <StatusBadge
@@ -279,7 +279,7 @@ const RCAReportView = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold transition-all cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print / PDF</span>
@@ -308,7 +308,7 @@ const RCAReportView = () => {
       <section className="print:hidden bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-4 text-xs">
         <div className="flex items-center justify-between border-b border-[#f1f5f9] pb-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#0b57d0]" />
+            <ShieldCheck className="w-5 h-5 text-[#0c1bd6]" />
             <h3 className="text-base font-extrabold text-[#0f172a]">
               Admin Review &amp; Approval
             </h3>
@@ -381,7 +381,7 @@ const RCAReportView = () => {
                       value={verifiedByName}
                       onChange={(e) => setVerifiedByName(e.target.value)}
                       placeholder="Enter HOD verifier name"
-                      className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-[#0f172a] font-semibold focus:outline-none focus:border-[#0b57d0]"
+                      className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-[#0f172a] font-semibold focus:outline-none focus:border-[#0c1bd6]"
                     />
                   </div>
                   <div>
@@ -397,7 +397,7 @@ const RCAReportView = () => {
                       value={approvedByName}
                       onChange={(e) => setApprovedByName(e.target.value)}
                       placeholder="Enter QA HOD approver name"
-                      className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-[#0f172a] font-semibold focus:outline-none focus:border-[#0b57d0]"
+                      className="w-full h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-[#0f172a] font-semibold focus:outline-none focus:border-[#0c1bd6]"
                     />
                   </div>
                 </div>
@@ -421,7 +421,7 @@ const RCAReportView = () => {
                       type="button"
                       disabled={isVerifying || isApproving}
                       onClick={() => handleVerifySignOff('verify')}
-                      className="h-9 px-3.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                      className="h-9 px-3.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
                     >
                       {isVerifying ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -434,7 +434,7 @@ const RCAReportView = () => {
                       type="button"
                       disabled={isVerifying || isApproving}
                       onClick={() => handleVerifySignOff('approve')}
-                      className="h-9 px-3.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                      className="h-9 px-3.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
                     >
                       {isVerifying ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -468,7 +468,7 @@ const RCAReportView = () => {
                 value={adminRemarks}
                 onChange={(e) => setAdminRemarks(e.target.value)}
                 placeholder="Enter verification comments, CAPA audit notes, or closure remarks..."
-                className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
+                className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0c1bd6]"
               />
             </div>
 

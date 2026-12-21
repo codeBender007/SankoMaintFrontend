@@ -66,9 +66,12 @@ const DailyChecksheet = () => {
     engineerRequestRework,
     adminApproveChecksheet,
   } = useMachines();
-  const { user, hasPermission } = useAuth();
+  const { activeRole, user, hasPermission } = useAuth();
 
-  const perms = getMachineChecksheetPermissions(hasPermission);
+  const perms = getMachineChecksheetPermissions(
+    hasPermission,
+    activeRole || user?.role || user?.roleName || ''
+  );
 
   const recordIdParam = searchParams.get('recordId') || '';
   const startNewParam = searchParams.get('new') === '1';
@@ -453,14 +456,14 @@ const DailyChecksheet = () => {
           <button
             type="button"
             onClick={() => navigate('/machines')}
-            className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back</span>
           </button>
 
           {currentSheet.machineId && (
-            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
               {currentSheet.machineId} — {currentSheet.machineName}
             </span>
           )}
@@ -493,7 +496,7 @@ const DailyChecksheet = () => {
                     : '/machines/inspection-history'
                 )
               }
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <History className="w-3.5 h-3.5" />
               <span>Inspection History</span>
@@ -504,7 +507,7 @@ const DailyChecksheet = () => {
             <button
               type="button"
               onClick={() => setSearchParams({ id: machineId, new: '1' })}
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>New Checksheet</span>
             </button>
@@ -515,7 +518,7 @@ const DailyChecksheet = () => {
               <button
                 type="button"
                 onClick={handleResetSheet}
-                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Clear Sheet</span>
@@ -523,7 +526,7 @@ const DailyChecksheet = () => {
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save Draft</span>
@@ -542,7 +545,7 @@ const DailyChecksheet = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print Checksheet</span>
@@ -556,7 +559,7 @@ const DailyChecksheet = () => {
           <div className="flex flex-wrap items-center gap-3 text-[#1e3a8a] font-semibold">
             <span>
               Frequency:{' '}
-              <strong className="text-[#0b57d0]">
+              <strong className="text-[#0c1bd6]">
                 {activeFrequency || 'Unscheduled'}
               </strong>{' '}
               ({visibleChecksheetItems.length} checkpoints)
@@ -624,7 +627,7 @@ const DailyChecksheet = () => {
             value={engineerRemarksInput}
             onChange={(e) => setRoleRemark('engineerRemarks', e.target.value)}
             placeholder="Engineer review remarks (required for rework)..."
-            className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+            className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
           />
           <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
             <button
@@ -638,7 +641,7 @@ const DailyChecksheet = () => {
             <button
               type="button"
               onClick={handleEngineerApprove}
-              className="h-9 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Accept &amp; Send to Admin</span>
@@ -657,7 +660,7 @@ const DailyChecksheet = () => {
             value={adminRemarksInput}
             onChange={(e) => setRoleRemark('adminRemarks', e.target.value)}
             placeholder="Optional final approval remarks..."
-            className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+            className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
           />
           <button
             type="button"

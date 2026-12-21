@@ -8,7 +8,7 @@ import Modal from '../../../components/common/Modal';
 import { STEEL_GRADES } from '../assetData';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const AssetMouldSpecs = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -82,7 +82,7 @@ const AssetMouldSpecs = () => {
           <button
             type="button"
             onClick={openEditModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer shrink-0"
           >
             <Edit3 className="w-3.5 h-3.5" />
             <span>Edit Tooling Specs</span>
@@ -108,12 +108,12 @@ const AssetMouldSpecs = () => {
                   onClick={() => setSearchParams({ id: m.id })}
                   className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
                     active
-                      ? 'bg-[#eef4ff] border-[#0b57d0]/40'
+                      ? 'bg-[#eef4ff] border-[#0c1bd6]/40'
                       : 'bg-[#f8fafc] border-[#edf1f7] hover:bg-white'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-[#0b57d0]">{m.id}</span>
+                    <span className="text-xs font-extrabold text-[#0c1bd6]">{m.id}</span>
                     <StatusBadge status={m.status} className="px-2 py-0.5 text-[10px]" />
                   </div>
                   <p className="text-xs font-bold text-[#0f172a] mt-1 truncate">{m.name}</p>
@@ -132,7 +132,7 @@ const AssetMouldSpecs = () => {
             <div className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#edf1f7]">
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-2xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center">
                     <Layers className="w-5 h-5" />
                   </div>
                   <div>
@@ -157,7 +157,7 @@ const AssetMouldSpecs = () => {
                     key={label}
                     className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#edf1f7] flex items-center gap-3"
                   >
-                    <div className="w-9 h-9 rounded-xl bg-white border border-[#edf1f7] text-[#0b57d0] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-white border border-[#edf1f7] text-[#0c1bd6] flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
@@ -283,7 +283,7 @@ const AssetMouldSpecs = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
             >
               Save Changes
             </button>

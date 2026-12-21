@@ -26,7 +26,7 @@ const TYPE_META = {
     Icon: AlertTriangle,
   },
   info: {
-    iconBg: 'bg-[#eef4ff] text-[#0b57d0]',
+    iconBg: 'bg-[#eef4ff] text-[#0c1bd6]',
     Icon: Info,
   },
 };
@@ -107,7 +107,7 @@ const NotificationBell = () => {
           setConfirmClear(false);
         }}
         aria-label="Notifications"
-        className="relative w-10 h-10 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] flex items-center justify-center transition-colors cursor-pointer"
+        className="relative w-10 h-10 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] flex items-center justify-center transition-colors cursor-pointer"
       >
         <Bell className="w-[18px] h-[18px]" />
         {unreadCount > 0 && (
@@ -126,7 +126,7 @@ const NotificationBell = () => {
                 Notifications
               </h3>
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-[#eef4ff] text-[#0b57d0] text-[10.5px] font-extrabold">
+                <span className="px-2 py-0.5 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-[10.5px] font-extrabold">
                   {unreadCount} unread
                 </span>
               )}
@@ -136,7 +136,7 @@ const NotificationBell = () => {
               <button
                 type="button"
                 onClick={markAllAsRead}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0b57d0] hover:text-[#0842a0] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0c1bd6] hover:text-[#07118c] cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>Mark all read</span>
@@ -151,7 +151,7 @@ const NotificationBell = () => {
               onClick={() => setFilterTab('all')}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 filterTab === 'all'
-                  ? 'bg-[#0b57d0] text-white'
+                  ? 'bg-[#0c1bd6] text-white'
                   : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa]'
               }`}
             >
@@ -162,7 +162,7 @@ const NotificationBell = () => {
               onClick={() => setFilterTab('unread')}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 filterTab === 'unread'
-                  ? 'bg-[#0b57d0] text-white'
+                  ? 'bg-[#0c1bd6] text-white'
                   : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa]'
               }`}
             >
@@ -212,7 +212,7 @@ const NotificationBell = () => {
                           {item.title}
                         </p>
                         {!item.read && (
-                          <span className="w-2 h-2 rounded-full bg-[#0b57d0] shrink-0 mt-1" />
+                          <span className="w-2 h-2 rounded-full bg-[#0c1bd6] shrink-0 mt-1" />
                         )}
                       </div>
                       <p className="text-[11.5px] font-medium text-[#475569] mt-0.5 leading-relaxed break-words">
@@ -223,7 +223,7 @@ const NotificationBell = () => {
                           {formatTimestamp(item.timestamp)}
                         </span>
                         {item.route && (
-                          <span className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#0b57d0]">
+                          <span className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#0c1bd6]">
                             <span>View</span>
                             <ArrowUpRight className="w-3 h-3" />
                           </span>

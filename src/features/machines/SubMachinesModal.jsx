@@ -13,7 +13,7 @@ import { useMachines } from '../../context/MachineContext';
 import { useNotifications } from '../../context/NotificationContext';
 
 const inputCls =
-  'w-full h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const emptySubForm = (machine = null) => ({
   MachineId: machine?.id ? String(machine.id) : '',
@@ -342,7 +342,7 @@ const SubMachinesModal = ({
               value={selectedSubCategory}
               onChange={(e) => setSelectedSubCategory(e.target.value)}
               aria-label="Filter by Sub-Category"
-              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             >
               <option value="">All Sub-Categories ({subCategories.length})</option>
               {subCategories.map((cat) => (
@@ -373,7 +373,7 @@ const SubMachinesModal = ({
               <button
                 type="button"
                 onClick={handleOpenAdd}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Sub-Machine</span>
@@ -556,7 +556,7 @@ const SubMachinesModal = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white font-bold cursor-pointer"
               >
                 {isSubmitting
                   ? 'Saving...'
@@ -572,7 +572,7 @@ const SubMachinesModal = ({
         <div className="border border-[#edf1f7] rounded-xl overflow-x-auto">
           {isLoading ? (
             <div className="py-10 flex items-center justify-center gap-2 text-[#64748b] font-semibold">
-              <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
               <span>Loading sub-machines...</span>
             </div>
           ) : subMachines.length === 0 ? (
@@ -620,7 +620,7 @@ const SubMachinesModal = ({
                         />
                       </td>
                     )}
-                    <td className="py-2.5 px-3 font-bold text-[#0b57d0]">
+                    <td className="py-2.5 px-3 font-bold text-[#0c1bd6]">
                       {sub.subCategory || '—'}
                     </td>
                     <td className="py-2.5 px-3 text-[#475569]">
@@ -644,7 +644,7 @@ const SubMachinesModal = ({
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(sub)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white font-bold cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                           <span>Edit</span>

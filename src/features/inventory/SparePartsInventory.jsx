@@ -464,7 +464,7 @@ const SparePartsInventory = () => {
       <section className="bg-white border border-[#e2e8f0] rounded-xl px-4 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-center gap-2 text-xs font-bold text-[#0f172a]">
-            <span className="w-1.5 h-4 rounded-full bg-[#0b57d0]" />
+            <span className="w-1.5 h-4 rounded-full bg-[#0c1bd6]" />
             <span>Stock Summary</span>
           </div>
 
@@ -570,8 +570,8 @@ const SparePartsInventory = () => {
             onClick={() => setActiveTab('parts')}
             className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'parts'
-                ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
-                : 'text-[#475569] hover:text-[#0b57d0] hover:bg-[#f3f6fb]'
+                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
             }`}
           >
             <span>Spare Parts List</span>
@@ -579,7 +579,7 @@ const SparePartsInventory = () => {
               className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${
                 activeTab === 'parts'
                   ? 'bg-white/20 text-white'
-                  : 'bg-[#eef4ff] text-[#0b57d0]'
+                  : 'bg-[#eef4ff] text-[#0c1bd6]'
               }`}
             >
               {partsWithStatus.length}
@@ -594,8 +594,8 @@ const SparePartsInventory = () => {
             }}
             className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'history'
-                ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
-                : 'text-[#475569] hover:text-[#0b57d0] hover:bg-[#f3f6fb]'
+                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -604,7 +604,7 @@ const SparePartsInventory = () => {
               className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${
                 activeTab === 'history'
                   ? 'bg-white/20 text-white'
-                  : 'bg-[#eef4ff] text-[#0b57d0]'
+                  : 'bg-[#eef4ff] text-[#0c1bd6]'
               }`}
             >
               {visibleTransactions.length}
@@ -625,7 +625,7 @@ const SparePartsInventory = () => {
             <RefreshCw
               className={`w-3.5 h-3.5 ${
                 isSparePartsLoading || isTransactionsLoading
-                  ? 'animate-spin text-[#0b57d0]'
+                  ? 'animate-spin text-[#0c1bd6]'
                   : ''
               }`}
             />
@@ -636,7 +636,7 @@ const SparePartsInventory = () => {
             <button
               type="button"
               onClick={handleOpenAddModal}
-              className="h-10 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Spare Part</span>
@@ -671,7 +671,7 @@ const SparePartsInventory = () => {
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                    className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
                   >
                     <option value="All Status">All Status</option>
                     {SPARE_PART_STATUSES.map((st) => (
@@ -686,7 +686,7 @@ const SparePartsInventory = () => {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+                className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset Filters</span>
@@ -705,7 +705,7 @@ const SparePartsInventory = () => {
                   Live inventory stock levels, thresholds, and availability status
                 </p>
               </div>
-              <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold self-start sm:self-auto">
+              <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold self-start sm:self-auto">
                 {filteredParts.length} Parts Listed
               </span>
             </div>
@@ -731,7 +731,7 @@ const SparePartsInventory = () => {
                         className="py-12 text-center text-xs font-semibold text-[#64748b]"
                       >
                         <div className="inline-flex items-center gap-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                          <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                           <span>Loading spare parts from server...</span>
                         </div>
                       </td>
@@ -743,7 +743,7 @@ const SparePartsInventory = () => {
                           key={part.partId}
                           className="hover:bg-[#f8fafc]/80 transition-colors"
                         >
-                          <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                          <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                             {part.partId}
                           </td>
                           <td className="py-3.5 px-4 font-semibold text-[#0f172a]">
@@ -773,7 +773,7 @@ const SparePartsInventory = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditModal(part)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                   <span>Edit</span>
@@ -845,7 +845,7 @@ const SparePartsInventory = () => {
 
           <div className="p-6 border-b border-[#f1f5f9] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start gap-2.5">
-              <History className="w-5 h-5 text-[#0b57d0] shrink-0 mt-0.5" />
+              <History className="w-5 h-5 text-[#0c1bd6] shrink-0 mt-0.5" />
               <div>
                 <h3 className="text-lg font-extrabold text-[#0f172a]">
                   Inventory Transaction History
@@ -870,7 +870,7 @@ const SparePartsInventory = () => {
               <select
                 value={txnPartFilter}
                 onChange={(e) => setTxnPartFilter(e.target.value)}
-                className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer max-w-[200px]"
+                className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer max-w-[200px]"
               >
                 <option value="All Parts">All Parts</option>
                 {spareParts.map((p) => (
@@ -882,7 +882,7 @@ const SparePartsInventory = () => {
               <select
                 value={txnTypeFilter}
                 onChange={(e) => setTxnTypeFilter(e.target.value)}
-                className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+                className="h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
                 <option value="All Types">All Types</option>
                 <option value="Stock In">Stock In</option>
@@ -916,7 +916,7 @@ const SparePartsInventory = () => {
                       className="py-12 text-center text-xs font-semibold text-[#64748b]"
                     >
                       <div className="inline-flex items-center gap-2">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#0b57d0]" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                         <span>Loading stock history from server...</span>
                       </div>
                     </td>
@@ -928,7 +928,7 @@ const SparePartsInventory = () => {
                         key={txn.transaction_id ?? txn.transactionId}
                         className="hover:bg-[#f8fafc]/80 transition-colors"
                       >
-                        <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                           {txn.transactionId}
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
@@ -1064,7 +1064,7 @@ const SparePartsInventory = () => {
                   setPartFormError('');
                 }}
                 placeholder="Enter spare part name..."
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] disabled:opacity-60"
               />
             </div>
           </div>
@@ -1085,7 +1085,7 @@ const SparePartsInventory = () => {
                   setPartForm({ ...partForm, availableStock: e.target.value });
                   setPartFormError('');
                 }}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] disabled:opacity-60"
               />
             </div>
 
@@ -1104,7 +1104,7 @@ const SparePartsInventory = () => {
                   setPartForm({ ...partForm, minStockLevel: e.target.value });
                   setPartFormError('');
                 }}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] disabled:opacity-60"
               />
             </div>
 
@@ -1123,7 +1123,7 @@ const SparePartsInventory = () => {
                   setPartForm({ ...partForm, maxStockLevel: e.target.value });
                   setPartFormError('');
                 }}
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:opacity-60"
+                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] disabled:opacity-60"
               />
             </div>
           </div>
@@ -1140,7 +1140,7 @@ const SparePartsInventory = () => {
                 setPartForm({ ...partForm, status: e.target.value });
                 setPartFormError('');
               }}
-              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer disabled:opacity-60"
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60"
             >
               {SPARE_PART_STATUSES.map((st) => (
                 <option key={st} value={st}>
@@ -1162,7 +1162,7 @@ const SparePartsInventory = () => {
             <button
               type="submit"
               disabled={isSavingPart}
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
             >
               {isSavingPart && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>
@@ -1257,7 +1257,7 @@ const SparePartsInventory = () => {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-[11px] font-bold text-[#0b57d0] bg-[#f1f5f9] px-2 py-0.5 rounded">
+                      <span className="font-mono text-[11px] font-bold text-[#0c1bd6] bg-[#f1f5f9] px-2 py-0.5 rounded">
                         #{part.partId}
                       </span>
                       <span className="font-semibold text-[#0f172a] truncate">
@@ -1307,7 +1307,7 @@ const SparePartsInventory = () => {
                       <button
                         type="button"
                         onClick={() => handleAcknowledgeAlerts([part])}
-                        className="text-[#0b57d0] hover:underline font-semibold cursor-pointer"
+                        className="text-[#0c1bd6] hover:underline font-semibold cursor-pointer"
                       >
                         Acknowledge
                       </button>

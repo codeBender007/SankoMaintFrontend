@@ -22,7 +22,7 @@ import { usePagination } from '../../../hooks/usePagination';
 import { MOULD_TYPES } from '../assetData';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const MouldDetails = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -81,7 +81,7 @@ const MouldDetails = () => {
         <button
           type="button"
           onClick={() => navigate('/assets/moulds')}
-          className="mt-4 px-4 py-2 rounded-xl bg-[#0b57d0] text-white text-xs font-bold cursor-pointer"
+          className="mt-4 px-4 py-2 rounded-xl bg-[#0c1bd6] text-white text-xs font-bold cursor-pointer"
         >
           Back to Moulds
         </button>
@@ -168,14 +168,14 @@ const MouldDetails = () => {
           <button
             type="button"
             onClick={() => navigate('/assets/moulds')}
-            className="p-2 rounded-xl bg-[#f3f6fb] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0b57d0] transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-[#f3f6fb] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0c1bd6] transition-colors cursor-pointer"
             title="Back to Moulds Management"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-extrabold text-[#0b57d0] bg-[#eef4ff] px-2.5 py-0.5 rounded-lg">
+              <span className="text-xs font-extrabold text-[#0c1bd6] bg-[#eef4ff] px-2.5 py-0.5 rounded-lg">
                 {mould.id}
               </span>
               <h2 className="text-lg sm:text-xl font-extrabold text-[#0f172a]">
@@ -197,7 +197,7 @@ const MouldDetails = () => {
           <select
             value={mould.id}
             onChange={(e) => setSearchParams({ id: e.target.value })}
-            className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+            className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
           >
             {MOULD_TYPES.map((group) => {
               const groupItems = moulds.filter(
@@ -221,7 +221,7 @@ const MouldDetails = () => {
       {/* 4 Tooling & Lifecycle KPI Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
             <RefreshCw className="w-6 h-6" />
           </div>
           <div>
@@ -292,7 +292,7 @@ const MouldDetails = () => {
                 Cavity layout, steel grade, dimensions, and compatible machine parameters
               </p>
             </div>
-            <Layers className="w-5 h-5 text-[#0b57d0]" />
+            <Layers className="w-5 h-5 text-[#0c1bd6]" />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -301,7 +301,7 @@ const MouldDetails = () => {
                 <p className="text-xs font-medium text-[#64748b]">{label}</p>
                 <p
                   className={`text-sm font-extrabold mt-1 ${
-                    label === 'Mould ID / Tool Code' ? 'text-[#0b57d0]' : 'text-[#0f172a]'
+                    label === 'Mould ID / Tool Code' ? 'text-[#0c1bd6]' : 'text-[#0f172a]'
                   }`}
                 >
                   {value || '—'}
@@ -330,7 +330,7 @@ const MouldDetails = () => {
               <button
                 type="button"
                 onClick={() => setIsShotsModalOpen(true)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Log Shots</span>
@@ -344,7 +344,7 @@ const MouldDetails = () => {
                   className="p-3.5 rounded-xl bg-[#f4f7fb] flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 text-[#0b57d0]" />
+                    <Icon className="w-4 h-4 text-[#0c1bd6]" />
                     <span className="text-xs font-semibold text-[#334155]">{label}</span>
                   </div>
                   <span
@@ -364,7 +364,7 @@ const MouldDetails = () => {
           <div className="mt-5 pt-4 border-t border-[#f1f5f9]">
             <div className="flex items-center justify-between text-xs font-bold mb-1.5">
               <span className="text-[#475569]">Tool Life Utilization</span>
-              <span className="text-[#0b57d0]">
+              <span className="text-[#0c1bd6]">
                 {(mould.totalShots || 0).toLocaleString()} /{' '}
                 {(mould.ratedLifeShots || 100000).toLocaleString()} shots ({lifeUsedPct}%)
               </span>
@@ -376,7 +376,7 @@ const MouldDetails = () => {
                     ? 'bg-[#dc2626]'
                     : lifeUsedPct >= 75
                     ? 'bg-[#ea580c]'
-                    : 'bg-[#0b57d0]'
+                    : 'bg-[#0c1bd6]'
                 }`}
                 style={{ width: `${lifeUsedPct}%` }}
               />
@@ -401,7 +401,7 @@ const MouldDetails = () => {
             <button
               type="button"
               onClick={() => setIsMaintModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
             >
               <Wrench className="w-3.5 h-3.5" />
               <span>Log Maintenance</span>
@@ -425,7 +425,7 @@ const MouldDetails = () => {
                     <td className="py-3.5 px-5 font-semibold text-[#0f172a] whitespace-nowrap">
                       {item.date}
                     </td>
-                    <td className="py-3.5 px-5 font-bold text-[#0b57d0] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
                       {item.category}
                     </td>
                     <td className="py-3.5 px-5 text-[#475569] max-w-xs">{item.title}</td>
@@ -468,7 +468,7 @@ const MouldDetails = () => {
             <button
               type="button"
               onClick={() => setIsMountModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
             >
               <Repeat className="w-3.5 h-3.5" />
               <span>Assign Press</span>
@@ -484,7 +484,7 @@ const MouldDetails = () => {
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-extrabold text-[#0b57d0]">
+                      <span className="text-xs font-extrabold text-[#0c1bd6]">
                         {asg.machineId}
                       </span>
                       <span className="text-xs font-bold text-[#0f172a]">
@@ -544,7 +544,7 @@ const MouldDetails = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
             >
               Add Shots
             </button>
@@ -620,7 +620,7 @@ const MouldDetails = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
             >
               Save Log
             </button>
@@ -689,7 +689,7 @@ const MouldDetails = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
             >
               Confirm Assignment
             </button>

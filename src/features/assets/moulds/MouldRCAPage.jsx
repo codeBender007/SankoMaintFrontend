@@ -34,9 +34,9 @@ import {
 } from '../assetData';
 
 const inputCls =
-  'w-full h-10 px-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:bg-[#f8fafc] disabled:text-[#475569]';
+  'w-full h-10 px-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] disabled:bg-[#f8fafc] disabled:text-[#475569]';
 const textareaCls =
-  'w-full p-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0] disabled:bg-[#f8fafc] disabled:text-[#475569]';
+  'w-full p-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] disabled:bg-[#f8fafc] disabled:text-[#475569]';
 
 const buildEmptyRca = (breakdown, nextRcaId, engineerName, engineerId) => ({
   rcaId: nextRcaId,
@@ -345,7 +345,7 @@ const MouldRCAPage = () => {
                   <button
                     type="button"
                     onClick={() => handleCreateForBreakdown(bd)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Create RCA</span>
@@ -369,7 +369,7 @@ const MouldRCAPage = () => {
                 Root Cause Analysis (5-Whys) &amp; CAPA linked to mould breakdown incidents
               </p>
             </div>
-            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold self-start sm:self-auto">
+            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold self-start sm:self-auto">
               {filteredRcas.length} RCA Records
             </span>
           </div>
@@ -386,7 +386,7 @@ const MouldRCAPage = () => {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Status">All Status</option>
               {MOULD_RCA_STATUSES.map((st) => (
@@ -399,7 +399,7 @@ const MouldRCAPage = () => {
             <select
               value={engineerFilter}
               onChange={(e) => setEngineerFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Engineers">All Engineers</option>
               {ENGINEER_OPTIONS.map((eng) => (
@@ -412,7 +412,7 @@ const MouldRCAPage = () => {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
               <option value="All Categories">All Root Cause Categories</option>
               {MOULD_RCA_CATEGORIES.map((c) => (
@@ -423,7 +423,7 @@ const MouldRCAPage = () => {
             </select>
 
             <div className="relative">
-              <Calendar className="w-3.5 h-3.5 text-[#0b57d0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Calendar className="w-3.5 h-3.5 text-[#0c1bd6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="date"
                 value={selectedDate}
@@ -441,7 +441,7 @@ const MouldRCAPage = () => {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -454,7 +454,7 @@ const MouldRCAPage = () => {
         <div className="overflow-x-auto">
           {isLoading ? (
             <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
+              <Loader2 className="w-5 h-5 animate-spin text-[#0c1bd6]" />
               <span>Loading mould RCA records...</span>
             </div>
           ) : (
@@ -482,7 +482,7 @@ const MouldRCAPage = () => {
                     (row.status === 'Draft' || row.status === 'Returned for Correction');
                   return (
                     <tr key={row.rcaId} className="hover:bg-[#f8fafc] transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                         {row.rcaId}
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-[#334155] whitespace-nowrap">
@@ -519,7 +519,7 @@ const MouldRCAPage = () => {
                         <button
                           type="button"
                           onClick={() => handleOpenRca(row)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                           {canEditRow ? (
                             <Edit3 className="w-3.5 h-3.5" />
@@ -586,7 +586,7 @@ const MouldRCAPage = () => {
 
             {!isEditableByEngineer && (
               <div className="p-3 rounded-xl bg-[#f8fafc] border border-[#d6deeb] text-[#475569] font-semibold flex items-center gap-2">
-                <Lock className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                <Lock className="w-4 h-4 text-[#0c1bd6] shrink-0" />
                 <span>
                   Technical RCA fields are read-only ({activeRca.status}).
                   {isReviewableByAdmin &&
@@ -598,7 +598,7 @@ const MouldRCAPage = () => {
             {/* Read-Only Linked Breakdown Information */}
             <div className="p-4 rounded-2xl bg-[#f8fafc] border border-[#edf1f7] space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0b57d0]">
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0c1bd6]">
                   Linked Mould Breakdown Details (Read-Only)
                 </h4>
                 <StatusBadge status={activeRca.status} showDot />
@@ -1095,14 +1095,14 @@ const MouldRCAPage = () => {
                   <button
                     type="button"
                     onClick={handleSaveDraft}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#eef4ff] text-[#0b57d0] font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#eef4ff] text-[#0c1bd6] font-bold cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>Save Draft</span>
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0b57d0] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0c1bd6] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Submit for Review</span>

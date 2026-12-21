@@ -20,7 +20,7 @@ import { usePagination } from '../../../hooks/usePagination';
 import { MOULD_STATUSES, MOULD_TYPES } from '../assetData';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const formatDate = (iso) =>
   iso
@@ -295,7 +295,7 @@ const MouldStatus = () => {
   const pillCls = (active) =>
     `px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
       active
-        ? 'bg-[#0b57d0] text-white shadow-xs'
+        ? 'bg-[#0c1bd6] text-white shadow-xs'
         : 'bg-[#f3f6fb] text-[#475569] hover:text-[#0f172a]'
     }`;
 
@@ -319,7 +319,7 @@ const MouldStatus = () => {
                 <button
                   type="button"
                   onClick={handleOpenAddModal}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Mould</span>
@@ -336,7 +336,7 @@ const MouldStatus = () => {
                 type="button"
                 onClick={() => setTypeFilter(type)}
                 className={pillCls(typeFilter === type).replace(
-                  'bg-[#0b57d0]',
+                  'bg-[#0c1bd6]',
                   'bg-[#0f172a]'
                 )}
               >
@@ -375,7 +375,7 @@ const MouldStatus = () => {
         <div className="overflow-x-auto">
           {isLoading ? (
             <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
+              <Loader2 className="w-5 h-5 animate-spin text-[#0c1bd6]" />
               <span>Loading mould master register...</span>
             </div>
           ) : (
@@ -403,7 +403,7 @@ const MouldStatus = () => {
                     <td className="py-3.5 px-5 text-[#64748b] font-semibold whitespace-nowrap">
                       {startItem + index}
                     </td>
-                    <td className="py-3.5 px-5 font-bold text-[#0b57d0] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
                       {mould.id}
                     </td>
                     <td className="py-3.5 px-5 font-semibold text-[#0f172a] whitespace-nowrap">
@@ -463,7 +463,7 @@ const MouldStatus = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenDetails(mould)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View Details</span>
@@ -663,7 +663,7 @@ const MouldStatus = () => {
                     key={m.id}
                     className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
                       checked
-                        ? 'bg-[#eef4ff] border-[#0b57d0]/40 text-[#0b57d0] font-bold'
+                        ? 'bg-[#eef4ff] border-[#0c1bd6]/40 text-[#0c1bd6] font-bold'
                         : 'bg-white border-[#edf1f7] text-[#334155] font-medium'
                     }`}
                   >
@@ -671,7 +671,7 @@ const MouldStatus = () => {
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleCompatibleMachine(m.id)}
-                      className="accent-[#0b57d0]"
+                      className="accent-[#0c1bd6]"
                     />
                     <span className="truncate">
                       {m.id} — {m.name}
@@ -689,7 +689,7 @@ const MouldStatus = () => {
               value={formData.remarks}
               onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
               placeholder="Optional tooling notes, maintenance observations, or storage instructions..."
-              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
             />
           </div>
 
@@ -703,7 +703,7 @@ const MouldStatus = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
             >
               {editingMouldId ? 'Save Changes' : 'Add Mould'}
             </button>

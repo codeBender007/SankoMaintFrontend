@@ -100,13 +100,13 @@ export const SAMPLE_LOW_STOCK_PARTS = [
 ];
 
 export const CHART_COLORS = {
-  primary: '#1d4ed8',
+  primary: '#0915ad',
   primarySoft: '#3b82f6',
   baseline: '#e2e8f0',
   slateMuted: '#94a3b8',
   emerald: '#059669',
   amber: '#d97706',
-  rose: '#e11d48',
+  rose: '#cbd5e1',
 };
 
 export const AXIS_TICK_STYLE = {
@@ -201,22 +201,6 @@ export const buildPmPerformanceSummary = (items = []) => {
 
   return { totalTasks, chartData };
 };
-
-// Temporary 12-month Machine Downtime sample dataset (replace with backend API data later)
-export const TEMP_SAMPLE_MONTHLY_DOWNTIME = [
-  { month: 'January', downtimeHours: 42 },
-  { month: 'February', downtimeHours: 35 },
-  { month: 'March', downtimeHours: 48 },
-  { month: 'April', downtimeHours: 30 },
-  { month: 'May', downtimeHours: 38 },
-  { month: 'June', downtimeHours: 25 },
-  { month: 'July', downtimeHours: 45 },
-  { month: 'August', downtimeHours: 32 },
-  { month: 'September', downtimeHours: 28 },
-  { month: 'October', downtimeHours: 40 },
-  { month: 'November', downtimeHours: 34 },
-  { month: 'December', downtimeHours: 22 },
-];
 
 // Temporary 12-month Production Performance (Target vs Actual) sample dataset (replace with backend API data later)
 export const TEMP_SAMPLE_MONTHLY_PRODUCTION_PERFORMANCE = [

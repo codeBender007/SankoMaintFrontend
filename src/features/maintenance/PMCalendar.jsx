@@ -199,26 +199,30 @@ const PMCalendar = () => {
     return Array.from(map.values());
   }, [machines]);
 
-  const canViewInspection = hasPermission('inspections.view');
-  const canViewPm = hasPermission('pm.view_calendar');
-  const canManageInspectionSchedules =
-    canViewInspection && hasPermission('inspections.manage_schedule');
-  const isInspectionTechnicianOnly =
-    canViewInspection &&
-    hasPermission('inspections.fill_submit') &&
-    !canManageInspectionSchedules;
+  const isAdminUser = normalizedRole === 'admin';
+  const isProductionEngineerUser = normalizedRole === 'production engineer';
+  const isEngineerUser = normalizedRole === 'engineer';
+  const isTechnicianUser = normalizedRole === 'technician';
 
-  const isAdminRole =
-    canViewPm &&
-    hasPermission('pm.review_checklist') &&
-    hasPermission('pm.approve_checklist');
-  const isEngineer =
-    canViewPm &&
-    (hasPermission('pm.schedule') ||
-      hasPermission('pm.edit_schedule') ||
-      isAdminRole);
-  const isPmTechnician =
-    canViewPm && hasPermission('pm.fill_checklist') && !isEngineer;
+  const canViewInspection =
+    !isTechnicianUser &&
+    (isAdminUser ||
+      isProductionEngineerUser ||
+      isEngineerUser ||
+      hasPermission('inspections.view'));
+  const canViewPm =
+    !isTechnicianUser &&
+    (isAdminUser ||
+      isProductionEngineerUser ||
+      isEngineerUser ||
+      hasPermission('pm.view_calendar'));
+  const canManageInspectionSchedules =
+    canViewInspection && (isAdminUser || isProductionEngineerUser);
+  const isInspectionTechnicianOnly = canViewInspection && isEngineerUser;
+
+  const isAdminRole = canViewPm && isAdminUser;
+  const isEngineer = canViewPm && (isAdminUser || isProductionEngineerUser);
+  const isPmTechnician = canViewPm && isEngineerUser;
 
   // Default to current month & year
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
@@ -238,6 +242,7 @@ const PMCalendar = () => {
   const setActiveModuleTab = (tabId) => {
     setSearchParams({ tab: tabId }, { replace: true });
   };
+
 
   const isInspectionTab = activeModuleTab === 'inspection';
   const isPmTab = activeModuleTab === 'pm';
@@ -613,8 +618,9 @@ const PMCalendar = () => {
   const handleAddPmSubmit = (e) => {
     e.preventDefault();
     if (!isPmTab || !isEngineer) return;
-    if (!formData.scheduledDate || !formData.machineId || !formData.assignedTechnician) {
-      setScheduleError('Please select Scheduled Date, Machine, and Technician.');
+    const resolvedEngineerName = String(formData.engineer || '').trim();
+    if (!formData.scheduledDate || !formData.machineId || !resolvedEngineerName) {
+      setScheduleError('Please select Scheduled Date, Machine, and Assigned Engineer.');
       return;
     }
     if (!frequencyOptions.includes(formData.frequency)) {
@@ -630,17 +636,8 @@ const PMCalendar = () => {
     }, 410);
     const nextNumber = maxNum + 1;
 
-    const resolvedEngineerName = isLoggedInEngineer
-      ? loggedInEngineerName
-      : formData.engineer;
     const resolvedEngineerObj = engineerOptions.find(
       (eng) => eng.name === resolvedEngineerName
-    );
-
-    const resolvedTechObj = technicianOptions.find(
-      (tech) =>
-        tech.name.toLowerCase() ===
-        String(formData.assignedTechnician || '').trim().toLowerCase()
     );
 
     const newTask = {
@@ -652,12 +649,10 @@ const PMCalendar = () => {
       scheduledDate: formData.scheduledDate,
       scheduledTime: formData.scheduledTime,
       engineer: resolvedEngineerName,
-      engineerId: isLoggedInEngineer
-        ? loggedInEngineerId
-        : resolvedEngineerObj?.id || null,
-      assignedTechnician: formData.assignedTechnician,
-      assignedTechnicianId: resolvedTechObj?.id || null,
-      assignedTechnicianCode: resolvedTechObj?.employeeCode || '',
+      engineerId: resolvedEngineerObj?.id || null,
+      assignedTechnician: resolvedEngineerName,
+      assignedTechnicianId: resolvedEngineerObj?.id || null,
+      assignedTechnicianCode: resolvedEngineerObj?.employeeCode || '',
       status: 'Scheduled',
       notes: formData.notes.trim(),
     };
@@ -708,17 +703,13 @@ const PMCalendar = () => {
       return;
     }
 
-    const resolvedEngineerName = isLoggedInEngineer
-      ? loggedInEngineerName
-      : editScheduleForm.engineer;
+    const resolvedEngineerName = String(editScheduleForm.engineer || '').trim();
+    if (!resolvedEngineerName) {
+      setScheduleError('Please select an Assigned Engineer.');
+      return;
+    }
     const resolvedEngineerObj = engineerOptions.find(
       (eng) => eng.name === resolvedEngineerName
-    );
-
-    const resolvedTechObj = technicianOptions.find(
-      (tech) =>
-        tech.name.toLowerCase() ===
-        String(editScheduleForm.assignedTechnician || '').trim().toLowerCase()
     );
 
     const result = updatePmTask(selectedTask.pmId, {
@@ -726,12 +717,10 @@ const PMCalendar = () => {
       scheduledTime: editScheduleForm.scheduledTime,
       frequency: editScheduleForm.frequency,
       engineer: resolvedEngineerName,
-      engineerId: isLoggedInEngineer
-        ? loggedInEngineerId
-        : resolvedEngineerObj?.id || null,
-      assignedTechnician: editScheduleForm.assignedTechnician,
-      assignedTechnicianId: resolvedTechObj?.id || null,
-      assignedTechnicianCode: resolvedTechObj?.employeeCode || '',
+      engineerId: resolvedEngineerObj?.id || null,
+      assignedTechnician: resolvedEngineerName,
+      assignedTechnicianId: resolvedEngineerObj?.id || null,
+      assignedTechnicianCode: resolvedEngineerObj?.employeeCode || '',
       notes: editScheduleForm.notes.trim(),
     });
     if (result && !result.ok) {
@@ -838,11 +827,10 @@ const PMCalendar = () => {
             )}
 
             <span
-              className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-                isInspectionTab
-                  ? 'bg-[#eef4ff] text-[#0b57d0]'
-                  : 'bg-[#e8f8ef] text-[#15803d]'
-              }`}
+              className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${isInspectionTab
+                ? 'bg-[#eef4ff] text-[#0b57d0]'
+                : 'bg-[#e8f8ef] text-[#15803d]'
+                }`}
             >
               {isInspectionTab
                 ? 'Machine Inspection Schedules (Daily / Weekly / Monthly)'
@@ -1239,80 +1227,37 @@ const PMCalendar = () => {
 
             <div>
               <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-                Assign Technician *
+                Assign To (Engineer) *
               </label>
               <select
                 required
-                value={formData.assignedTechnician}
+                value={formData.engineer}
                 onChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,
+                    engineer: e.target.value,
                     assignedTechnician: e.target.value,
                   }))
                 }
+                disabled={isLoadingEngineers && engineerOptions.length === 0}
                 className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
               >
-                {technicianOptions.map((tech) => (
-                  <option key={tech.name} value={tech.name}>
-                    {tech.name}
-                    {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
+                <option value="">
+                  {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
+                </option>
+                {engineerOptions.map((eng) => (
+                  <option key={eng.name} value={eng.name}>
+                    {eng.name}
+                    {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-              Assign Engineer
-            </label>
-            {isLoggedInEngineer ? (
-              <>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={
-                    loggedInEngineerCode
-                      ? `${loggedInEngineerName} (${loggedInEngineerCode})`
-                      : loggedInEngineerName
-                  }
-                  className="w-full h-10 px-3 bg-[#f1f5f9] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#475569] cursor-not-allowed"
-                />
+              {engineerLoadNote && (
                 <p className="mt-1 text-[11px] font-medium text-[#64748b]">
-                  Auto-assigned to logged-in Engineer.
+                  {engineerLoadNote}
                 </p>
-              </>
-            ) : (
-              <>
-                <select
-                  value={formData.engineer}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      engineer: e.target.value,
-                    }))
-                  }
-                  disabled={isLoadingEngineers && engineerOptions.length === 0}
-                  className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-                >
-                  <option value="">
-                    {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
-                  </option>
-                  {engineerOptions.map((eng) => (
-                    <option key={eng.name} value={eng.name}>
-                      {eng.name}
-                      {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
-                    </option>
-                  ))}
-                </select>
-                {engineerLoadNote && (
-                  <p className="mt-1 text-[11px] font-medium text-[#64748b]">
-                    {engineerLoadNote}
-                  </p>
-                )}
-              </>
-            )}
+              )}
+            </div>
           </div>
 
           <div>
@@ -1534,79 +1479,37 @@ const PMCalendar = () => {
                 </div>
                 <div>
                   <label className="block font-bold text-[#334155] mb-1.5">
-                    Assigned Technician *
+                    Assign To (Engineer) *
                   </label>
                   <select
-                    value={editScheduleForm.assignedTechnician}
+                    required
+                    value={editScheduleForm.engineer}
                     onChange={(e) =>
                       setEditScheduleForm((prev) => ({
                         ...prev,
+                        engineer: e.target.value,
                         assignedTechnician: e.target.value,
                       }))
                     }
+                    disabled={isLoadingEngineers && engineerOptions.length === 0}
                     className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a]"
                   >
-                    {technicianOptions.map((tech) => (
-                      <option key={tech.name} value={tech.name}>
-                        {tech.name}
-                        {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
+                    <option value="">
+                      {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
+                    </option>
+                    {engineerOptions.map((eng) => (
+                      <option key={eng.name} value={eng.name}>
+                        {eng.name}
+                        {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
                       </option>
                     ))}
                   </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-[#334155] mb-1.5">
-                  Assigned Engineer
-                </label>
-                {isLoggedInEngineer ? (
-                  <>
-                    <input
-                      type="text"
-                      readOnly
-                      disabled
-                      value={
-                        loggedInEngineerCode
-                          ? `${loggedInEngineerName} (${loggedInEngineerCode})`
-                          : loggedInEngineerName
-                      }
-                      className="w-full h-10 px-3 bg-[#f1f5f9] border border-[#d6deeb] rounded-xl font-bold text-[#475569] cursor-not-allowed"
-                    />
+                  {engineerLoadNote && (
                     <p className="mt-1 text-[11px] font-medium text-[#64748b]">
-                      Auto-assigned to logged-in Engineer.
+                      {engineerLoadNote}
                     </p>
-                  </>
-                ) : (
-                  <>
-                    <select
-                      value={editScheduleForm.engineer}
-                      onChange={(e) =>
-                        setEditScheduleForm((prev) => ({
-                          ...prev,
-                          engineer: e.target.value,
-                        }))
-                      }
-                      disabled={isLoadingEngineers && engineerOptions.length === 0}
-                      className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a]"
-                    >
-                      <option value="">
-                        {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
-                      </option>
-                      {engineerOptions.map((eng) => (
-                        <option key={eng.name} value={eng.name}>
-                          {eng.name}
-                          {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                    {engineerLoadNote && (
-                      <p className="mt-1 text-[11px] font-medium text-[#64748b]">
-                        {engineerLoadNote}
-                      </p>
-                    )}
-                  </>
-                )}
+                  )}
+                </div>
               </div>
 
               <div>

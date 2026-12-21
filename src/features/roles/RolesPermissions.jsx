@@ -53,8 +53,8 @@ const roleAccentStyle = (roleName) => {
   switch (roleName) {
     case 'Admin':
       return {
-        iconBg: 'bg-[#eef4ff] text-[#0b57d0]',
-        badge: 'bg-[#eef4ff] text-[#0b57d0]',
+        iconBg: 'bg-[#eef4ff] text-[#0c1bd6]',
+        badge: 'bg-[#eef4ff] text-[#0c1bd6]',
       };
     case 'Engineer':
       return {
@@ -515,15 +515,15 @@ const RolesPermissions = () => {
                   className="flex items-center gap-2 text-left cursor-pointer"
                 >
                   {isModExpanded ? (
-                    <ChevronDown className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-[#0c1bd6] shrink-0" />
                   ) : (
-                    <ChevronRight className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#0c1bd6] shrink-0" />
                   )}
-                  <Layers className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                  <Layers className="w-4 h-4 text-[#0c1bd6] shrink-0" />
                   <span className="text-xs sm:text-[13px] font-extrabold text-[#0f172a]">
                     {mod.name}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#dbe4f0] text-[#0b57d0] text-[10.5px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#dbe4f0] text-[#0c1bd6] text-[10.5px] font-bold">
                     {enabledInMod} / {modKeys.length}
                   </span>
                 </button>
@@ -533,7 +533,7 @@ const RolesPermissions = () => {
                     type="button"
                     disabled={isSaving || isLoadingEditRole}
                     onClick={() => handleToggleModuleAll(mod.permissions)}
-                    className="text-[11px] font-bold text-[#0b57d0] hover:text-[#0947ab] disabled:opacity-50 cursor-pointer disabled:cursor-default shrink-0"
+                    className="text-[11px] font-bold text-[#0c1bd6] hover:text-[#0915ad] disabled:opacity-50 cursor-pointer disabled:cursor-default shrink-0"
                   >
                     {allModToggleableEnabled ? 'Unselect All' : 'Select All'}
                   </button>
@@ -593,7 +593,7 @@ const RolesPermissions = () => {
                               onClick={() =>
                                 handleToggleModuleAll(page.permissions)
                               }
-                              className="text-[11px] font-bold text-[#0b57d0] hover:text-[#0947ab] disabled:opacity-50 cursor-pointer disabled:cursor-default shrink-0"
+                              className="text-[11px] font-bold text-[#0c1bd6] hover:text-[#0915ad] disabled:opacity-50 cursor-pointer disabled:cursor-default shrink-0"
                             >
                               {allPageToggleableEnabled
                                 ? 'Unselect Page'
@@ -620,9 +620,9 @@ const RolesPermissions = () => {
                                 <label
                                   key={perm.key}
                                   className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${isChecked
-                                    ? 'bg-[#eef4ff]/50 border-[#0b57d0]/30 text-[#0f172a]'
+                                    ? 'bg-[#eef4ff]/50 border-[#0c1bd6]/30 text-[#0f172a]'
                                     : 'bg-white border-[#edf1f7] text-[#64748b]'
-                                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer hover:border-[#0b57d0]/50'}`}
+                                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer hover:border-[#0c1bd6]/50'}`}
                                 >
                                   <input
                                     type="checkbox"
@@ -631,14 +631,14 @@ const RolesPermissions = () => {
                                     onChange={() =>
                                       handleTogglePermission(perm.key)
                                     }
-                                    className="w-4 h-4 rounded border-[#cbd5e1] text-[#0b57d0] focus:ring-[#0b57d0]/20 disabled:opacity-75 cursor-pointer disabled:cursor-default"
+                                    className="w-4 h-4 rounded border-[#cbd5e1] text-[#0c1bd6] focus:ring-[#0c1bd6]/20 disabled:opacity-75 cursor-pointer disabled:cursor-default"
                                   />
                                   <span className="leading-tight flex-1">
                                     {perm.label}
                                   </span>
                                   {isKeyLocked && (
                                     <Lock
-                                      className="w-3 h-3 text-[#0b57d0] shrink-0"
+                                      className="w-3 h-3 text-[#0c1bd6] shrink-0"
                                       title="Essential Admin permission"
                                     />
                                   )}
@@ -686,7 +686,7 @@ const RolesPermissions = () => {
           type="button"
           onClick={handleOpenAddModal}
           disabled={isLoading || Boolean(pageError)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Role</span>
@@ -696,7 +696,7 @@ const RolesPermissions = () => {
       {/* Loading / Error / Empty / Role Cards Grid */}
       {isLoading ? (
         <section className="bg-white rounded-2xl border border-[#edf1f7] p-10 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col items-center justify-center gap-3 text-xs text-[#64748b]">
-          <Loader2 className="w-6 h-6 text-[#0b57d0] animate-spin" />
+          <Loader2 className="w-6 h-6 text-[#0c1bd6] animate-spin" />
           <span className="font-semibold">
             Loading roles and permission catalog...
           </span>
@@ -719,7 +719,7 @@ const RolesPermissions = () => {
           <button
             type="button"
             onClick={handleRetryLoad}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry</span>
@@ -763,7 +763,7 @@ const RolesPermissions = () => {
 
                     <div className="flex items-center gap-1.5">
                       {role.isProtected ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-[10.5px] font-bold">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-[10.5px] font-bold">
                           <Lock className="w-3 h-3" />
                           {totalPerms > 0 &&
                             role.permissions.length === totalPerms
@@ -798,7 +798,7 @@ const RolesPermissions = () => {
 
                   <div className="pt-2 border-t border-[#f1f5f9] flex items-center justify-between text-xs">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-[#475569]">
-                      <Users className="w-3.5 h-3.5 text-[#0b57d0]" />
+                      <Users className="w-3.5 h-3.5 text-[#0c1bd6]" />
                       <span>
                         {assignedUsers} Assigned{' '}
                         {assignedUsers === 1 ? 'User' : 'Users'}
@@ -824,7 +824,7 @@ const RolesPermissions = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenEditModal(role)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Edit Role</span>
@@ -873,7 +873,7 @@ const RolesPermissions = () => {
           </div>
 
           <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
-            <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#eef4ff] text-[#0b57d0] font-bold text-[11px]">
+            <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#eef4ff] text-[#0c1bd6] font-bold text-[11px]">
               Step 3 • Governance &amp; Closure
             </span>
             <h4 className="font-extrabold text-[#0f172a] mt-2">
@@ -923,14 +923,14 @@ const RolesPermissions = () => {
                   handleCloseViewModal();
                   handleOpenEditModal(target);
                 }}
-                className="px-4 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
               >
                 Edit Role
               </button>
               <button
                 type="button"
                 onClick={handleCloseViewModal}
-                className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -952,7 +952,7 @@ const RolesPermissions = () => {
 
             {isLoadingViewRole ? (
               <div className="py-10 flex items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
-                <Loader2 className="w-4 h-4 text-[#0b57d0] animate-spin" />
+                <Loader2 className="w-4 h-4 text-[#0c1bd6] animate-spin" />
                 <span>Refreshing role permissions...</span>
               </div>
             ) : (
@@ -994,7 +994,7 @@ const RolesPermissions = () => {
             )}
 
             {isEditingProtected && (
-              <div className="p-3.5 rounded-xl bg-[#eef4ff] border border-[#dce7ff] text-[#0b57d0] font-semibold flex items-center gap-2.5">
+              <div className="p-3.5 rounded-xl bg-[#eef4ff] border border-[#dce7ff] text-[#0c1bd6] font-semibold flex items-center gap-2.5">
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>
                   This protected Admin role cannot be renamed or deleted, and its essential administration permissions remain locked.
@@ -1004,7 +1004,7 @@ const RolesPermissions = () => {
 
             {isEditingDefault && !isEditingProtected && (
               <div className="p-3.5 rounded-xl bg-[#f3f6fb] border border-[#e2e8f0] text-[#475569] font-semibold flex items-center gap-2.5">
-                <Lock className="w-4 h-4 shrink-0 text-[#0b57d0]" />
+                <Lock className="w-4 h-4 shrink-0 text-[#0c1bd6]" />
                 <span>
                   Default system roles cannot be renamed or deleted, but their description and permissions can be updated.
                 </span>
@@ -1025,7 +1025,7 @@ const RolesPermissions = () => {
                     setRoleForm({ ...roleForm, name: e.target.value })
                   }
                   placeholder="e.g. Shift Supervisor"
-                  className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
+                  className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0c1bd6]"
                 />
               </div>
 
@@ -1042,7 +1042,7 @@ const RolesPermissions = () => {
                     setRoleForm({ ...roleForm, description: e.target.value })
                   }
                   placeholder="Short summary of this role's responsibilities..."
-                  className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
+                  className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0c1bd6]"
                 />
               </div>
             </div>
@@ -1052,14 +1052,14 @@ const RolesPermissions = () => {
                 <h4 className="text-xs font-extrabold text-[#0f172a] uppercase tracking-wider">
                   Module Permission Matrix
                 </h4>
-                <span className="text-xs font-bold text-[#0b57d0]">
+                <span className="text-xs font-bold text-[#0c1bd6]">
                   {roleForm.permissions.length} / {totalPermissions} Selected
                 </span>
               </div>
 
               {isLoadingEditRole ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
-                  <Loader2 className="w-4 h-4 text-[#0b57d0] animate-spin" />
+                  <Loader2 className="w-4 h-4 text-[#0c1bd6] animate-spin" />
                   <span>Loading latest role permissions...</span>
                 </div>
               ) : (
@@ -1086,7 +1086,7 @@ const RolesPermissions = () => {
             <button
               type="submit"
               disabled={isSaving || isLoadingEditRole}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed"
             >
               {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>
@@ -1142,7 +1142,7 @@ const RolesPermissions = () => {
               type="button"
               disabled={isSaving}
               onClick={handleConfirmSaveEdit}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer disabled:cursor-not-allowed"
             >
               {isSaving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

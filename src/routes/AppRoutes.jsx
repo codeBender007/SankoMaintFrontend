@@ -30,7 +30,13 @@ import MouldBreakdownPage from '../features/assets/moulds/MouldBreakdownPage';
 import MouldRCAPage from '../features/assets/moulds/MouldRCAPage';
 
 // Route-level permission guard driven by backend permissions in AuthContext
-const PermissionRoute = ({ permission, anyPermissions, excludedRoles, children }) => {
+const PermissionRoute = ({
+  permission,
+  anyPermissions,
+  allowedRoles,
+  excludedRoles,
+  children,
+}) => {
   const { activeRole, hasPermission } = useAuth();
   const navigate = useNavigate();
 
@@ -38,12 +44,16 @@ const PermissionRoute = ({ permission, anyPermissions, excludedRoles, children }
   const isRoleExcluded =
     Array.isArray(excludedRoles) &&
     excludedRoles.some((r) => String(r).trim().toLowerCase() === normalizedRole);
+  const isRoleAllowed =
+    Array.isArray(allowedRoles) &&
+    allowedRoles.some((r) => String(r).trim().toLowerCase() === normalizedRole);
 
   const isAllowed =
     !isRoleExcluded &&
-    (Array.isArray(anyPermissions) && anyPermissions.length > 0
-      ? anyPermissions.some((key) => hasPermission(key))
-      : hasPermission(permission));
+    (isRoleAllowed ||
+      (Array.isArray(anyPermissions) && anyPermissions.length > 0
+        ? anyPermissions.some((key) => hasPermission(key))
+        : hasPermission(permission)));
 
   if (isAllowed) {
     return children;
@@ -63,7 +73,7 @@ const PermissionRoute = ({ permission, anyPermissions, excludedRoles, children }
       <button
         type="button"
         onClick={() => navigate('/dashboard')}
-        className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+        className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to Dashboard</span>
@@ -168,7 +178,11 @@ const AppRoutes = () => (
         <Route
           path="/machines/inspection-schedule"
           element={
-            <PermissionRoute permission="inspections.view">
+            <PermissionRoute
+              permission="inspections.view"
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <Navigate to="/pm/calendar?tab=inspection" replace />
             </PermissionRoute>
           }
@@ -176,7 +190,11 @@ const AppRoutes = () => (
         <Route
           path="/machines/checksheet"
           element={
-            <PermissionRoute permission="inspections.view">
+            <PermissionRoute
+              permission="inspections.view"
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <DailyChecksheet />
             </PermissionRoute>
           }
@@ -184,7 +202,11 @@ const AppRoutes = () => (
         <Route
           path="/machines/inspection-history"
           element={
-            <PermissionRoute permission="inspections.view">
+            <PermissionRoute
+              permission="inspections.view"
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <InspectionHistoryRedirect />
             </PermissionRoute>
           }
@@ -192,7 +214,11 @@ const AppRoutes = () => (
         <Route
           path="/machines/pm-checksheet"
           element={
-            <PermissionRoute permission="machines.view_status">
+            <PermissionRoute
+              permission="pm.view_calendar"
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <PMChecksheet />
             </PermissionRoute>
           }
@@ -254,7 +280,11 @@ const AppRoutes = () => (
         <Route
           path="/pm/calendar"
           element={
-            <PermissionRoute anyPermissions={['pm.view_calendar', 'inspections.view']}>
+            <PermissionRoute
+              anyPermissions={['pm.view_calendar', 'inspections.view']}
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <PMCalendar />
             </PermissionRoute>
           }
@@ -262,7 +292,11 @@ const AppRoutes = () => (
         <Route
           path="/pm/checklist"
           element={
-            <PermissionRoute permission="pm.view_calendar">
+            <PermissionRoute
+              permission="pm.view_calendar"
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <PMChecksheet />
             </PermissionRoute>
           }
@@ -270,7 +304,11 @@ const AppRoutes = () => (
         <Route
           path="/maintenance/history"
           element={
-            <PermissionRoute anyPermissions={['inspections.view', 'pm.view_history']}>
+            <PermissionRoute
+              anyPermissions={['inspections.view', 'pm.view_history']}
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <MaintenanceHistory />
             </PermissionRoute>
           }
@@ -278,7 +316,11 @@ const AppRoutes = () => (
         <Route
           path="/pm/history"
           element={
-            <PermissionRoute permission="pm.view_history">
+            <PermissionRoute
+              permission="pm.view_history"
+              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
+              excludedRoles={['Technician']}
+            >
               <Navigate to="/maintenance/history?tab=pm" replace />
             </PermissionRoute>
           }

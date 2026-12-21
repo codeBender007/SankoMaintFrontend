@@ -18,7 +18,7 @@
 // import { SHIFTS } from '../assetData';
 
 // const inputCls =
-//   'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+//   'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 // const AssetMachineDowntime = () => {
 //   const { machines, machineDowntimeLogs, addMachineDowntimeLog } = useAssets();
@@ -109,7 +109,7 @@
 //         <button
 //           type="button"
 //           onClick={() => setIsModalOpen(true)}
-//           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer shrink-0"
+//           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer shrink-0"
 //         >
 //           <Plus className="w-4 h-4" />
 //           <span>Log Shift / Downtime</span>
@@ -122,7 +122,7 @@
 //           value={`${avgOee}%`}
 //           support="Across logged shifts"
 //           icon={BarChart3}
-//           iconBg="bg-[#eef4ff] text-[#0b57d0]"
+//           iconBg="bg-[#eef4ff] text-[#0c1bd6]"
 //         />
 //         <SummaryCard
 //           title="Total Runtime"
@@ -159,7 +159,7 @@
 //               <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} />
 //               <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
 //               <Tooltip />
-//               <Bar dataKey="Runtime" fill="#0b57d0" radius={[6, 6, 0, 0]} />
+//               <Bar dataKey="Runtime" fill="#0c1bd6" radius={[6, 6, 0, 0]} />
 //               <Bar dataKey="Downtime" fill="#ef4444" radius={[6, 6, 0, 0]} />
 //             </BarChart>
 //           </ResponsiveContainer>
@@ -178,7 +178,7 @@
 //           <select
 //             value={shiftFilter}
 //             onChange={(e) => setShiftFilter(e.target.value)}
-//             className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+//             className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
 //           >
 //             <option value="All">All Shifts</option>
 //             {SHIFTS.map((s) => (
@@ -205,7 +205,7 @@
 //             <tbody className="divide-y divide-[#edf1f7] text-xs">
 //               {pagination.paginatedData.map((d) => (
 //                 <tr key={d.id} className="hover:bg-[#f8fafc]/80">
-//                   <td className="py-3.5 px-4 font-bold text-[#0b57d0]">{d.id}</td>
+//                   <td className="py-3.5 px-4 font-bold text-[#0c1bd6]">{d.id}</td>
 //                   <td className="py-3.5 px-4">
 //                     <div className="font-bold text-[#0f172a]">{d.machineId}</div>
 //                     <div className="text-[11px] text-[#64748b]">{d.machineName}</div>
@@ -345,7 +345,7 @@
 //             </button>
 //             <button
 //               type="submit"
-//               className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+//               className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
 //             >
 //               Save Entry
 //             </button>

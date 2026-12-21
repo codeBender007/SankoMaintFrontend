@@ -9,7 +9,7 @@ import Modal from '../../../components/common/Modal';
 import { usePagination } from '../../../hooks/usePagination';
 
 const inputCls =
-  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
+  'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
 
 const TABS = ['All', 'Preventive Cleaning', 'Inspection', 'Refurbishment'];
 
@@ -91,7 +91,7 @@ const AssetMouldMaintenance = () => {
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] cursor-pointer shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Log Refurb / Cleaning</span>
@@ -104,7 +104,7 @@ const AssetMouldMaintenance = () => {
           value={scheduledCount}
           support="Upcoming cleanings & PMs"
           icon={Calendar}
-          iconBg="bg-[#eef4ff] text-[#0b57d0]"
+          iconBg="bg-[#eef4ff] text-[#0c1bd6]"
         />
         <SummaryCard
           title="In Refurbishment"
@@ -139,7 +139,7 @@ const AssetMouldMaintenance = () => {
                 onClick={() => setActiveTab(tab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   activeTab === tab
-                    ? 'bg-white text-[#0b57d0] shadow-2xs'
+                    ? 'bg-white text-[#0c1bd6] shadow-2xs'
                     : 'text-[#64748b] hover:text-[#0f172a]'
                 }`}
               >
@@ -181,7 +181,7 @@ const AssetMouldMaintenance = () => {
               ) : (
                 pagination.paginatedData.map((item) => (
                   <tr key={item.id} className="hover:bg-[#f8fafc]/80">
-                    <td className="py-3.5 px-4 font-bold text-[#0b57d0] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
                       {item.id}
                     </td>
                     <td className="py-3.5 px-4">
@@ -332,7 +332,7 @@ const AssetMouldMaintenance = () => {
               rows={2}
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+              className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
               placeholder="Observations, parts replaced, or surface checks..."
             />
           </div>
@@ -347,7 +347,7 @@ const AssetMouldMaintenance = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#0b57d0] text-white font-bold cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#0c1bd6] text-white font-bold cursor-pointer"
             >
               Save Log
             </button>

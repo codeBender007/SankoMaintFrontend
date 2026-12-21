@@ -231,7 +231,7 @@ const PMChecksheet = () => {
     adminApproveClosePmChecklist,
   } = useMaintenance();
   const { machines } = useMachines();
-  const { user, hasPermission } = useAuth();
+  const { activeRole, user, hasPermission } = useAuth();
 
   const [standaloneSheet, setStandaloneSheet] = useState(EMPTY_PM_SHEET);
   const [manualResultByPm, setManualResultByPm] = useState({});
@@ -250,14 +250,17 @@ const PMChecksheet = () => {
     ? machines.find((m) => m.id === pmRecord.machineId) || null
     : null;
 
-  const isTechnician =
-    hasPermission('pm.fill_checklist') && hasPermission('pm.submit_checklist');
+  const normRole = String(activeRole || user?.role || user?.roleName || '')
+    .trim()
+    .toLowerCase();
+  // Step 2: Assigned Engineer fills & submits PM checksheet
+  const isTechnician = normRole === 'engineer';
+  // Step 4: Admin performs final approval & closure
   const isAdmin =
-    hasPermission('pm.review_checklist') &&
-    hasPermission('pm.approve_checklist');
-  const isEngineer =
-    (hasPermission('pm.schedule') || hasPermission('pm.edit_schedule')) &&
-    !isAdmin;
+    normRole === 'admin' ||
+    (hasPermission('pm.review_checklist') && hasPermission('pm.approve_checklist'));
+  // Step 3: Production Engineer reviews submitted PM checksheet (Pass / Fail)
+  const isEngineer = normRole === 'production engineer';
 
   const hasExactTechChecklists =
     isTechnician &&
@@ -608,12 +611,12 @@ const PMChecksheet = () => {
             <button
               type="button"
               onClick={() => navigate('/pm/calendar')}
-              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>PM Calendar</span>
             </button>
-            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
+            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
               {pmRecord.pmId}
             </span>
             <StatusBadge
@@ -674,7 +677,7 @@ const PMChecksheet = () => {
                 <button
                   type="button"
                   onClick={handleClearSheet}
-                  className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Clear</span>
@@ -690,7 +693,7 @@ const PMChecksheet = () => {
                 <button
                   type="button"
                   onClick={handleRequestSubmit}
-                  className="h-9 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                  className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Submit Checksheet</span>
@@ -706,7 +709,7 @@ const PMChecksheet = () => {
             <button
               type="button"
               onClick={() => window.print()}
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -720,7 +723,7 @@ const PMChecksheet = () => {
             <button
               type="button"
               onClick={handleClearSheet}
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0b57d0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Clear Sheet</span>
@@ -734,7 +737,7 @@ const PMChecksheet = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 px-3.5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print Checksheet</span>
@@ -749,7 +752,7 @@ const PMChecksheet = () => {
             ? 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
             : actionBanner.tone === 'red'
               ? 'bg-[#feeceb] border-[#fecaca] text-[#b91c1c]'
-              : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0b57d0]'
+              : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0c1bd6]'
             }`}
         >
           {actionBanner.tone === 'red' ? (
@@ -893,7 +896,7 @@ const PMChecksheet = () => {
                     }
                     className={`border border-[#1e293b] px-1 py-1 text-center align-middle font-medium transition-colors ${isEditable ? 'cursor-pointer' : ''
                       } ${sheet.selectedMonth === m
-                        ? 'bg-[#eef4ff] font-bold text-[#0b57d0]'
+                        ? 'bg-[#eef4ff] font-bold text-[#0c1bd6]'
                         : isEditable
                           ? 'hover:bg-[#f8fafc]'
                           : ''
@@ -954,7 +957,7 @@ const PMChecksheet = () => {
                     }
                     className={`border border-[#1e293b] px-1 py-1 text-center align-middle font-medium transition-colors ${isEditable ? 'cursor-pointer' : ''
                       } ${sheet.selectedMonth === m
-                        ? 'bg-[#eef4ff] font-bold text-[#0b57d0]'
+                        ? 'bg-[#eef4ff] font-bold text-[#0c1bd6]'
                         : isEditable
                           ? 'hover:bg-[#f8fafc]'
                           : ''
@@ -1521,7 +1524,7 @@ const PMChecksheet = () => {
           <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6 space-y-4 text-xs print:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#0b57d0]" />
+                <ShieldCheck className="w-5 h-5 text-[#0c1bd6]" />
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-[#0f172a]">
                     Engineer Review
@@ -1567,7 +1570,7 @@ const PMChecksheet = () => {
                       }))
                     }
                     placeholder="Enter Engineer review notes (required if requesting rework)..."
-                    className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                    className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -1582,7 +1585,7 @@ const PMChecksheet = () => {
                   <button
                     type="button"
                     onClick={() => handleEngineerDecision('accept')}
-                    className="h-10 px-5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-10 px-5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Accept &amp; Send for Admin Approval</span>
@@ -1603,7 +1606,7 @@ const PMChecksheet = () => {
         <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6 space-y-4 text-xs print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#0b57d0]" />
+              <ShieldCheck className="w-5 h-5 text-[#0c1bd6]" />
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold text-[#0f172a]">
                   Admin Final Approval &amp; Closure
@@ -1679,7 +1682,7 @@ const PMChecksheet = () => {
                     }))
                   }
                   placeholder="Enter corrective action verification, spare replacement notes, or closure remarks..."
-                  className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                  className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
                 />
               </div>
 
