@@ -19,6 +19,7 @@ import {
 const PM_FREQUENCIES = ['Quarterly', 'Half-Yearly', 'Yearly'];
 
 const PMScheduleManagerModal = ({
+  inline = false,
   isOpen,
   onClose,
   pmTasks,
@@ -60,199 +61,230 @@ const PMScheduleManagerModal = ({
     `${searchQuery}|${frequencyFilter}|${statusFilter}`
   );
 
+  const handleClose = () => {
+    if (typeof onClose === 'function') onClose();
+  };
+
+  const content = (
+    <div className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          <SearchInput
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by PM ID, Machine, or Assigned Engineer..."
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={frequencyFilter}
+            onChange={(e) => setFrequencyFilter(e.target.value)}
+            className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+          >
+            <option value="All Frequencies">All Frequencies</option>
+            {PM_FREQUENCIES.map((freq) => (
+              <option key={freq} value={freq}>
+                {freq}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+          >
+            <option value="All Status">All Status</option>
+            {PM_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setFrequencyFilter('All Frequencies');
+              setStatusFilter('All Status');
+            }}
+            className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+
+          {canSchedulePm && onOpenAddPm && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!inline) handleClose();
+                onOpenAddPm();
+              }}
+              className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add PM</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#edf1f7] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
+                <th className="py-3 px-4 whitespace-nowrap">PM ID</th>
+                <th className="py-3 px-4 whitespace-nowrap">Machine</th>
+                <th className="py-3 px-4 whitespace-nowrap">Assigned Engineer</th>
+                <th className="py-3 px-4 whitespace-nowrap">Frequency</th>
+                <th className="py-3 px-4 whitespace-nowrap">Scheduled Date &amp; Time</th>
+                <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
+              {pagination.paginatedItems.map((task) => {
+                const canEditTask =
+                  canSchedulePm &&
+                  (task.status === 'Scheduled' ||
+                    task.status === 'In Progress' ||
+                    task.status === 'Draft');
+
+                return (
+                  <tr key={task.pmId} className="hover:bg-[#f8fafc] transition-colors">
+                    <td className="py-3 px-4 font-bold text-[#0f172a] whitespace-nowrap">
+                      {task.pmId}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <p className="font-bold text-[#0c1bd6]">{task.machineId}</p>
+                      <p className="text-[11px] text-[#64748b]">{task.machineName}</p>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <p className="font-semibold text-[#0f172a]">
+                        {task.engineer || task.assignedTechnician || 'All Engineers'}
+                      </p>
+                      {task.assignedTechnicianCode && (
+                        <p className="text-[11px] text-[#64748b]">
+                          {task.assignedTechnicianCode}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <StatusBadge
+                        status={task.frequency}
+                        variant="blue"
+                        className="px-2.5 py-0.5 text-xs"
+                      />
+                    </td>
+                    <td className="py-3 px-4 text-[#475569] font-medium whitespace-nowrap">
+                      {task.scheduledDate}
+                      {task.scheduledTime ? ` • ${task.scheduledTime}` : ''}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <StatusBadge
+                        status={task.status}
+                        variant={CHECKLIST_STATUS_VARIANTS[task.status] || 'blue'}
+                        showDot
+                        className="px-2.5 py-0.5 text-xs"
+                      />
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                      {canEditTask && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!inline) handleClose();
+                            onEditPmTask(task);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!inline) handleClose();
+                          onOpenPmChecksheet(task.pmId);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                        <span>Checksheet</span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredSchedules.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="py-10 text-center text-sm text-[#64748b]"
+                  >
+                    <CalendarClock className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />
+                    {pmTasks.length === 0
+                      ? 'No preventive maintenance schedules configured yet.'
+                      : 'No PM schedules match the current filters.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {filteredSchedules.length > 0 && (
+          <TablePagination
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            startItem={pagination.startItem}
+            endItem={pagination.endItem}
+            onPageChange={pagination.setCurrentPage}
+            itemLabel="schedules"
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  if (inline) {
+    return (
+      <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="px-5 sm:px-6 pt-5 pb-3 border-b border-[#f1f5f9] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-extrabold text-[#0f172a]">
+              Preventive Maintenance Schedules
+            </h3>
+            <p className="text-xs font-medium text-[#64748b] mt-0.5">
+              Manage Quarterly, Half-Yearly, and Yearly PM schedules and open digital checksheets
+            </p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold self-start sm:self-auto">
+            {filteredSchedules.length} Schedule{filteredSchedules.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        {content}
+      </section>
+    );
+  }
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       maxWidth="max-w-5xl"
       title="Preventive Maintenance Schedules"
       subtitle="View and manage scheduled Quarterly, Half-Yearly, and Yearly PM tasks"
       scrollable
     >
-      <div className="p-5 sm:p-6 space-y-4 overflow-y-auto">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <SearchInput
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by PM ID, Machine, Technician, or Engineer..."
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={frequencyFilter}
-              onChange={(e) => setFrequencyFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
-            >
-              <option value="All Frequencies">All Frequencies</option>
-              {PM_FREQUENCIES.map((freq) => (
-                <option key={freq} value={freq}>
-                  {freq}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
-            >
-              <option value="All Status">All Status</option>
-              {PM_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setFrequencyFilter('All Frequencies');
-                setStatusFilter('All Status');
-              }}
-              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
-
-            {canSchedulePm && onOpenAddPm && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAddPm();
-                }}
-                className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add PM</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[#edf1f7] overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
-                  <th className="py-3 px-4 whitespace-nowrap">PM ID</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Machine</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Assigned Staff</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Frequency</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Scheduled Date &amp; Time</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Status</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
-                {pagination.paginatedItems.map((task) => {
-                  const canEditTask =
-                    canSchedulePm &&
-                    (task.status === 'Scheduled' ||
-                      task.status === 'In Progress' ||
-                      task.status === 'Draft');
-
-                  return (
-                    <tr key={task.pmId} className="hover:bg-[#f8fafc] transition-colors">
-                      <td className="py-3 px-4 font-bold text-[#0f172a] whitespace-nowrap">
-                        {task.pmId}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-bold text-[#0c1bd6]">{task.machineId}</p>
-                        <p className="text-[11px] text-[#64748b]">{task.machineName}</p>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-semibold text-[#0f172a]">
-                          {task.assignedTechnician || 'Unassigned'}
-                        </p>
-                        {task.engineer && (
-                          <p className="text-[11px] text-[#475569]">Eng: {task.engineer}</p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <StatusBadge
-                          status={task.frequency}
-                          variant="blue"
-                          className="px-2.5 py-0.5 text-xs"
-                        />
-                      </td>
-                      <td className="py-3 px-4 text-[#475569] font-medium whitespace-nowrap">
-                        {task.scheduledDate}
-                        {task.scheduledTime ? ` • ${task.scheduledTime}` : ''}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <StatusBadge
-                          status={task.status}
-                          variant={CHECKLIST_STATUS_VARIANTS[task.status] || 'blue'}
-                          showDot
-                          className="px-2.5 py-0.5 text-xs"
-                        />
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                        {canEditTask && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              onEditPmTask(task);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenPmChecksheet(task.pmId);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
-                        >
-                          <ClipboardCheck className="w-3.5 h-3.5" />
-                          <span>Checksheet</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-
-                {filteredSchedules.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="py-10 text-center text-sm text-[#64748b]"
-                    >
-                      <CalendarClock className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />
-                      {pmTasks.length === 0
-                        ? 'No preventive maintenance schedules configured yet.'
-                        : 'No PM schedules match the current filters.'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {filteredSchedules.length > 0 && (
-            <TablePagination
-              currentPage={pagination.currentPage}
-              totalPages={pagination.totalPages}
-              totalItems={pagination.totalItems}
-              startItem={pagination.startItem}
-              endItem={pagination.endItem}
-              onPageChange={pagination.setCurrentPage}
-              itemLabel="schedules"
-            />
-          )}
-        </div>
-      </div>
+      {content}
     </Modal>
   );
 };

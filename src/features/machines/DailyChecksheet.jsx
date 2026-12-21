@@ -208,8 +208,15 @@ const DailyChecksheet = () => {
     };
 
   const currentStatus = persistedRecord ? persistedRecord.status : 'Draft';
+  const assignedLabel = String(activeScheduleMeta?.technicianName || '')
+    .trim()
+    .toLowerCase();
+  const isPoolAssigned =
+    !assignedLabel ||
+    assignedLabel === 'all engineers' ||
+    assignedLabel === 'unassigned';
   const isAssignedToCurrentTechnician =
-    !activeScheduleMeta?.technicianName && !activeScheduleMeta?.technicianCode
+    isPoolAssigned || !activeScheduleMeta?.technicianCode
       ? true
       : isSameTechnician(
         {

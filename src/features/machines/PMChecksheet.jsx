@@ -19,10 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
-import {
-  CHECKLIST_STATUS_VARIANTS,
-  isSamePmTechnician,
-} from '../maintenance/pmChecklistData';
+import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
 import {
   PM_CHECKSHEET_META,
   PM_MONTHS_TOP,
@@ -41,7 +38,6 @@ const TECHNICIAN_EDITABLE_STATUSES = [
   'Draft',
   'Rework Required',
 ];
-const CALENDAR_TECH_STORAGE_KEY = 'pm_calendar_test_technician';
 const MONTH_CODES = [
   'JAN',
   'FEB',
@@ -56,14 +52,6 @@ const MONTH_CODES = [
   'NOV',
   'DEC',
 ];
-
-const readSessionValue = (key, fallback) => {
-  try {
-    return window.sessionStorage.getItem(key) || fallback;
-  } catch {
-    return fallback;
-  }
-};
 
 const getMonthCodeFromDate = (dateStr) => {
   if (!dateStr || typeof dateStr !== 'string') return '';
@@ -262,18 +250,10 @@ const PMChecksheet = () => {
   // Step 3: Production Engineer reviews submitted PM checksheet (Pass / Fail)
   const isEngineer = normRole === 'production engineer';
 
-  const hasExactTechChecklists =
-    isTechnician &&
-    Boolean(user) &&
-    pmChecklists.some((c) => isSamePmTechnician(c, user));
-  const currentTechName = hasExactTechChecklists
-    ? user?.name || user?.fullName || ''
-    : readSessionValue(CALENDAR_TECH_STORAGE_KEY, 'Suresh Nair');
-
+  // All Engineers in the pool can open and fill any editable PM checksheet
   const isTechnicianEditable =
     isScheduledPm &&
     isTechnician &&
-    isSamePmTechnician(pmRecord, user, currentTechName) &&
     TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status);
 
   const isEditable = isScheduledPm ? isTechnicianEditable : isTechnician;
