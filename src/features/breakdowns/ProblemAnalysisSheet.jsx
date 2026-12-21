@@ -232,8 +232,8 @@ const ProblemAnalysisSheet = ({
           <colgroup>
             <col className="w-[14%]" />
             <col className="w-[45%]" />
-            <col className="w-[18%]" />
-            <col className="w-[23%]" />
+            <col className="w-[16%]" />
+            <col className="w-[25%]" />
           </colgroup>
           <tbody>
             <tr>
@@ -307,15 +307,31 @@ const ProblemAnalysisSheet = ({
                 />
               </td>
               <td className="border-0 bg-white" />
-              <td rowSpan={2} className="border-2 border-black p-0 align-top">
-                <table className="w-full h-full border-collapse">
+              <td
+                rowSpan={2}
+                className="border-2 border-black p-0 align-top overflow-hidden"
+              >
+                <table className="w-full h-full border-collapse table-fixed">
                   <tbody>
                     <tr>
                       <td
                         colSpan={3}
-                        className="border-b border-black text-center text-[11px] font-medium py-1"
+                        className="border-b border-black px-2 py-1 text-[11px]"
                       >
-                        FOUND AT:
+                        <div className="flex items-start justify-between gap-1.5 min-w-0">
+                          <span className="font-bold whitespace-nowrap shrink-0">
+                            FOUND AT:
+                          </span>
+                          <span
+                            className="text-[10.5px] font-bold text-black text-right leading-tight break-words min-w-0"
+                            title={resolvedMachineName || '—'}
+                          >
+                            <span className="font-semibold text-[#475569] mr-1">
+                              MACHINE:
+                            </span>
+                            {resolvedMachineName || '—'}
+                          </span>
+                        </div>
                       </td>
                     </tr>
                     <tr>
@@ -421,17 +437,7 @@ const ProblemAnalysisSheet = ({
                 )}
               </td>
               <td className="border-0 bg-white" />
-              <td className="border-2 border-t-0 border-black px-2 py-1 align-middle bg-[#f8fafc]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
-                  MACHINE NAME :-
-                </div>
-                <div
-                  className="text-[11px] font-bold text-black mt-0.5 break-words leading-snug"
-                  title={resolvedMachineName || '—'}
-                >
-                  {resolvedMachineName || '—'}
-                </div>
-              </td>
+              <td className="border border-[#d1d5db]" />
             </tr>
           </tbody>
         </table>

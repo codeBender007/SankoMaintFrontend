@@ -51,6 +51,7 @@ const loadInitialProductionPlans = () => {
     return true;
   });
 
+
   return valid.length > 0 ? valid : initialProductionPlans;
 };
 
