@@ -48,7 +48,7 @@ const mainMenus = [
           {
             name: 'Machine Status',
             path: '/machines',
-            activePaths: ['/machines', '/machines/details', '/machines/pm-checksheet'],
+            activePaths: ['/machines', '/machines/details'],
             icon: Activity,
             permission: 'machines.view_status',
           },
@@ -127,7 +127,12 @@ const mainMenus = [
       {
         name: 'Schedule',
         path: '/pm/calendar',
-        activePaths: ['/pm/calendar', '/machines/checksheet'],
+        activePaths: [
+          '/pm/calendar',
+          '/machines/checksheet',
+          '/machines/pm-checksheet',
+          '/pm/checklist',
+        ],
         icon: Calendar,
         anyPermissions: ['pm.view_calendar', 'inspections.view'],
         allowedRoles: ['Admin', 'Production Engineer', 'Engineer'],
