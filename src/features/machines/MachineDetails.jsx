@@ -1,23 +1,32 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   useSearchParams,
   useParams,
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { ArrowLeft, Download, Loader2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Download,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import sankoLogo from '../../assets/images/login-logo.png';
-import { machineService } from './machineService';
+import {
+  extractMachineApiError,
+  machineService,
+} from './machineService';
 import { useMachines } from '../../context/MachineContext';
-import { useBreakdowns } from '../../context/BreakdownContext';
 
 const MIN_VISIBLE_ROWS = 18;
 
 const formatCardDate = (raw) => {
   if (!raw) return '';
   const text = String(raw).trim();
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(text)) return text;
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
     const [yyyy, mm, dd] = text.slice(0, 10).split('-');
     return `${dd}.${mm}.${yyyy}`;
@@ -28,29 +37,6 @@ const formatCardDate = (raw) => {
   const mm = String(parsed.getMonth() + 1).padStart(2, '0');
   const yyyy = parsed.getFullYear();
   return `${dd}.${mm}.${yyyy}`;
-};
-
-const formatSpareUsed = (breakdown) => {
-  if (!breakdown) return '';
-  if (typeof breakdown.spareUsed === 'string' && breakdown.spareUsed.trim()) {
-    return breakdown.spareUsed.trim();
-  }
-  if (
-    Array.isArray(breakdown.sparePartsUsed) &&
-    breakdown.sparePartsUsed.length > 0
-  ) {
-    return breakdown.sparePartsUsed
-      .map((sp) => {
-        if (typeof sp === 'string') return sp;
-        const name = sp?.partName || sp?.name || sp?.partCode || '';
-        const qty = sp?.quantityUsed ?? sp?.quantity ?? sp?.qty;
-        const unit = sp?.unit ? ` ${sp.unit}` : '';
-        return name ? (qty ? `${name} (${qty}${unit})` : name) : '';
-      })
-      .filter(Boolean)
-      .join(', ');
-  }
-  return '';
 };
 
 const loadImageAsDataUrl = (src) =>
@@ -83,7 +69,6 @@ const MachineDetails = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { machines, isMachinesLoading } = useMachines();
-  const { breakdowns, getRcaByBreakdownId } = useBreakdowns();
 
   const isSubQuery =
     searchParams.get('type') === 'sub' ||
@@ -98,6 +83,11 @@ const MachineDetails = () => {
 
   const [fetchedMachine, setFetchedMachine] = useState(null);
   const [isLoadingSingle, setIsLoadingSingle] = useState(false);
+  const [machineError, setMachineError] = useState('');
+
+  const [historyCard, setHistoryCard] = useState(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   useEffect(() => {
@@ -106,6 +96,7 @@ const MachineDetails = () => {
 
     const loadSingle = async () => {
       setIsLoadingSingle(true);
+      setMachineError('');
       try {
         const res = isSubQuery
           ? await machineService.fetchSubMachineById(queryId)
@@ -121,8 +112,15 @@ const MachineDetails = () => {
               : res
           );
         }
-      } catch {
-        // Fall back gracefully to live list / navigation state
+      } catch (err) {
+        if (active) {
+          setMachineError(
+            extractMachineApiError(
+              err,
+              'Unable to load machine details from the server.'
+            )
+          );
+        }
       } finally {
         if (active) setIsLoadingSingle(false);
       }
@@ -149,54 +147,85 @@ const MachineDetails = () => {
     return machines[0] || null;
   }, [fetchedMachine, location.state, machines, queryId]);
 
-  const historyRows = useMemo(() => {
-    if (!machine) return [];
-
-    const matchedBreakdowns = (breakdowns || []).filter((b) => {
-      if (machine.isSubMachine) {
-        return (
-          (b.subMachineId != null &&
-            String(b.subMachineId) === String(machine.id)) ||
-          (machine.machineId && String(b.machineId) === String(machine.machineId))
-        );
-      }
-      return String(b.machineId) === String(machine.id);
-    });
-
-    const mapped = matchedBreakdowns.map((b, idx) => {
-      const linkedRca = getRcaByBreakdownId(b.breakdownId);
-      const attended =
-        b.attendedBy ||
-        b.attended_by ||
-        b.attendedEngineer ||
-        (b.assignedEngineer && b.assignedEngineer !== 'Unassigned'
-          ? b.assignedEngineer
-          : '') ||
+  const historyTarget = useMemo(() => {
+    if (isSubQuery) {
+      const parentId =
+        machine?.machineId ??
+        location.state?.machine?.machineId ??
         '';
-
+      if (!parentId) return null;
       return {
-        key: b.breakdownId || `row-${idx + 1}`,
-        sno: String(idx + 1),
-        date: formatCardDate(b.breakdownDate || b.date || b.startTime),
-        problem: b.problemDescription || linkedRca?.problemDescription || '',
-        correctiveAction:
-          b.correctiveAction ||
-          linkedRca?.permanentCountermeasure ||
-          linkedRca?.temporaryCountermeasure ||
-          b.rca?.correctiveAction ||
-          '',
-        rootCause:
-          b.rootCause ||
-          linkedRca?.finalRootCause ||
-          b.rca?.rootCause ||
-          '',
-        preventiveAction:
-          linkedRca?.preventionPlan || b.rca?.preventiveAction || '',
-        spareUsed: formatSpareUsed(b),
-        reportedBy: b.complainBy || b.reportedBy || '',
-        attendedBy: attended,
+        machineId: String(parentId),
+        subMachineId: Number(queryId) || queryId,
       };
-    });
+    }
+    const targetId = String(machine?.id || queryId || '').trim();
+    if (!targetId) return null;
+    return {
+      machineId: targetId,
+      subMachineId: null,
+    };
+  }, [isSubQuery, machine, location.state, queryId]);
+
+  const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
+
+  const handleRefreshHistory = useCallback(() => {
+    setHistoryRefreshTick((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!historyTarget?.machineId) return undefined;
+
+    const run = async () => {
+      setIsLoadingHistory(true);
+      setHistoryError('');
+      try {
+        const params = historyTarget.subMachineId
+          ? { sub_machine_id: historyTarget.subMachineId }
+          : {};
+        const data = await machineService.fetchMachineHistoryCard(
+          historyTarget.machineId,
+          params
+        );
+        if (active) {
+          setHistoryCard(data);
+        }
+      } catch (err) {
+        if (active) {
+          setHistoryCard(null);
+          setHistoryError(
+            extractMachineApiError(
+              err,
+              'Unable to load Machine History Card from the server.'
+            )
+          );
+        }
+      } finally {
+        if (active) setIsLoadingHistory(false);
+      }
+    };
+
+    run();
+    return () => {
+      active = false;
+    };
+  }, [historyTarget, historyRefreshTick]);
+
+  const historyRows = useMemo(() => {
+    const apiItems = Array.isArray(historyCard?.items) ? historyCard.items : [];
+    const mapped = apiItems.map((item, idx) => ({
+      key: item.breakdownId ?? item.breakdownCode ?? `row-${idx + 1}`,
+      sno: String(item.sNo ?? idx + 1),
+      date: formatCardDate(item.date || item.historyDate),
+      problem: item.problem || '',
+      correctiveAction: item.correctiveAction || '',
+      rootCause: item.rootCause || '',
+      preventiveAction: item.preventiveAction || '',
+      spareUsed: item.spareUsed || '',
+      reportedBy: item.reportedBy || '',
+      attendedBy: item.attendedBy || '',
+    }));
 
     const padded = [...mapped];
     while (padded.length < MIN_VISIBLE_ROWS) {
@@ -214,9 +243,9 @@ const MachineDetails = () => {
       });
     }
     return padded;
-  }, [machine, breakdowns, getRcaByBreakdownId]);
+  }, [historyCard]);
 
-  if ((isMachinesLoading || isLoadingSingle) && !machine) {
+  if ((isMachinesLoading || isLoadingSingle) && !machine && !historyCard) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-12 flex flex-col items-center justify-center gap-3 text-xs font-semibold text-[#64748b]">
         <Loader2 className="w-6 h-6 animate-spin text-[#0c1bd6]" />
@@ -225,11 +254,11 @@ const MachineDetails = () => {
     );
   }
 
-  if (!machine) {
+  if (!machine && !historyCard) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-10 text-center space-y-4">
         <p className="text-sm font-bold text-[#0f172a]">
-          Machine record not found.
+          {machineError || 'Machine record not found.'}
         </p>
         <button
           type="button"
@@ -243,16 +272,24 @@ const MachineDetails = () => {
     );
   }
 
-  const displayId = machine.isSubMachine
+  const displayId = machine?.isSubMachine
     ? `SUB-${machine.id}`
-    : String(machine.id);
-  const machineName = machine.name || machine.MachineName || '';
-  const machineNoPart = machine.serialNo
+    : String(machine?.id ?? historyCard?.machineId ?? queryId);
+  const machineName =
+    historyCard?.machineName || machine?.name || machine?.MachineName || '';
+  const machineNoPart = machine?.serialNo
     ? ` / ${machine.serialNo}`
-    : machine.machineSrNo
+    : machine?.machineSrNo
       ? ` / SR No: ${machine.machineSrNo}`
       : ` / ${displayId}`;
-  const machineNameNoDisplay = `${machineName}${machineNoPart}`;
+  const machineNameNoDisplay =
+    (machine?.isSubMachine
+      ? `${machine?.name || ''}${machineNoPart}`
+      : historyCard?.machineNameNo) || `${machineName}${machineNoPart}`;
+
+  const formatNoLabel = `FORMATE NO-${historyCard?.formatNo || 'STD/MNT/F07'}`;
+  const revisionNoLabel = `REVISION NO -${historyCard?.revisionNo || '00'}`;
+  const revisionDateLabel = `REVISION DATE-${formatCardDate(historyCard?.revisionDate || '2018-11-18')}`;
 
   const handleDownloadPdf = async () => {
     setIsExportingPdf(true);
@@ -321,11 +358,7 @@ const MachineDetails = () => {
       doc.rect(margin, y, leftBoxW, metaTotalH);
       doc.rect(margin + leftBoxW, y, rightBoxW, metaTotalH);
 
-      const metaLines = [
-        'FORMATE NO-STD/MNT/F07',
-        'REVISION NO -00',
-        'REVISION DATE-18.11.2018',
-      ];
+      const metaLines = [formatNoLabel, revisionNoLabel, revisionDateLabel];
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       metaLines.forEach((line, idx) => {
@@ -440,7 +473,19 @@ const MachineDetails = () => {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={isExportingPdf}
+            disabled={isLoadingHistory}
+            onClick={handleRefreshHistory}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white hover:bg-[#f8fafc] border border-[#e2e8f0] disabled:opacity-60 text-[#0f172a] text-xs font-bold transition-all cursor-pointer disabled:cursor-wait"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isLoadingHistory ? 'animate-spin' : ''}`}
+            />
+            <span>Refresh</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isExportingPdf || isLoadingHistory}
             onClick={handleDownloadPdf}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold transition-all cursor-pointer disabled:cursor-wait"
           >
@@ -453,6 +498,32 @@ const MachineDetails = () => {
           </button>
         </div>
       </div>
+
+      {/* API Error Banner */}
+      {historyError && (
+        <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{historyError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefreshHistory}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#fff5f5] border border-[#fca5a5] text-[#991b1b] text-xs font-bold cursor-pointer w-fit"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
+      {/* Loading Indicator */}
+      {isLoadingHistory && (
+        <div className="print:hidden flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#eff6ff] border border-[#bfdbfe] text-[#1d4ed8] text-xs font-semibold">
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          <span>Fetching live machine history records...</span>
+        </div>
+      )}
 
       {/* Exact MACHINE HISTORY CARD Sheet */}
       <div className="bg-white border border-[#cbd5e1] shadow-xs overflow-x-auto print:border-0 print:shadow-none print:overflow-visible">
@@ -509,7 +580,7 @@ const MachineDetails = () => {
                   colSpan={3}
                   className="border-b border-black px-2 py-1 text-[12px] font-medium"
                 >
-                  FORMATE NO-STD/MNT/F07
+                  {formatNoLabel}
                 </td>
               </tr>
               <tr>
@@ -517,7 +588,7 @@ const MachineDetails = () => {
                   colSpan={3}
                   className="border-b border-black px-2 py-1 text-[12px] font-medium"
                 >
-                  REVISION NO -00
+                  {revisionNoLabel}
                 </td>
               </tr>
               <tr>
@@ -525,7 +596,7 @@ const MachineDetails = () => {
                   colSpan={3}
                   className="border-b-2 border-black px-2 py-1 text-[12px] font-medium"
                 >
-                  REVISION DATE-18.11.2018
+                  {revisionDateLabel}
                 </td>
               </tr>
 

@@ -216,6 +216,12 @@ export const MachineProvider = ({ children }) => {
     return res;
   };
 
+  const fetchMachineHistoryCard = useCallback(
+    (machineId, params) =>
+      machineService.fetchMachineHistoryCard(machineId, params),
+    []
+  );
+
   // Admin / Engineer: create a new machine inspection schedule
   const addInspectionSchedule = (schedulePayload, actor) => {
     const duplicate = findDuplicateActiveSchedule(
@@ -473,6 +479,7 @@ export const MachineProvider = ({ children }) => {
         updateSubMachine,
         deleteSubMachine,
         bulkDeleteSubMachines,
+        fetchMachineHistoryCard,
         machineChecksheets,
         inspectionSchedules,
         inspectionTasks,

@@ -44,10 +44,60 @@ export const CATEGORY_FIELDS = {
   Assembly: WITHOUT_CATEGORY,
 };
 
-export const machineProfiles = {};
-export const auxiliarySpecs = {};
-export const machineMaintenanceHistory = [];
-export const machineRecentBreakdowns = [];
+export const extractMachineApiError = (err, fallback = 'Request failed.') => {
+  if (!err) return fallback;
+  if (err?.status === 401) {
+    return 'Session expired or unauthorized. Please sign in again.';
+  }
+  const detail = err?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail.trim();
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0];
+    if (typeof first === 'string') return first;
+    if (first?.msg) return first.msg;
+  }
+  if (typeof err?.message === 'string' && err.message.trim()) {
+    return err.message.trim();
+  }
+  return fallback;
+};
+
+export const normalizeHistoryCardItem = (raw, fallbackIndex = 0) => {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const sNo = raw.s_no ?? raw.sNo ?? fallbackIndex + 1;
+  const historyDate = raw.history_date ?? raw.historyDate ?? '';
+  const historyDateFormatted =
+    raw.history_date_formatted ?? raw.historyDateFormatted ?? '';
+
+  return {
+    sNo,
+    sno: String(sNo),
+    breakdownId: raw.breakdown_id ?? raw.breakdownId ?? null,
+    breakdownCode: raw.breakdown_code ?? raw.breakdownCode ?? '',
+    machineId: raw.MachineId ?? raw.machine_id ?? raw.machineId ?? null,
+    subMachineId:
+      raw.SubMachineId ?? raw.sub_machine_id ?? raw.subMachineId ?? null,
+    machineNameNo: raw.machine_name_no ?? raw.machineNameNo ?? '',
+    historyDate,
+    date: historyDateFormatted || historyDate || '',
+    problem: raw.problem ?? '',
+    correctiveAction: raw.corrective_action ?? raw.correctiveAction ?? '',
+    rootCause: raw.root_cause ?? raw.rootCause ?? '',
+    preventiveAction: raw.preventive_action ?? raw.preventiveAction ?? '',
+    spareUsed: raw.spare_used ?? raw.spareUsed ?? '',
+    reportedBy: raw.reported_by ?? raw.reportedBy ?? '',
+    attendedBy: raw.attended_by ?? raw.attendedBy ?? '',
+    downtimeMinutes: raw.downtime_minutes ?? raw.downtimeMinutes ?? null,
+    breakdownCategory: raw.breakdown_category ?? raw.breakdownCategory ?? '',
+    breakdownStatus: raw.breakdown_status ?? raw.breakdownStatus ?? '',
+    rcaId: raw.rca_id ?? raw.rcaId ?? null,
+    rcaCode: raw.rca_code ?? raw.rcaCode ?? '',
+    rcaStatus: raw.rca_status ?? raw.rcaStatus ?? '',
+  };
+};
 
 export const getRegisterColumns = (equipmentType = 'All') => {
   const keys = CATEGORY_FIELDS[equipmentType];
@@ -499,5 +549,57 @@ export const machineService = {
     );
     const raw = res?.sub_machine ?? res?.data ?? res;
     return normalizeSubMachine(raw);
+  },
+
+  async fetchMachineHistoryCard(machineId, params = {}) {
+    const requestedPage = params?.page ?? 1;
+    const requestedPageSize = params?.page_size ?? 500;
+    const queryBase = {
+      sort_order: 'asc',
+      ...params,
+      page: requestedPage,
+      page_size: requestedPageSize,
+    };
+
+    const qs = buildQueryString(queryBase);
+    const firstRes = await apiClient.get(
+      `/api/machines/${encodeURIComponent(machineId)}/history-card${qs}`
+    );
+
+    const collected = Array.isArray(firstRes?.items) ? [...firstRes.items] : [];
+    const totalPages = Math.min(Number(firstRes?.total_pages ?? 1) || 1, 20);
+
+    if (!params?.page && totalPages > 1) {
+      for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
+        const nextQs = buildQueryString({ ...queryBase, page: nextPage });
+        const nextRes = await apiClient.get(
+          `/api/machines/${encodeURIComponent(machineId)}/history-card${nextQs}`
+        );
+        if (Array.isArray(nextRes?.items) && nextRes.items.length > 0) {
+          collected.push(...nextRes.items);
+        }
+      }
+    }
+
+    const items = collected
+      .map((item, idx) => normalizeHistoryCardItem(item, idx))
+      .filter(Boolean);
+
+    return {
+      formatNo: firstRes?.format_no ?? 'STD/MNT/F07',
+      revisionNo: firstRes?.revision_no ?? '00',
+      revisionDate: firstRes?.revision_date ?? '2018-11-18',
+      machineId: firstRes?.MachineId ?? firstRes?.machine_id ?? machineId,
+      mainMachine: firstRes?.MainMachine ?? firstRes?.main_machine ?? '',
+      machineName: firstRes?.MachineName ?? firstRes?.machine_name ?? '',
+      machineSerialNo:
+        firstRes?.MachineSerialNo ?? firstRes?.machine_serial_no ?? '',
+      machineNameNo: firstRes?.machine_name_no ?? firstRes?.machineNameNo ?? '',
+      total: firstRes?.total ?? items.length,
+      page: firstRes?.page ?? requestedPage,
+      pageSize: firstRes?.page_size ?? requestedPageSize,
+      totalPages,
+      items,
+    };
   },
 };
