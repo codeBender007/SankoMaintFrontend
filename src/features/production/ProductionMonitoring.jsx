@@ -302,6 +302,7 @@ const ProductionMonitoring = () => {
           />
         </div>
 
+
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -334,6 +335,7 @@ const ProductionMonitoring = () => {
                         {row.machineName}
                       </span>
                     </td>
+
                     <td className="py-3.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
                       {row.productName}
                     </td>

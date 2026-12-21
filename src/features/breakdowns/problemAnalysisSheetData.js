@@ -8,6 +8,7 @@ export const createDefaultProblemAnalysisSheet = () => ({
   problemDescription: '',
   dateOfOccurrence: '',
   teamMembers: '',
+  machineName: '',
 
   foundAt: {
     INCOMING: false,
@@ -40,7 +41,6 @@ export const createDefaultProblemAnalysisSheet = () => ({
     { sno: '', action: '', responsibility: '', date: '' },
     { sno: '', action: '', responsibility: '', date: '' },
     { sno: '', action: '', responsibility: '', date: '' },
-    { sno: '', action: '', responsibility: '', date: '' },
   ],
 
   verificationCheckpoints: [
@@ -54,8 +54,7 @@ export const createDefaultProblemAnalysisSheet = () => ({
       targetDate: '',
       status: '',
     },
-    { processDocument: '', description: '', targetDate: '', status: '' },
-    { processDocument: '', description: '', targetDate: '', status: '' },
+    { processDocument: 'Others', description: '', targetDate: '', status: '' },
   ],
 
   effectivenessCheck: {
@@ -110,6 +109,18 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
         : null);
     return {
       ...sheet,
+      problemDescription:
+        breakdown?.problemDescription ||
+        report.breakdown?.problem_description ||
+        sheet.problemDescription ||
+        report.problemDescription ||
+        '',
+      machineName:
+        breakdown?.machineName ||
+        report.machineName ||
+        report.productName ||
+        sheet.machineName ||
+        '',
       photoLeftUrl: fallbackPrimary,
       photoRightUrl: fallbackSecondary,
     };
@@ -135,9 +146,17 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
   return {
     ...base,
     problemDescription:
-      report.problemDescription || breakdown?.problemDescription || '',
+      breakdown?.problemDescription ||
+      report.breakdown?.problem_description ||
+      report.problemDescription ||
+      '',
     dateOfOccurrence: breakdown?.breakdownDate || report.submissionDate || '',
     teamMembers: report.submittedBy ? `Maintenance: ${report.submittedBy}` : '',
+    machineName:
+      breakdown?.machineName ||
+      report.machineName ||
+      report.productName ||
+      '',
     photoLeftUrl: primaryPhoto,
     photoRightUrl: secondaryPhoto,
     immediateActions: [
@@ -169,7 +188,6 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
         responsibility: report.responsiblePerson || report.submittedBy || '',
         date: report.targetCompletionDate || report.targetDate || '',
       },
-      { sno: '', action: '', responsibility: '', date: '' },
       { sno: '', action: '', responsibility: '', date: '' },
       { sno: '', action: '', responsibility: '', date: '' },
       { sno: '', action: '', responsibility: '', date: '' },
@@ -207,8 +225,7 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
         targetDate: report.targetCompletionDate || '',
         status: isClosed ? 'CLOSED' : '',
       },
-      { processDocument: '', description: '', targetDate: '', status: '' },
-      { processDocument: '', description: '', targetDate: '', status: '' },
+      { processDocument: 'Others', description: '', targetDate: '', status: '' },
     ],
     horizontalDeployment: report.preventionPlan || '',
     overallStatus: isClosed ? 'CLOSED' : '',

@@ -5,6 +5,7 @@ const STATUS_DISPLAY_MAP = {
   DRAFT: 'Draft',
   PENDING_REVIEW: 'Pending Admin Review',
   OPEN: 'Open',
+  REJECTED: 'Rejected',
   CLOSED: 'Closed',
 };
 
@@ -19,8 +20,7 @@ const DEFAULT_DOC_ROWS = [
     targetDate: '',
     status: '',
   },
-  { processDocument: '', description: '', targetDate: '', status: '' },
-  { processDocument: '', description: '', targetDate: '', status: '' },
+  { processDocument: 'Others', description: '', targetDate: '', status: '' },
 ];
 
 const buildQueryString = (params = {}) => {
@@ -183,15 +183,21 @@ const normalizeSheetFromBackend = (raw, extractedImages = []) => {
   const rawDocs = Array.isArray(src.verificationCheckpoints)
     ? src.verificationCheckpoints
     : [];
-  const mergedDocs =
-    rawDocs.length > 0
-      ? padRows(rawDocs, 7, () => ({
-        processDocument: '',
-        description: '',
-        targetDate: '',
-        status: '',
-      }))
-      : DEFAULT_DOC_ROWS.map((r) => ({ ...r }));
+  let mergedDocs;
+  if (rawDocs.length > 0) {
+    const trimmedDocs = rawDocs.slice(0, 6).map((r) => ({ ...r }));
+    mergedDocs = padRows(trimmedDocs, 6, (idx) => ({
+      processDocument: DEFAULT_DOC_ROWS[idx]?.processDocument || '',
+      description: '',
+      targetDate: '',
+      status: '',
+    }));
+    if (!String(mergedDocs[5]?.processDocument || '').trim()) {
+      mergedDocs[5] = { ...mergedDocs[5], processDocument: 'Others' };
+    }
+  } else {
+    mergedDocs = DEFAULT_DOC_ROWS.map((r) => ({ ...r }));
+  }
 
   return {
     ...base,
@@ -229,12 +235,16 @@ const normalizeSheetFromBackend = (raw, extractedImages = []) => {
       ),
       outflow: [0, 1, 2, 3, 4].map((i) => src.fiveWhy?.outflow?.[i] || ''),
     },
-    capaActions: padRows(src.capaActions, 7, () => ({
-      sno: '',
-      action: '',
-      responsibility: '',
-      date: '',
-    })),
+    capaActions: padRows(
+      Array.isArray(src.capaActions) ? src.capaActions.slice(0, 6) : [],
+      6,
+      () => ({
+        sno: '',
+        action: '',
+        responsibility: '',
+        date: '',
+      })
+    ),
     verificationCheckpoints: mergedDocs,
     effectivenessCheck: {
       ...base.effectivenessCheck,
@@ -255,9 +265,9 @@ export const normalizeRcaReport = (rawInput) => {
   if (!rawInput || typeof rawInput !== 'object') return null;
   const raw =
     rawInput.data &&
-    typeof rawInput.data === 'object' &&
-    !rawInput.rca_id &&
-    !rawInput.rca_code
+      typeof rawInput.data === 'object' &&
+      !rawInput.rca_id &&
+      !rawInput.rca_code
       ? rawInput.data
       : rawInput;
 
@@ -478,20 +488,20 @@ export const rcaService = {
       problemImageUrl: uploadedUrl,
       rca: normalizedRca
         ? {
-            ...normalizedRca,
-            problemImageUrl: uploadedUrl || normalizedRca.problemImageUrl,
-            problemImages:
-              uploadedUrl && !normalizedRca.problemImages?.includes(uploadedUrl)
-                ? [uploadedUrl, ...(normalizedRca.problemImages || [])]
-                : normalizedRca.problemImages || (uploadedUrl ? [uploadedUrl] : []),
-            problemAnalysisSheet: {
-              ...normalizedRca.problemAnalysisSheet,
-              photoLeftUrl:
-                uploadedUrl ||
-                normalizedRca.problemAnalysisSheet?.photoLeftUrl ||
-                null,
-            },
-          }
+          ...normalizedRca,
+          problemImageUrl: uploadedUrl || normalizedRca.problemImageUrl,
+          problemImages:
+            uploadedUrl && !normalizedRca.problemImages?.includes(uploadedUrl)
+              ? [uploadedUrl, ...(normalizedRca.problemImages || [])]
+              : normalizedRca.problemImages || (uploadedUrl ? [uploadedUrl] : []),
+          problemAnalysisSheet: {
+            ...normalizedRca.problemAnalysisSheet,
+            photoLeftUrl:
+              uploadedUrl ||
+              normalizedRca.problemAnalysisSheet?.photoLeftUrl ||
+              null,
+          },
+        }
         : null,
     };
   },
@@ -516,6 +526,25 @@ export const rcaService = {
     );
     return {
       message: data?.message || 'RCA approved and closed.',
+      rca: normalizeRcaReport(data?.rca ?? data),
+    };
+  },
+
+  // PATCH /api/rca/{rca_identifier}/reject (with PUT fallback on 405)
+  async rejectRca(rcaIdentifier, payload = {}) {
+    const endpoint = `/api/rca/${encodeURIComponent(String(rcaIdentifier))}/reject`;
+    let data;
+    try {
+      data = await apiClient.patch(endpoint, payload);
+    } catch (err) {
+      if (err?.statusCode === 405) {
+        data = await apiClient.put(endpoint, payload);
+      } else {
+        throw err;
+      }
+    }
+    return {
+      message: data?.message || 'RCA rejected.',
       rca: normalizeRcaReport(data?.rca ?? data),
     };
   },

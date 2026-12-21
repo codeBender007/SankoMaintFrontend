@@ -40,6 +40,31 @@ import {
 } from './breakdownData';
 import { RCA_STATUS_VARIANTS } from './rcaData';
 
+const formatMachineStartTimeDisplay = (val) => {
+  if (!val) return '—';
+  const text = String(val).trim();
+  if (!text) return '—';
+  if (/^\d{2}:\d{2}(:\d{2})?$/.test(text)) {
+    return text.slice(0, 5);
+  }
+  return formatDateTimeDisplay(text);
+};
+
+const toStartMachineIso = (rawVal, fallbackDate) => {
+  const text = String(rawVal || '').trim();
+  if (!text) return null;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)) {
+    return text.replace(' ', 'T').slice(0, 16);
+  }
+  if (/^\d{2}:\d{2}/.test(text)) {
+    const baseDate =
+      (fallbackDate && String(fallbackDate).trim().slice(0, 10)) ||
+      getCurrentDateTimeInputs().breakdownDate;
+    return `${baseDate}T${text.slice(0, 5)}`;
+  }
+  return text;
+};
+
 const getCurrentDateTimeInputs = () => {
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -117,7 +142,9 @@ const BreakdownManagement = () => {
       problemDescription: '',
       correctiveAction: '',
       rootCause: '',
+      preventiveAction: '',
       handoverDateTime: '',
+      startMachineTime: '',
       sparePartsUsed: [
         { partCode: '', partName: '', unit: '', quantityUsed: '' },
       ],
@@ -274,7 +301,14 @@ const BreakdownManagement = () => {
       problemDescription: item.problemDescription || '',
       correctiveAction: item.correctiveAction || '',
       rootCause: item.rootCause || '',
+      preventiveAction: item.preventiveAction || item.preventive_action || '',
       handoverDateTime: item.handoverDateTime || '',
+      startMachineTime:
+        item.startMachineTime ||
+        item.machineStartTime ||
+        item.machine_start_time ||
+        item.start_machine_time ||
+        '',
       sparePartsUsed:
         Array.isArray(item.sparePartsUsed) && item.sparePartsUsed.length > 0
           ? item.sparePartsUsed.map((sp) => ({
@@ -321,7 +355,9 @@ const BreakdownManagement = () => {
       problemDescription: '',
       correctiveAction: '',
       rootCause: '',
+      preventiveAction: '',
       handoverDateTime: '',
+      startMachineTime: '',
       sparePartsUsed: [
         { partCode: '', partName: '', unit: '', quantityUsed: '' },
       ],
@@ -368,6 +404,7 @@ const BreakdownManagement = () => {
       return;
     }
     const currentUserName = user?.fullName || user?.name || '';
+    const { startTimeOnly } = getCurrentDateTimeInputs();
     setSlipError('');
     setCallSlipMode('prod_signoff');
     setEditingBreakdownId(item.breakdownId);
@@ -375,6 +412,16 @@ const BreakdownManagement = () => {
       buildFormFromBreakdown(item, {
         productionInchargeSig:
           item.productionInchargeSig || currentUserName,
+        ...(isProductionEngineerRole
+          ? {
+              startMachineTime:
+                item.startMachineTime ||
+                item.machineStartTime ||
+                item.machine_start_time ||
+                item.start_machine_time ||
+                startTimeOnly,
+            }
+          : {}),
       })
     );
     setIsReportModalOpen(true);
@@ -534,6 +581,9 @@ const BreakdownManagement = () => {
       }
 
       const trimmedRootCause = (reportForm.rootCause || '').trim();
+      const trimmedPreventiveAction = (
+        reportForm.preventiveAction || ''
+      ).trim();
       const sparePartsPayload = normalizedSpareParts
         .filter((sp) => sp.partId != null && !Number.isNaN(Number(sp.partId)))
         .map((sp) => ({
@@ -547,6 +597,8 @@ const BreakdownManagement = () => {
           correctiveAction: (reportForm.correctiveAction || '').trim(),
           rootCause: trimmedRootCause || null,
           root_cause: trimmedRootCause || null,
+          preventiveAction: trimmedPreventiveAction || null,
+          preventive_action: trimmedPreventiveAction || null,
           handoverDateTime: handoverIso || undefined,
           maintenanceInchargeSig: (
             reportForm.maintenanceInchargeSig || ''
@@ -585,12 +637,29 @@ const BreakdownManagement = () => {
     if (callSlipMode === 'prod_signoff' && editingBreakdownId) {
       if (!isProductionEngineerRole && !isAdmin) return;
       const sigValue = (reportForm.productionInchargeSig || '').trim();
+      const targetBd = breakdowns.find(
+        (b) => b.breakdownId === editingBreakdownId
+      );
+      const handoverDateFallback = String(
+        reportForm.handoverDateTime ||
+          targetBd?.handoverDateTime ||
+          reportForm.date ||
+          ''
+      ).slice(0, 10);
+      const startMachineTimeIso = isProductionEngineerRole
+        ? toStartMachineIso(reportForm.startMachineTime, handoverDateFallback)
+        : null;
 
       setIsSubmittingSlip(true);
       try {
-        const res = await closeBreakdown(editingBreakdownId, {
+        const closePayload = {
           productionInchargeSig: sigValue,
-        });
+        };
+        if (isProductionEngineerRole && startMachineTimeIso) {
+          closePayload.machineStartTime = startMachineTimeIso;
+          closePayload.machine_start_time = startMachineTimeIso;
+        }
+        const res = await closeBreakdown(editingBreakdownId, closePayload);
         handleCloseCallSlipModal();
         notify({
           type: 'success',
@@ -660,6 +729,9 @@ const BreakdownManagement = () => {
       }
 
       const trimmedRootCause = (reportForm.rootCause || '').trim();
+      const trimmedPreventiveAction = (
+        reportForm.preventiveAction || ''
+      ).trim();
 
       setIsSubmittingSlip(true);
       try {
@@ -673,6 +745,8 @@ const BreakdownManagement = () => {
           correctiveAction: (reportForm.correctiveAction || '').trim() || null,
           rootCause: trimmedRootCause || null,
           root_cause: trimmedRootCause || null,
+          preventiveAction: trimmedPreventiveAction || null,
+          preventive_action: trimmedPreventiveAction || null,
           complainBy: (reportForm.complainBy || '').trim(),
           attendedBy: attendedEngineer || null,
           handoverDateTime: handoverIso,
@@ -881,6 +955,8 @@ const BreakdownManagement = () => {
                 <th className="py-3.5 px-4 whitespace-nowrap">Reported Date &amp; Time</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Attended Engineer</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Downtime</th>
+                <th className="py-3.5 px-4 whitespace-nowrap">Handover Time</th>
+                <th className="py-3.5 px-4 whitespace-nowrap">Machine Start Time</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Status</th>
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">Action</th>
               </tr>
@@ -905,22 +981,33 @@ const BreakdownManagement = () => {
                 const downtimeMins = isLiveDowntime
                   ? calculatedMins
                   : item.downtimeMinutes ?? calculatedMins;
-                const hasHandoverRecorded = Boolean(
-                  item.handoverDateTime || item.resolved_at
-                );
-                const ruleDowntimeMins =
-                  hasHandoverRecorded &&
-                  item.downtimeMinutes !== null &&
-                  item.downtimeMinutes !== undefined
-                    ? item.downtimeMinutes
-                    : downtimeMins;
+                const handoverEnd =
+                  item.handoverDateTime ||
+                  item.handover_at ||
+                  item.machineHandoverTime ||
+                  item.resolved_at ||
+                  null;
+                const hasHandoverRecorded = Boolean(handoverEnd);
+                const handoverMins = hasHandoverRecorded
+                  ? calculateDowntimeMinutes(
+                      item.startTime || item.breakdownStartTime,
+                      handoverEnd,
+                      null
+                    )
+                  : null;
+                const ruleDowntimeMins = hasHandoverRecorded
+                  ? handoverMins ?? item.downtimeMinutes ?? downtimeMins
+                  : downtimeMins;
                 const effectiveCategory = getEffectiveBreakdownCategory(
                   item,
                   ruleDowntimeMins
                 );
                 const exceeds30 =
-                  Boolean(item.requiresRca) ||
-                  (ruleDowntimeMins !== null && ruleDowntimeMins > 30);
+                  hasHandoverRecorded &&
+                  (handoverMins !== null
+                    ? handoverMins > 30
+                    : Boolean(item.requiresRca) ||
+                      (ruleDowntimeMins !== null && ruleDowntimeMins > 30));
                 const linkedRca = getRcaByBreakdownId(item.breakdownId);
                 const isAwaitingEngineer =
                   item.status === 'Pending Engineer Update' ||
@@ -998,6 +1085,19 @@ const BreakdownManagement = () => {
                           </span>
                         )}
                       </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-[#64748b] whitespace-nowrap">
+                      {item.handoverDateTime
+                        ? formatDateTimeDisplay(item.handoverDateTime)
+                        : '—'}
+                    </td>
+                    <td className="py-3.5 px-4 text-[#64748b] whitespace-nowrap">
+                      {formatMachineStartTimeDisplay(
+                        item.startMachineTime ||
+                          item.machineStartTime ||
+                          item.machine_start_time ||
+                          item.start_machine_time
+                      )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <StatusBadge
@@ -1097,7 +1197,7 @@ const BreakdownManagement = () => {
 
               {isBreakdownsLoading && breakdowns.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
+                  <td colSpan={10} className="py-10 text-center text-sm text-[#64748b]">
                     <span className="inline-flex items-center gap-2 font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                       Loading machine breakdowns from server...
@@ -1108,7 +1208,7 @@ const BreakdownManagement = () => {
 
               {!isBreakdownsLoading && filteredBreakdowns.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
+                  <td colSpan={10} className="py-10 text-center text-sm text-[#64748b]">
                     No breakdown records match the current role and filter criteria.
                   </td>
                 </tr>
@@ -1155,9 +1255,9 @@ const BreakdownManagement = () => {
         }
         subtitle={
           callSlipMode === 'engineer_update'
-            ? 'Step 2 • Fill Attended By, Corrective Action, Root Cause, Spare Parts Used, Hand Over Date/Time & Maintenance Signature'
+            ? 'Step 2 • Fill Attended By, Corrective Action, Root Cause, Preventive Action, Spare Parts Used, Hand Over Date/Time & Maintenance Signature'
             : callSlipMode === 'prod_signoff'
-              ? 'Step 3 • Verify repair details and confirm Production Incharge Signature'
+              ? 'Step 3 • Verify repair details, enter Start Machine Time (Production Engineer) & confirm Production Incharge Signature'
               : 'DO.NO- STD / TR / F07 • Official Machine / Mould Breakdown Call Slip'
         }
         scrollable
@@ -1257,22 +1357,36 @@ const BreakdownManagement = () => {
             const downtimeMins = isLiveDetail
               ? calculatedDetailMins
               : selectedBreakdown.downtimeMinutes ?? calculatedDetailMins;
-            const hasDetailHandover = Boolean(
-              selectedBreakdown.handoverDateTime || selectedBreakdown.resolved_at
-            );
-            const detailRuleMins =
-              hasDetailHandover &&
-              selectedBreakdown.downtimeMinutes !== null &&
-              selectedBreakdown.downtimeMinutes !== undefined
-                ? selectedBreakdown.downtimeMinutes
-                : downtimeMins;
+            const detailHandoverEnd =
+              selectedBreakdown.handoverDateTime ||
+              selectedBreakdown.handover_at ||
+              selectedBreakdown.machineHandoverTime ||
+              selectedBreakdown.resolved_at ||
+              null;
+            const hasDetailHandover = Boolean(detailHandoverEnd);
+            const detailHandoverMins = hasDetailHandover
+              ? calculateDowntimeMinutes(
+                  selectedBreakdown.startTime ||
+                    selectedBreakdown.breakdownStartTime,
+                  detailHandoverEnd,
+                  null
+                )
+              : null;
+            const detailRuleMins = hasDetailHandover
+              ? detailHandoverMins ??
+                selectedBreakdown.downtimeMinutes ??
+                downtimeMins
+              : downtimeMins;
             const effectiveDetailCategory = getEffectiveBreakdownCategory(
               selectedBreakdown,
               detailRuleMins
             );
             const exceeds30 =
-              Boolean(selectedBreakdown.requiresRca) ||
-              (detailRuleMins !== null && detailRuleMins > 30);
+              hasDetailHandover &&
+              (detailHandoverMins !== null
+                ? detailHandoverMins > 30
+                : Boolean(selectedBreakdown.requiresRca) ||
+                  (detailRuleMins !== null && detailRuleMins > 30));
             const linkedRca = getRcaByBreakdownId(selectedBreakdown.breakdownId);
             const selectedMachineMeta =
               machineById[String(selectedBreakdown.machineId)];
@@ -1414,7 +1528,7 @@ const BreakdownManagement = () => {
                           )}
                         </p>
                       </div>
-                      <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <p className="font-bold text-[#334155]">
                             Corrective Action
@@ -1433,6 +1547,30 @@ const BreakdownManagement = () => {
                               '—'}
                           </p>
                         </div>
+                        <div>
+                          <p className="font-bold text-[#334155]">
+                            Preventive Action
+                          </p>
+                          <p className="text-[#0f172a] mt-0.5 leading-relaxed">
+                            {selectedBreakdown.preventiveAction ||
+                              selectedBreakdown.preventive_action ||
+                              linkedRca?.preventionPlan ||
+                              '—'}
+                          </p>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="font-bold text-[#334155]">
+                          Machine Start Time
+                        </p>
+                        <p className="text-[#0f172a] mt-0.5">
+                          {formatMachineStartTimeDisplay(
+                            selectedBreakdown.startMachineTime ||
+                              selectedBreakdown.machineStartTime ||
+                              selectedBreakdown.machine_start_time ||
+                              selectedBreakdown.start_machine_time
+                          )}
+                        </p>
                       </div>
                       <div className="sm:col-span-3">
                         <p className="font-bold text-[#334155]">

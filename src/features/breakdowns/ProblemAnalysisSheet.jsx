@@ -7,18 +7,66 @@ import {
   Maximize2,
   ImageOff,
   RotateCcw,
+  Calendar,
+  ChevronDown,
 } from 'lucide-react';
 import sankoLogo from '../../assets/images/login-logo.png';
 import { createDefaultProblemAnalysisSheet } from './problemAnalysisSheetData';
 
 const cellInputCls =
   'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 disabled:cursor-default';
-const cellDateInputCls =
-  'w-full min-w-0 bg-transparent text-[10px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-0.5 py-0.5 disabled:cursor-default';
-const cellSelectCls =
-  'w-full min-w-0 bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-0.5 py-0.5 cursor-pointer disabled:cursor-default';
 const cellTextareaCls =
   'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 resize-none disabled:cursor-default';
+
+const DatePickerCell = ({ value, onChange, disabled }) => {
+  const inputRef = useRef(null);
+  const normalized = toDateInputValue(value);
+
+  const openPicker = () => {
+    if (disabled || !inputRef.current) return;
+    if (typeof inputRef.current.showPicker === 'function') {
+      try {
+        inputRef.current.showPicker();
+        return;
+      } catch {
+        // Fallback to native input click
+      }
+    }
+    inputRef.current.focus();
+    inputRef.current.click();
+  };
+
+  return (
+    <div
+      onClick={openPicker}
+      className={`relative flex items-center justify-center w-full h-full min-h-[28px] px-1 ${
+        disabled ? 'cursor-default' : 'cursor-pointer'
+      }`}
+    >
+      {normalized ? (
+        <span className="text-[10.5px] font-medium text-black whitespace-nowrap pr-4">
+          {normalized}
+        </span>
+      ) : null}
+      {!disabled && (
+        <Calendar
+          className={`w-3.5 h-3.5 text-[#475569] shrink-0 ${
+            normalized ? 'absolute right-1' : ''
+          }`}
+        />
+      )}
+      <input
+        ref={inputRef}
+        type="date"
+        disabled={disabled}
+        value={normalized}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Select date"
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-default"
+      />
+    </div>
+  );
+};
 
 const toDateInputValue = (val) => {
   if (!val) return '';
@@ -45,8 +93,17 @@ const ProblemAnalysisSheet = ({
   isReadOnly = false,
   onPhotoFileSelect,
   isUploadingPhoto = false,
+  machineName = '',
+  breakdownProblemDescription = '',
+  validationErrors = {},
 }) => {
   const sheet = sheetProp || createDefaultProblemAnalysisSheet();
+  const resolvedMachineName = String(
+    machineName || sheet.machineName || ''
+  ).trim();
+  const resolvedProblemDescription = String(
+    breakdownProblemDescription || sheet.problemDescription || ''
+  );
   const photoInputRef = useRef(null);
   const [enlargedPhotoUrl, setEnlargedPhotoUrl] = useState(null);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState({});
@@ -240,18 +297,13 @@ const ProblemAnalysisSheet = ({
               <td className="border border-[#d1d5db] border-t-black px-2 py-1.5 text-[11px] font-bold align-middle">
                 PROBLEM DESCRIPTION :-
               </td>
-              <td className="border border-black px-1.5 py-1 align-top">
+              <td className="border border-black px-1.5 py-1 align-top bg-[#f8fafc]">
                 <textarea
                   rows={3}
-                  disabled={isReadOnly}
-                  value={sheet.problemDescription}
-                  onChange={(e) =>
-                    updateSheet({
-                      ...sheet,
-                      problemDescription: e.target.value,
-                    })
-                  }
-                  className={cellTextareaCls}
+                  readOnly
+                  disabled
+                  value={resolvedProblemDescription}
+                  className={`${cellTextareaCls} text-black disabled:text-black`}
                 />
               </td>
               <td className="border-0 bg-white" />
@@ -341,8 +393,17 @@ const ProblemAnalysisSheet = ({
             <tr>
               <td className="border border-[#d1d5db] px-2 py-1.5 text-[11px] font-bold align-middle">
                 TEAM MEMBERS :-
+                {!isReadOnly && (
+                  <span className="text-[#dc2626] ml-0.5">*</span>
+                )}
               </td>
-              <td className="border border-[#d1d5db] px-1.5 py-1 align-middle">
+              <td
+                className={`border px-1.5 py-1 align-middle ${
+                  validationErrors?.teamMembers
+                    ? 'border-2 border-[#dc2626] bg-[#fef2f2]'
+                    : 'border-[#d1d5db]'
+                }`}
+              >
                 <textarea
                   rows={2}
                   disabled={isReadOnly}
@@ -350,20 +411,43 @@ const ProblemAnalysisSheet = ({
                   onChange={(e) =>
                     updateSheet({ ...sheet, teamMembers: e.target.value })
                   }
+                  placeholder={!isReadOnly ? 'Enter team members (required)...' : ''}
                   className={cellTextareaCls}
                 />
+                {validationErrors?.teamMembers && (
+                  <p className="print:hidden text-[10px] font-bold text-[#dc2626] px-1 pt-0.5">
+                    {validationErrors.teamMembers}
+                  </p>
+                )}
               </td>
               <td className="border-0 bg-white" />
-              <td className="border border-[#d1d5db]" />
+              <td className="border-2 border-t-0 border-black px-2 py-1 align-middle bg-[#f8fafc]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                  MACHINE NAME :-
+                </div>
+                <div
+                  className="text-[11px] font-bold text-black mt-0.5 break-words leading-snug"
+                  title={resolvedMachineName || '—'}
+                >
+                  {resolvedMachineName || '—'}
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
 
         {/* ==================== PROBLEM SKETCH / PHOTO + IMMEDIATE ACTION ==================== */}
         <div className="grid grid-cols-12 gap-3 mt-1">
-          <div className="col-span-7 border-2 border-black flex flex-col">
+          <div
+            className={`col-span-7 border-2 flex flex-col ${
+              validationErrors?.photo ? 'border-[#dc2626]' : 'border-black'
+            }`}
+          >
             <div className="text-center text-[13px] font-bold py-1 border-b border-[#e5e7eb]">
               PROBLEM SKETCH / PHOTO
+              {!isReadOnly && (
+                <span className="text-[#dc2626] ml-1">*</span>
+              )}
             </div>
             <div className="p-3 flex-1 min-h-[170px] flex flex-col justify-center">
               {!isReadOnly && (
@@ -479,7 +563,13 @@ const ProblemAnalysisSheet = ({
                   <span>No problem photo attached</span>
                 </div>
               ) : (
-                <div className="h-40 border border-dashed border-[#cbd5e1] rounded flex items-center justify-center bg-[#f8fafc]">
+                <div
+                  className={`h-40 border border-dashed rounded flex flex-col items-center justify-center gap-1.5 ${
+                    validationErrors?.photo
+                      ? 'border-[#dc2626] bg-[#fef2f2]'
+                      : 'border-[#cbd5e1] bg-[#f8fafc]'
+                  }`}
+                >
                   <button
                     type="button"
                     disabled={isUploadingPhoto}
@@ -489,6 +579,11 @@ const ProblemAnalysisSheet = ({
                     <Upload className="w-5 h-5" />
                     <span>Upload Problem Photo (1 Image)</span>
                   </button>
+                  {validationErrors?.photo && (
+                    <p className="print:hidden text-[11px] font-bold text-[#dc2626] px-2 text-center">
+                      {validationErrors.photo}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -518,9 +613,9 @@ const ProblemAnalysisSheet = ({
                 {sheet.immediateActions.map((row, idx) => (
                   <tr
                     key={idx}
-                    className="border-b last:border-b-0 border-black"
+                    className="border-b last:border-b-0 border-black h-[46px]"
                   >
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[46px]">
                       <input
                         type="text"
                         disabled={isReadOnly}
@@ -532,12 +627,12 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={`${cellInputCls} font-bold`}
+                        className={`${cellInputCls} font-bold text-center`}
                       />
                     </td>
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[46px]">
                       <textarea
-                        rows={idx === 0 ? 3 : 1}
+                        rows={2}
                         disabled={isReadOnly}
                         value={row.action}
                         onChange={(e) =>
@@ -547,10 +642,10 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={cellTextareaCls}
+                        className={`${cellTextareaCls} h-[36px]`}
                       />
                     </td>
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[46px]">
                       <input
                         type="text"
                         disabled={isReadOnly}
@@ -565,19 +660,13 @@ const ProblemAnalysisSheet = ({
                         className={cellInputCls}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle">
-                      <input
-                        type="date"
+                    <td className="px-1 py-1 align-middle h-[46px]">
+                      <DatePickerCell
                         disabled={isReadOnly}
-                        value={toDateInputValue(row.date)}
-                        onChange={(e) =>
-                          handleImmediateActionChange(
-                            idx,
-                            'date',
-                            e.target.value
-                          )
+                        value={row.date}
+                        onChange={(val) =>
+                          handleImmediateActionChange(idx, 'date', val)
                         }
-                        className={cellDateInputCls}
                       />
                     </td>
                   </tr>
@@ -617,14 +706,14 @@ const ProblemAnalysisSheet = ({
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-black">
-                <td className="border-r border-black px-2 py-2 text-[11px] font-bold align-middle">
+              <tr className="border-b border-black h-[84px]">
+                <td className="border-r border-black px-2 py-2 text-[11px] font-bold align-middle h-[84px]">
                   OCCURRENCE
                 </td>
                 {sheet.fiveWhy.occurrence.map((val, idx) => (
                   <td
                     key={idx}
-                    className="border-r last:border-r-0 border-black p-1.5 align-middle"
+                    className="border-r last:border-r-0 border-black p-1.5 align-middle h-[84px]"
                   >
                     <textarea
                       rows={4}
@@ -633,19 +722,19 @@ const ProblemAnalysisSheet = ({
                       onChange={(e) =>
                         handleFiveWhyChange('occurrence', idx, e.target.value)
                       }
-                      className={cellTextareaCls}
+                      className={`${cellTextareaCls} h-[70px]`}
                     />
                   </td>
                 ))}
               </tr>
-              <tr>
-                <td className="border-r border-black px-2 py-2 text-[11px] font-bold align-middle">
+              <tr className="h-[84px]">
+                <td className="border-r border-black px-2 py-2 text-[11px] font-bold align-middle h-[84px]">
                   OUTFLOW
                 </td>
                 {sheet.fiveWhy.outflow.map((val, idx) => (
                   <td
                     key={idx}
-                    className="border-r last:border-r-0 border-black p-1.5 align-middle"
+                    className="border-r last:border-r-0 border-black p-1.5 align-middle h-[84px]"
                   >
                     <textarea
                       rows={4}
@@ -654,7 +743,7 @@ const ProblemAnalysisSheet = ({
                       onChange={(e) =>
                         handleFiveWhyChange('outflow', idx, e.target.value)
                       }
-                      className={cellTextareaCls}
+                      className={`${cellTextareaCls} h-[70px]`}
                     />
                   </td>
                 ))}
@@ -686,12 +775,12 @@ const ProblemAnalysisSheet = ({
                 </tr>
               </thead>
               <tbody>
-                {sheet.capaActions.map((row, idx) => (
+                {sheet.capaActions.slice(0, 6).map((row, idx) => (
                   <tr
                     key={idx}
-                    className="border-b last:border-b-0 border-black"
+                    className="border-b last:border-b-0 border-black h-[52px]"
                   >
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[52px]">
                       <input
                         type="text"
                         disabled={isReadOnly}
@@ -699,21 +788,21 @@ const ProblemAnalysisSheet = ({
                         onChange={(e) =>
                           handleCapaChange(idx, 'sno', e.target.value)
                         }
-                        className={cellInputCls}
+                        className={`${cellInputCls} text-center`}
                       />
                     </td>
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[52px]">
                       <textarea
-                        rows={idx < 5 ? 3 : 1}
+                        rows={2}
                         disabled={isReadOnly}
                         value={row.action}
                         onChange={(e) =>
                           handleCapaChange(idx, 'action', e.target.value)
                         }
-                        className={cellTextareaCls}
+                        className={`${cellTextareaCls} h-[42px]`}
                       />
                     </td>
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[52px]">
                       <input
                         type="text"
                         disabled={isReadOnly}
@@ -728,15 +817,11 @@ const ProblemAnalysisSheet = ({
                         className={cellInputCls}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle">
-                      <input
-                        type="date"
+                    <td className="px-1 py-1 align-middle h-[52px]">
+                      <DatePickerCell
                         disabled={isReadOnly}
-                        value={toDateInputValue(row.date)}
-                        onChange={(e) =>
-                          handleCapaChange(idx, 'date', e.target.value)
-                        }
-                        className={cellDateInputCls}
+                        value={row.date}
+                        onChange={(val) => handleCapaChange(idx, 'date', val)}
                       />
                     </td>
                   </tr>
@@ -780,11 +865,11 @@ const ProblemAnalysisSheet = ({
                 {sheet.verificationCheckpoints.map((row, idx) => (
                   <tr
                     key={idx}
-                    className="border-b last:border-b-0 border-black"
+                    className="border-b last:border-b-0 border-black h-[52px]"
                   >
-                    <td className="border-r border-black px-1 py-1 text-center align-middle">
+                    <td className="border-r border-black px-1 py-1 text-center align-middle h-[52px]">
                       <textarea
-                        rows={idx === 4 ? 2 : 1}
+                        rows={2}
                         disabled={isReadOnly}
                         value={row.processDocument}
                         onChange={(e) =>
@@ -794,12 +879,12 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={`${cellTextareaCls} text-center`}
+                        className={`${cellTextareaCls} text-center h-[42px]`}
                       />
                     </td>
-                    <td className="border-r border-black px-1 py-1 align-middle">
+                    <td className="border-r border-black px-1 py-1 align-middle h-[52px]">
                       <textarea
-                        rows={idx < 5 ? 3 : 1}
+                        rows={2}
                         disabled={isReadOnly}
                         value={row.description}
                         onChange={(e) =>
@@ -809,41 +894,41 @@ const ProblemAnalysisSheet = ({
                             e.target.value
                           )
                         }
-                        className={`${cellTextareaCls} font-semibold`}
+                        className={`${cellTextareaCls} font-semibold h-[42px]`}
                       />
                     </td>
-                    <td className="border-r border-black px-1 py-1 align-middle">
-                      <input
-                        type="date"
+                    <td className="border-r border-black px-1 py-1 align-middle h-[52px]">
+                      <DatePickerCell
                         disabled={isReadOnly}
-                        value={toDateInputValue(row.targetDate)}
-                        onChange={(e) =>
-                          handleVerificationChange(
-                            idx,
-                            'targetDate',
-                            e.target.value
-                          )
+                        value={row.targetDate}
+                        onChange={(val) =>
+                          handleVerificationChange(idx, 'targetDate', val)
                         }
-                        className={cellDateInputCls}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle">
-                      <select
-                        disabled={isReadOnly}
-                        value={normalizeDocRowStatus(row.status)}
-                        onChange={(e) =>
-                          handleVerificationChange(
-                            idx,
-                            'status',
-                            e.target.value
-                          )
-                        }
-                        className={cellSelectCls}
-                      >
-                        <option value="">Select</option>
-                        <option value="Open">Open</option>
-                        <option value="Close">Close</option>
-                      </select>
+                    <td className="px-1 py-1 align-middle h-[52px]">
+                      <div className="relative flex items-center justify-center w-full h-full min-h-[28px]">
+                        <select
+                          disabled={isReadOnly}
+                          value={normalizeDocRowStatus(row.status)}
+                          onChange={(e) =>
+                            handleVerificationChange(
+                              idx,
+                              'status',
+                              e.target.value
+                            )
+                          }
+                          aria-label="Status"
+                          className="w-full h-full appearance-none bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 pl-1.5 pr-5 py-0.5 text-center cursor-pointer disabled:cursor-default"
+                        >
+                          <option value="" />
+                          <option value="Open">Open</option>
+                          <option value="Close">Close</option>
+                        </select>
+                        {!isReadOnly && (
+                          <ChevronDown className="w-3.5 h-3.5 text-[#475569] pointer-events-none absolute right-1" />
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1018,8 +1103,8 @@ const ProblemAnalysisSheet = ({
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-black bg-[#ffff00]">
-                <td className="border-r border-black px-1 py-1 text-center">
+              <tr className="border-b border-black bg-[#ffff00] h-[56px]">
+                <td className="border-r border-black px-1 py-1 text-center align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}
@@ -1036,7 +1121,7 @@ const ProblemAnalysisSheet = ({
                     className={`${cellInputCls} text-center`}
                   />
                 </td>
-                <td className="border-r border-black px-1 py-1 text-center">
+                <td className="border-r border-black px-1 py-1 text-center align-middle h-[56px]">
                   <textarea
                     rows={2}
                     disabled={isReadOnly}
@@ -1050,10 +1135,10 @@ const ProblemAnalysisSheet = ({
                         },
                       })
                     }
-                    className={`${cellTextareaCls} text-center`}
+                    className={`${cellTextareaCls} text-center h-[44px]`}
                   />
                 </td>
-                <td className="border-r border-black px-1 py-1 text-center">
+                <td className="border-r border-black px-1 py-1 text-center align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}
@@ -1070,7 +1155,7 @@ const ProblemAnalysisSheet = ({
                     className={`${cellInputCls} text-center`}
                   />
                 </td>
-                <td className="border-r border-black px-1 py-1 text-center">
+                <td className="border-r border-black px-1 py-1 text-center align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}
@@ -1087,7 +1172,7 @@ const ProblemAnalysisSheet = ({
                     className={`${cellInputCls} text-center`}
                   />
                 </td>
-                <td className="px-1 py-1 text-center">
+                <td className="px-1 py-1 text-center align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}
@@ -1106,10 +1191,10 @@ const ProblemAnalysisSheet = ({
                 </td>
               </tr>
 
-              <tr className="border-b border-black">
-                <td className="border-r border-black px-1.5 py-1.5 align-middle">
+              <tr className="border-b border-black h-[56px]">
+                <td className="border-r border-black px-1.5 py-1 align-middle h-[56px]">
                   <textarea
-                    rows={3}
+                    rows={2}
                     disabled={isReadOnly}
                     value={sheet.revisionRowCurrent.revisionNo}
                     onChange={(e) =>
@@ -1121,12 +1206,12 @@ const ProblemAnalysisSheet = ({
                         },
                       })
                     }
-                    className={cellTextareaCls}
+                    className={`${cellTextareaCls} h-[44px]`}
                   />
                 </td>
-                <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                <td className="border-r border-black px-1.5 py-1 align-middle h-[56px]">
                   <textarea
-                    rows={3}
+                    rows={2}
                     disabled={isReadOnly}
                     value={sheet.revisionRowCurrent.revisionDetails}
                     onChange={(e) =>
@@ -1138,10 +1223,10 @@ const ProblemAnalysisSheet = ({
                         },
                       })
                     }
-                    className={cellTextareaCls}
+                    className={`${cellTextareaCls} h-[44px]`}
                   />
                 </td>
-                <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                <td className="border-r border-black px-1.5 py-1 align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}
@@ -1158,7 +1243,7 @@ const ProblemAnalysisSheet = ({
                     className={cellInputCls}
                   />
                 </td>
-                <td className="border-r border-black px-1.5 py-1.5 align-middle">
+                <td className="border-r border-black px-1.5 py-1 align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}
@@ -1175,7 +1260,7 @@ const ProblemAnalysisSheet = ({
                     className={cellInputCls}
                   />
                 </td>
-                <td className="px-1.5 py-1.5 align-middle">
+                <td className="px-1.5 py-1 align-middle h-[56px]">
                   <input
                     type="text"
                     disabled={isReadOnly}

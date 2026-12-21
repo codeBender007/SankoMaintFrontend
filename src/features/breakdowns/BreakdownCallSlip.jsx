@@ -11,7 +11,18 @@ const splitDateTimeLocal = (val) => {
   };
 };
 
-const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
+const extractTimePart = (val) => {
+  if (!val) return '';
+  const text = String(val).trim();
+  if (/^\d{2}:\d{2}/.test(text)) return text.slice(0, 5);
+  const { timePart } = splitDateTimeLocal(text);
+  return timePart;
+};
+
+const resolveEditableMap = (mode = 'create', role = '', fieldLocks = {}) => {
+  const isProductionEngineer =
+    String(role || '').trim().toLowerCase() === 'production engineer';
+
   if (mode === 'view') {
     return {
       machine: false,
@@ -20,7 +31,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       problemDescription: false,
       correctiveAction: false,
       rootCause: false,
+      preventiveAction: false,
       handoverDateTime: false,
+      startMachineTime: false,
       spareParts: false,
       complainBy: false,
       attendedBy: false,
@@ -41,7 +54,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       attendedBy: false,
       correctiveAction: false,
       rootCause: false,
+      preventiveAction: false,
       handoverDateTime: false,
+      startMachineTime: false,
       spareParts: false,
       productionInchargeSig: false,
       maintenanceInchargeSig: false,
@@ -49,7 +64,7 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
     };
   }
 
-  // Step 2: Engineer fills Attended By, Corrective Action, Root Cause, Spare Parts, Handover Date/Time & Maintenance Incharge Sig
+  // Step 2: Engineer fills Attended By, Corrective Action, Root Cause, Preventive Action, Spare Parts, Handover Date/Time & Maintenance Incharge Sig
   if (mode === 'engineer_update') {
     return {
       machine: false,
@@ -60,7 +75,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       attendedBy: true,
       correctiveAction: true,
       rootCause: true,
+      preventiveAction: true,
       handoverDateTime: true,
+      startMachineTime: false,
       spareParts: true,
       maintenanceInchargeSig: true,
       productionInchargeSig: false,
@@ -68,7 +85,7 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
     };
   }
 
-  // Step 3: Production Engineer (or Admin) signs off Production Incharge Sig
+  // Step 3: Production Engineer (or Admin) signs off Production Incharge Sig; Start Machine Time is strictly Production Engineer only
   if (mode === 'prod_signoff') {
     return {
       machine: false,
@@ -79,7 +96,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
       attendedBy: false,
       correctiveAction: false,
       rootCause: false,
+      preventiveAction: false,
       handoverDateTime: false,
+      startMachineTime: isProductionEngineer,
       spareParts: false,
       maintenanceInchargeSig: false,
       productionInchargeSig: true,
@@ -87,7 +106,7 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
     };
   }
 
-  // Admin 'edit' mode allows full administrative editing
+  // Admin 'edit' mode allows full administrative editing (Start Machine Time remains Production Engineer final sign-off only)
   return {
     machine: true,
     date: true,
@@ -95,7 +114,9 @@ const resolveEditableMap = (mode = 'create', fieldLocks = {}) => {
     problemDescription: true,
     correctiveAction: true,
     rootCause: true,
+    preventiveAction: true,
     handoverDateTime: true,
+    startMachineTime: false,
     spareParts: true,
     complainBy: true,
     attendedBy: true,
@@ -122,7 +143,7 @@ const BreakdownCallSlip = ({
   role = '',
   fieldLocks,
 }) => {
-  const editable = resolveEditableMap(mode, fieldLocks);
+  const editable = resolveEditableMap(mode, role, fieldLocks);
   const isEngineerStep = mode === 'engineer_update';
   const isProdSignoffStep = mode === 'prod_signoff';
 
@@ -347,23 +368,26 @@ const BreakdownCallSlip = ({
           </div>
         </div>
 
-        {/* 3. Main Table Grid (5 Columns) */}
+        {/* 3. Main Table Grid (6 Columns) */}
         <table className="w-full border-collapse table-fixed border-b border-black text-xs text-black">
           <thead>
             <tr className="bg-[#f8fafc] print:bg-white border-b border-black text-[11px] font-extrabold uppercase tracking-wide text-center">
-              <th className="w-[13%] py-2.5 px-2 border-r border-black">
+              <th className="w-[11%] py-2.5 px-2 border-r border-black">
                 DATE
               </th>
-              <th className="w-[11%] py-2.5 px-2 border-r border-black">
+              <th className="w-[9%] py-2.5 px-2 border-r border-black">
                 TIME
               </th>
-              <th className="w-[25%] py-2.5 px-2 border-r border-black">
+              <th className="w-[20%] py-2.5 px-2 border-r border-black">
                 PROBLEM DESCRIPTION
               </th>
-              <th className="w-[31%] py-2.5 px-2 border-r border-black">
+              <th className="w-[24%] py-2.5 px-2 border-r border-black">
                 CORRECTIVE ACTION / ROOT CAUSE
               </th>
-              <th className="w-[20%] py-2.5 px-2">HAND OVER DATE / TIME</th>
+              <th className="w-[17%] py-2.5 px-2 border-r border-black">
+                PREVENTIVE ACTION
+              </th>
+              <th className="w-[19%] py-2.5 px-2">HAND OVER DATE / TIME</th>
             </tr>
           </thead>
           <tbody>
@@ -478,10 +502,34 @@ const BreakdownCallSlip = ({
                 </div>
               </td>
 
-              {/* HAND OVER DATE / TIME */}
+              {/* PREVENTIVE ACTION */}
+              <td
+                className={`p-2 border-r border-black h-44 ${getCellBg(
+                  editable.preventiveAction,
+                  mode
+                )}`}
+              >
+                <textarea
+                  aria-label="Preventive Action"
+                  disabled={!editable.preventiveAction}
+                  rows={7}
+                  value={value.preventiveAction || ''}
+                  onChange={(e) =>
+                    handleFieldChange('preventiveAction', e.target.value)
+                  }
+                  placeholder={
+                    editable.preventiveAction
+                      ? 'Enter preventive action to avoid recurrence...'
+                      : 'Filled by Engineer'
+                  }
+                  className="w-full h-full min-h-[148px] p-1.5 bg-transparent border border-[#cbd5e1] rounded text-xs leading-relaxed text-black placeholder-[#94a3b8] resize-none focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                />
+              </td>
+
+              {/* HAND OVER DATE / TIME + START MACHINE TIME (Production Engineer Final Sign-Off Only) */}
               <td
                 className={`p-2 h-44 ${getCellBg(
-                  editable.handoverDateTime,
+                  editable.handoverDateTime || editable.startMachineTime,
                   mode
                 )}`}
               >
@@ -518,12 +566,35 @@ const BreakdownCallSlip = ({
                       className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
                     />
                   </div>
+                  {!editable.handoverDateTime && !value.handoverDateTime && (
+                    <p className="text-[10px] text-[#94a3b8] px-1">
+                      Filled by Engineer
+                    </p>
+                  )}
+
+                  {/* Start Machine Time — editable ONLY by Production Engineer during Final Sign-Off */}
+                  <div className="pt-2 border-t border-black/25">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-0.5">
+                      Start Machine Time
+                    </label>
+                    <input
+                      type="time"
+                      aria-label="Start Machine Time"
+                      required={editable.startMachineTime}
+                      disabled={!editable.startMachineTime}
+                      value={extractTimePart(value.startMachineTime)}
+                      onChange={(e) =>
+                        handleFieldChange('startMachineTime', e.target.value)
+                      }
+                      className="w-full px-1.5 py-1 bg-transparent border border-[#cbd5e1] rounded text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] disabled:border-transparent disabled:text-[#334155] disabled:cursor-not-allowed"
+                    />
+                    {!editable.startMachineTime && !value.startMachineTime && (
+                      <p className="text-[10px] text-[#94a3b8] px-1 mt-0.5">
+                        Prod. Engineer (Sign-off)
+                      </p>
+                    )}
+                  </div>
                 </div>
-                {!editable.handoverDateTime && !value.handoverDateTime && (
-                  <p className="text-[10px] text-[#94a3b8] px-1 mt-1.5">
-                    Filled by Engineer
-                  </p>
-                )}
               </td>
             </tr>
           </tbody>

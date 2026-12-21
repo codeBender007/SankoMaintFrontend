@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Printer,
   CheckCircle2,
+  XCircle,
   ShieldCheck,
   Loader2,
   BadgeCheck,
@@ -31,6 +32,7 @@ const RCAReportView = () => {
     fetchRcaByBreakdown,
     verifyRca,
     approveAndCloseRca,
+    rejectRca,
   } = useBreakdowns();
   const { notify } = useNotifications();
 
@@ -57,9 +59,11 @@ const RCAReportView = () => {
   );
 
   const [justApproved, setJustApproved] = useState(false);
+  const [justRejected, setJustRejected] = useState(false);
   const [verifyFeedback, setVerifyFeedback] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
+  const [isRejecting, setIsRejecting] = useState(false);
   const [actionError, setActionError] = useState('');
 
   useEffect(() => {
@@ -171,15 +175,25 @@ const RCAReportView = () => {
   }
 
   const isClosed = report.status === 'Closed';
+  const isRejected = report.status === 'Rejected';
   const canVerify =
     !isClosed &&
     (hasPermission('breakdowns.close') ||
       hasPermission('breakdowns.submit_rca') ||
       hasPermission('inspections.admin_approve') ||
       hasPermission('inspections.engineer_review'));
-  const canAdminApprove = hasPermission('breakdowns.close') && !isClosed;
+  const canAdminApprove =
+    hasPermission('breakdowns.close') && !isClosed && !isRejected;
 
   const reportSheet = buildProblemAnalysisSheetFromReport(report, breakdown);
+  const reportMachineName =
+    breakdown?.machineName || report.machineName || report.productName || '';
+  const reportProblemDescription =
+    breakdown?.problemDescription ||
+    report.breakdown?.problem_description ||
+    report.problemDescription ||
+    reportSheet.problemDescription ||
+    '';
 
   const handleVerifySignOff = async (stage) => {
     if (!canVerify || isVerifying || isApproving) return;
@@ -219,7 +233,7 @@ const RCAReportView = () => {
   };
 
   const handleApproveClose = async () => {
-    if (!canAdminApprove || isApproving || isVerifying) return;
+    if (!canAdminApprove || isApproving || isVerifying || isRejecting) return;
     setIsApproving(true);
     setActionError('');
     setVerifyFeedback('');
@@ -232,6 +246,7 @@ const RCAReportView = () => {
       if (res?.rca) {
         setDetailReport(res.rca);
       }
+      setJustRejected(false);
       setJustApproved(true);
       notify({
         type: 'success',
@@ -251,6 +266,39 @@ const RCAReportView = () => {
       );
     } finally {
       setIsApproving(false);
+    }
+  };
+
+  const handleRejectRca = async () => {
+    if (!canAdminApprove || isRejecting || isApproving || isVerifying) return;
+    setIsRejecting(true);
+    setActionError('');
+    setVerifyFeedback('');
+    try {
+      const res = await rejectRca(report.rcaId, { adminRemarks });
+      if (res?.rca) {
+        setDetailReport(res.rca);
+      }
+      setJustApproved(false);
+      setJustRejected(true);
+      notify({
+        type: 'warning',
+        title: 'RCA Rejected',
+        message:
+          res?.message ||
+          `RCA Report ${report.rcaId} has been rejected by Admin.`,
+        roles: ['Admin', 'Engineer'],
+        route: '/breakdowns/rca',
+      });
+    } catch (err) {
+      setActionError(
+        extractRcaApiError(
+          err,
+          'Failed to reject RCA via server (backend /api/rca/{id}/reject endpoint may not be implemented yet).'
+        )
+      );
+    } finally {
+      setIsRejecting(false);
     }
   };
 
@@ -299,9 +347,24 @@ const RCAReportView = () => {
         </div>
       )}
 
+      {/* Rejection Confirmation Banner */}
+      {justRejected && (
+        <div className="print:hidden p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2.5">
+          <XCircle className="w-4 h-4 shrink-0" />
+          <span>
+            RCA Report {report.rcaId} has been marked as Rejected.
+          </span>
+        </div>
+      )}
+
       {/* Exact PROBLEM ANALYSIS SHEET (Read-Only for Admin View Report) */}
       <div className="bg-white border border-[#cbd5e1] shadow-xs overflow-hidden">
-        <ProblemAnalysisSheet sheet={reportSheet} isReadOnly />
+        <ProblemAnalysisSheet
+          sheet={reportSheet}
+          machineName={reportMachineName}
+          breakdownProblemDescription={reportProblemDescription}
+          isReadOnly
+        />
       </div>
 
       {/* Admin Review & Approval */}
@@ -479,10 +542,23 @@ const RCAReportView = () => {
             )}
 
             {canAdminApprove ? (
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  disabled={isApproving || isVerifying}
+                  disabled={isRejecting || isApproving || isVerifying}
+                  onClick={handleRejectRca}
+                  className="h-10 px-5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold shadow-[0_6px_16px_rgba(220,38,38,0.2)] inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {isRejecting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <XCircle className="w-4 h-4" />
+                  )}
+                  <span>{isRejecting ? 'Rejecting...' : 'Reject RCA'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isApproving || isVerifying || isRejecting}
                   onClick={handleApproveClose}
                   className="h-10 px-6 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-[0_6px_16px_rgba(21,128,61,0.22)] inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
                 >
@@ -498,8 +574,9 @@ const RCAReportView = () => {
               </div>
             ) : (
               <p className="text-xs font-semibold text-[#64748b]">
-                Only an Administrator can approve and close submitted RCA
-                reports.
+                {isRejected
+                  ? 'This RCA report has been rejected.'
+                  : 'Only an Administrator can approve, reject, or close submitted RCA reports.'}
               </p>
             )}
           </div>

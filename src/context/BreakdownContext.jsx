@@ -453,6 +453,23 @@ export const BreakdownProvider = ({ children }) => {
     [upsertLocalRca, refreshRcaReports, refreshBreakdowns]
   );
 
+  // PATCH /api/rca/{rca_identifier}/reject
+  const rejectRca = useCallback(
+    async (rcaIdentifier, { adminRemarks = '' } = {}) => {
+      const payload = {
+        status: 'REJECTED',
+        admin_remarks: (adminRemarks || '').trim() || 'Rejected by Admin.',
+      };
+      const result = await rcaService.rejectRca(rcaIdentifier, payload);
+      if (result.rca) {
+        upsertLocalRca(result.rca);
+      }
+      await Promise.all([refreshRcaReports(), refreshBreakdowns()]);
+      return result;
+    },
+    [upsertLocalRca, refreshRcaReports, refreshBreakdowns]
+  );
+
   const mergeBreakdownWithRca = (b, rcaList) => {
     const linked = rcaList.find(
       (r) =>
@@ -508,9 +525,10 @@ export const BreakdownProvider = ({ children }) => {
       };
     }
 
-    if (linked.status === 'Draft') {
+    if (linked.status === 'Draft' || linked.status === 'Rejected') {
       return {
         ...b,
+        adminRemarks: linked.adminRemarks || b.adminRemarks || '',
         status: 'Pending RCA',
         rca: rcaSummary,
       };
@@ -529,23 +547,28 @@ export const BreakdownProvider = ({ children }) => {
       ? breakdowns.map((b) => mergeBreakdownWithRca(b, visibleRcaReports))
       : [];
 
-  // Helper: breakdowns eligible for RCA (> 30 minutes / Major, not yet Closed/Resolved)
+  // Helper: breakdowns eligible for RCA (strictly requires Handover Time recorded and (handover - startTime) > 30 mins)
   const rcaEligibleBreakdowns = visibleBreakdowns.filter((b) => {
     if (b.status === 'Closed' || b.status === 'Resolved') return false;
-    if (b.requiresRca || b.category === 'Major') return true;
-    if (
-      (b.handoverDateTime || b.resolved_at) &&
-      b.downtimeMinutes !== null &&
-      b.downtimeMinutes !== undefined
-    ) {
+    const handoverEnd =
+      b.handoverDateTime ||
+      b.handover_at ||
+      b.machineHandoverTime ||
+      b.resolved_at ||
+      null;
+    if (!handoverEnd) return false;
+    const handoverMins = calculateDowntimeMinutes(
+      b.startTime || b.breakdownStartTime,
+      handoverEnd,
+      null
+    );
+    if (handoverMins !== null) {
+      return handoverMins > 30;
+    }
+    if (b.downtimeMinutes !== null && b.downtimeMinutes !== undefined) {
       return b.downtimeMinutes > 30;
     }
-    const mins = calculateDowntimeMinutes(
-      b.startTime || b.breakdownStartTime,
-      null,
-      nowMs
-    );
-    return mins !== null && mins > 30;
+    return Boolean(b.requiresRca);
   });
 
   const getRcaByBreakdownId = useCallback(
@@ -586,6 +609,7 @@ export const BreakdownProvider = ({ children }) => {
         uploadRcaImage,
         verifyRca,
         approveAndCloseRca,
+        rejectRca,
         getRcaByBreakdownId,
         getNextBreakdownId,
       }}

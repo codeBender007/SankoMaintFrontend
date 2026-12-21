@@ -5,6 +5,7 @@ export const RCA_STATUSES = [
   'Draft',
   'Pending Admin Review',
   'Open',
+  'Rejected',
   'Closed',
 ];
 
@@ -13,6 +14,7 @@ export const RCA_STATUS_VARIANTS = {
   Draft: 'slate',
   'Pending Admin Review': 'orange',
   Open: 'blue',
+  Rejected: 'red',
   Closed: 'green',
 };
 

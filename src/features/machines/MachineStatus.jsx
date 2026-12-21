@@ -120,7 +120,6 @@ const MachineStatus = () => {
     { key: 'serialNo', label: 'Serial No' },
     { key: 'yearOfManufacture', label: 'YEAR OF MANUFACTURE' },
     { key: 'installationDate', label: 'INSTALLATION DATE' },
-    { key: 'maxLoad', label: 'MAX CONNECTED LOAD' },
   ];
 
   // Fetch 1st filter options (GET /api/machines/main-machines) and all auxiliary sub-machines (GET /api/machines/sub-machines)
@@ -914,7 +913,7 @@ const MachineStatus = () => {
                       const cellClass =
                         col.key === 'category'
                           ? 'text-[#334155] font-semibold'
-                          : col.key === 'model' || col.key === 'maxLoad'
+                          : col.key === 'model'
                             ? 'text-[#334155] font-medium'
                             : 'text-[#64748b]';
 
@@ -928,7 +927,6 @@ const MachineStatus = () => {
                           machine.yearOfManufacture || machine.YearOfManu,
                         installationDate:
                           machine.installationDate ?? machine.InstalLDate,
-                        maxLoad: machine.maxLoad ?? machine.MaxConnect,
                       };
                       const val = rawFallbackMap[col.key] ?? machine[col.key];
                       const displayVal =

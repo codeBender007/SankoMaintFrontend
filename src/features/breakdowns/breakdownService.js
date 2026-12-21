@@ -96,6 +96,19 @@ export const normalizeBreakdown = (raw) => {
     })
     .filter((sp) => sp.partCode && sp.quantityUsed > 0);
   const rootCauseVal = raw.rootCause ?? raw.root_cause ?? '';
+  const preventiveActionVal =
+    raw.preventiveAction ?? raw.preventive_action ?? '';
+  const handoverDateTimeVal =
+    raw.handoverDateTime ||
+    raw.handover_at ||
+    raw.machineHandoverTime ||
+    '';
+  const machineStartTimeVal =
+    raw.machineStartTime ??
+    raw.machine_start_time ??
+    raw.startMachineTime ??
+    raw.start_machine_time ??
+    '';
 
   return {
     ...raw,
@@ -134,10 +147,17 @@ export const normalizeBreakdown = (raw) => {
     correctiveAction: raw.correctiveAction ?? raw.corrective_action ?? '',
     rootCause: rootCauseVal,
     root_cause: rootCauseVal,
+    preventiveAction: preventiveActionVal,
+    preventive_action: preventiveActionVal,
     sparePartsUsed,
     spare_parts_used: sparePartsUsed,
     maintenanceRemarks: raw.maintenanceRemarks ?? '',
-    handoverDateTime: raw.handoverDateTime || '',
+    handoverDateTime: handoverDateTimeVal,
+    handover_at: raw.handover_at || null,
+    machineHandoverTime: raw.machineHandoverTime || null,
+    startMachineTime: machineStartTimeVal,
+    machineStartTime: machineStartTimeVal,
+    machine_start_time: machineStartTimeVal,
     resolved_at: raw.resolved_at || null,
     resolved_by_user_id: raw.resolved_by_user_id ?? null,
     resolvedByUser: raw.resolvedByUser ?? null,

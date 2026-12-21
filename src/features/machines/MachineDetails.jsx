@@ -20,6 +20,7 @@ import {
   machineService,
 } from './machineService';
 import { useMachines } from '../../context/MachineContext';
+import { useBreakdowns } from '../../context/BreakdownContext';
 
 const MIN_VISIBLE_ROWS = 18;
 
@@ -69,6 +70,7 @@ const MachineDetails = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { machines, isMachinesLoading } = useMachines();
+  const { breakdowns } = useBreakdowns();
 
   const isSubQuery =
     searchParams.get('type') === 'sub' ||
@@ -214,18 +216,32 @@ const MachineDetails = () => {
 
   const historyRows = useMemo(() => {
     const apiItems = Array.isArray(historyCard?.items) ? historyCard.items : [];
-    const mapped = apiItems.map((item, idx) => ({
-      key: item.breakdownId ?? item.breakdownCode ?? `row-${idx + 1}`,
-      sno: String(item.sNo ?? idx + 1),
-      date: formatCardDate(item.date || item.historyDate),
-      problem: item.problem || '',
-      correctiveAction: item.correctiveAction || '',
-      rootCause: item.rootCause || '',
-      preventiveAction: item.preventiveAction || '',
-      spareUsed: item.spareUsed || '',
-      reportedBy: item.reportedBy || '',
-      attendedBy: item.attendedBy || '',
-    }));
+    const mapped = apiItems.map((item, idx) => {
+      const matchedBreakdown = (breakdowns || []).find(
+        (b) =>
+          (item.breakdownCode && b.breakdownId === item.breakdownCode) ||
+          (item.breakdownId != null &&
+            String(b.breakdown_id) === String(item.breakdownId))
+      );
+      const preventiveActionValue =
+        item.preventiveAction ||
+        matchedBreakdown?.preventiveAction ||
+        matchedBreakdown?.preventive_action ||
+        '';
+
+      return {
+        key: item.breakdownId ?? item.breakdownCode ?? `row-${idx + 1}`,
+        sno: String(item.sNo ?? idx + 1),
+        date: formatCardDate(item.date || item.historyDate),
+        problem: item.problem || '',
+        correctiveAction: item.correctiveAction || '',
+        rootCause: item.rootCause || '',
+        preventiveAction: preventiveActionValue,
+        spareUsed: item.spareUsed || '',
+        reportedBy: item.reportedBy || '',
+        attendedBy: item.attendedBy || '',
+      };
+    });
 
     const padded = [...mapped];
     while (padded.length < MIN_VISIBLE_ROWS) {
@@ -243,7 +259,7 @@ const MachineDetails = () => {
       });
     }
     return padded;
-  }, [historyCard]);
+  }, [historyCard, breakdowns]);
 
   if ((isMachinesLoading || isLoadingSingle) && !machine && !historyCard) {
     return (

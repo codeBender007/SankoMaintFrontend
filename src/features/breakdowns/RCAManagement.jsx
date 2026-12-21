@@ -57,22 +57,32 @@ const RCAManagement = () => {
 
   const isAdminView = hasPermission('breakdowns.close');
 
-  // Engineer View: all breakdowns with downtime > 30 mins (Major) not yet finalized/closed
+  // Engineer View: all breakdowns with Handover Time recorded and > 30 mins not yet finalized/closed
   const engineerActionPlans = rcaEligibleBreakdowns
     .map((b) => {
       const linkedRca = getRcaByBreakdownId(b.breakdownId);
       const rcaStatus = linkedRca ? linkedRca.status : 'RCA Required';
-      const isFrozen = b.status === 'Closed' || b.status === 'Resolved';
-      const frozenEnd =
-        b.status === 'Resolved'
-          ? b.actualRepairCompletionTime || b.handoverDateTime
-          : b.closedAt || b.actualRepairCompletionTime || b.handoverDateTime;
-      const calcMins = calculateDowntimeMinutes(
-        b.startTime || b.breakdownStartTime,
-        isFrozen ? frozenEnd : null,
-        isFrozen ? null : nowMs
-      );
-      const downtimeMins = isFrozen ? b.downtimeMinutes ?? calcMins : calcMins;
+      const handoverEnd =
+        b.handoverDateTime ||
+        b.handover_at ||
+        b.machineHandoverTime ||
+        b.resolved_at ||
+        null;
+      const hasHandover = Boolean(handoverEnd);
+      const calcMins = hasHandover
+        ? calculateDowntimeMinutes(
+            b.startTime || b.breakdownStartTime,
+            handoverEnd,
+            null
+          )
+        : calculateDowntimeMinutes(
+            b.startTime || b.breakdownStartTime,
+            null,
+            nowMs
+          );
+      const downtimeMins = hasHandover
+        ? calcMins ?? b.downtimeMinutes
+        : calcMins;
       const machineMeta = machineById[String(b.machineId)];
       return {
         ...b,
@@ -84,7 +94,7 @@ const RCAManagement = () => {
         linkedRca,
         rcaStatus,
         downtimeMins,
-        isLiveDowntime: !isFrozen,
+        isLiveDowntime: !hasHandover,
       };
     })
     .filter(
@@ -92,9 +102,10 @@ const RCAManagement = () => {
         row.status !== 'Closed' &&
         row.status !== 'Resolved' &&
         row.rcaStatus !== 'Closed' &&
-        (Boolean(row.requiresRca) ||
-          row.category === 'Major' ||
-          (row.downtimeMins !== null && row.downtimeMins > 30))
+        !row.isLiveDowntime &&
+        (row.downtimeMins !== null
+          ? row.downtimeMins > 30
+          : Boolean(row.requiresRca))
     )
     .filter((row) => {
       const q = engSearch.trim().toLowerCase();
@@ -252,7 +263,12 @@ const RCAManagement = () => {
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
                 >
-                  {['All Status', 'Pending Admin Review', 'Closed'].map((st) => (
+                  {[
+                    'All Status',
+                    'Pending Admin Review',
+                    'Rejected',
+                    'Closed',
+                  ].map((st) => (
                     <option key={st} value={st}>
                       {st}
                     </option>
@@ -442,6 +458,7 @@ const RCAManagement = () => {
                     'RCA Required',
                     'Draft',
                     'Pending Admin Review',
+                    'Rejected',
                     'Closed',
                   ].map((st) => (
                     <option key={st} value={st}>
@@ -512,7 +529,7 @@ const RCAManagement = () => {
                             {formatDowntime(row.downtimeMins)}
                           </span>
                           <span className="block text-[10px] font-bold text-[#64748b]">
-                            {row.isLiveDowntime ? 'Live' : 'Final'}
+                            {row.isLiveDowntime ? 'Live' : 'Handover Time'}
                           </span>
                         </td>
                         <td className="py-3.5 px-5 whitespace-nowrap">

@@ -52,9 +52,15 @@ const RCAForm = () => {
     const initialRca = contextBreakdown
       ? getRcaByBreakdownId(contextBreakdown.breakdownId)
       : null;
-    return initialRca
-      ? buildProblemAnalysisSheetFromReport(initialRca, contextBreakdown)
-      : createDefaultProblemAnalysisSheet();
+    if (initialRca) {
+      return buildProblemAnalysisSheetFromReport(initialRca, contextBreakdown);
+    }
+    const base = createDefaultProblemAnalysisSheet();
+    return {
+      ...base,
+      problemDescription: contextBreakdown?.problemDescription || '',
+      machineName: contextBreakdown?.machineName || '',
+    };
   });
   const [pendingPhotoFile, setPendingPhotoFile] = useState(null);
   const [isLoading, setIsLoading] = useState(
@@ -64,6 +70,7 @@ const RCAForm = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const breakdown = contextBreakdown || fetchedBreakdown;
 
@@ -86,17 +93,17 @@ const RCAForm = () => {
 
         const targetBreakdownId =
           breakdownIdParam || loadedRca?.breakdownId || null;
-        if (
-          targetBreakdownId &&
-          !breakdowns.some((b) => b.breakdownId === targetBreakdownId)
-        ) {
+        let resolvedBreakdown =
+          breakdowns.find((b) => b.breakdownId === targetBreakdownId) || null;
+        if (targetBreakdownId) {
           try {
             const bd = await fetchBreakdownById(targetBreakdownId);
             if (isMounted && bd) {
               setFetchedBreakdown(bd);
+              resolvedBreakdown = bd;
             }
           } catch {
-            // Breakdown summary may still be present on loadedRca.breakdown
+            // Fall back to existing breakdown context / loadedRca.breakdown
           }
         }
 
@@ -104,10 +111,24 @@ const RCAForm = () => {
 
         if (loadedRca) {
           setSavedRca(loadedRca);
-          setSheet(buildProblemAnalysisSheetFromReport(loadedRca, breakdown));
+          setSheet(
+            buildProblemAnalysisSheetFromReport(
+              loadedRca,
+              resolvedBreakdown || breakdown
+            )
+          );
         } else {
           setSavedRca(null);
-          setSheet(createDefaultProblemAnalysisSheet());
+          const base = createDefaultProblemAnalysisSheet();
+          setSheet({
+            ...base,
+            problemDescription:
+              resolvedBreakdown?.problemDescription ||
+              breakdown?.problemDescription ||
+              '',
+            machineName:
+              resolvedBreakdown?.machineName || breakdown?.machineName || '',
+          });
         }
       } catch (err) {
         if (isMounted) {
@@ -172,6 +193,12 @@ const RCAForm = () => {
     breakdown?.machineId ?? savedRca?.machineId ?? savedRca?.breakdown?.machine_id ?? '';
   const effectiveMachineName =
     breakdown?.machineName || savedRca?.machineName || savedRca?.breakdown?.machine_name || '';
+  const effectiveProblemDescription =
+    breakdown?.problemDescription ||
+    savedRca?.breakdown?.problem_description ||
+    savedRca?.problemDescription ||
+    sheet.problemDescription ||
+    '';
 
   if (!effectiveBreakdownId) {
     return (
@@ -198,11 +225,26 @@ const RCAForm = () => {
     hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
   const isReadOnly = !canEditRca;
 
+  const handleSheetChange = (nextOrUpdater) => {
+    setSheet((prev) => {
+      const updated =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      if (String(updated?.teamMembers || '').trim()) {
+        setFieldErrors((fe) => (fe.teamMembers ? { ...fe, teamMembers: '' } : fe));
+      }
+      if (updated?.photoLeftUrl || updated?.photoRightUrl) {
+        setFieldErrors((fe) => (fe.photo ? { ...fe, photo: '' } : fe));
+      }
+      return updated;
+    });
+  };
+
   const handlePhotoFileSelect = async (_side, file) => {
     if (!file) {
       setPendingPhotoFile(null);
       return;
     }
+    setFieldErrors((fe) => (fe.photo ? { ...fe, photo: '' } : fe));
 
     // If the RCA already exists on backend (Draft), upload immediately via POST /api/rca/{id}/upload-image
     if (savedRca?.rcaId) {
@@ -252,21 +294,57 @@ const RCAForm = () => {
 
   const persistRca = async (mode) => {
     if (isSaving || isReadOnly) return;
-    if (!String(sheet.problemDescription || '').trim()) {
+    const syncedProblemDescription = String(
+      effectiveProblemDescription || sheet.problemDescription || ''
+    ).trim();
+    if (!syncedProblemDescription) {
       setErrorMsg(
-        mode === 'Draft'
-          ? 'Please enter Problem Description before saving a draft.'
-          : 'Please complete Problem Description before submitting the RCA sheet.'
+        'Problem Description is missing on the linked Breakdown record.'
       );
       return;
     }
 
+    if (mode === 'Submit') {
+      const nextFieldErrors = {};
+      const missingLabels = [];
+      if (!String(sheet.teamMembers || '').trim()) {
+        nextFieldErrors.teamMembers = 'Team Members is required before submitting.';
+        missingLabels.push('Team Members');
+      }
+      const hasPhoto = Boolean(
+        pendingPhotoFile ||
+          sheet.photoLeftUrl ||
+          sheet.photoRightUrl ||
+          savedRca?.problemImageUrl ||
+          (Array.isArray(savedRca?.problemImages) &&
+            savedRca.problemImages.length > 0)
+      );
+      if (!hasPhoto) {
+        nextFieldErrors.photo =
+          'Problem Sketch / Photo is required before submitting.';
+        missingLabels.push('Problem Sketch / Photo');
+      }
+
+      if (missingLabels.length > 0) {
+        setFieldErrors(nextFieldErrors);
+        setErrorMsg(
+          `Please complete the required field(s) before submitting: ${missingLabels.join(' and ')}.`
+        );
+        return;
+      }
+    }
+
+    setFieldErrors({});
     setErrorMsg('');
     setIsSaving(true);
     try {
       const res = await saveRcaReport({
         breakdownId: effectiveBreakdownId,
-        sheet,
+        sheet: {
+          ...sheet,
+          problemDescription: syncedProblemDescription,
+          machineName: effectiveMachineName || sheet.machineName || '',
+        },
         mode,
         existingRcaId: savedRca?.rcaId || null,
         preparedByName: user?.fullName || user?.name || '',
@@ -418,10 +496,13 @@ const RCAForm = () => {
         {/* Exact PROBLEM ANALYSIS SHEET */}
         <ProblemAnalysisSheet
           sheet={sheet}
-          onChange={setSheet}
+          onChange={handleSheetChange}
           isReadOnly={isReadOnly}
           onPhotoFileSelect={handlePhotoFileSelect}
           isUploadingPhoto={isUploadingPhoto}
+          machineName={effectiveMachineName}
+          breakdownProblemDescription={effectiveProblemDescription}
+          validationErrors={fieldErrors}
         />
 
         {/* Form Footer Actions */}
