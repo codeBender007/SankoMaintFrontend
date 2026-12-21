@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ClipboardCheck, ShieldCheck } from 'lucide-react';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
@@ -257,64 +258,66 @@ const PMCalendar = () => {
 
   return (
     <div className="space-y-5">
-      {/* Module Switcher Header */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] px-5 py-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              canViewInspection && {
-                id: 'inspection',
-                label: 'Machine Inspection',
-                count: roleScopedInspectionSchedules.length,
-              },
-              canViewPm && {
-                id: 'pm',
-                label: 'Preventive Maintenance',
-                count: roleScopedPmTasks.length,
-              },
-            ]
-              .filter(Boolean)
-              .map((tab) => {
-                const isActive = activeModuleTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveModuleTab(tab.id)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+      {/* Module Tabs Bar (matches Inspection & PM History tab UI & colors) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
+          {[
+            canViewInspection && {
+              id: 'inspection',
+              label: 'Machine Inspection',
+              icon: ClipboardCheck,
+              count: roleScopedInspectionSchedules.length,
+            },
+            canViewPm && {
+              id: 'pm',
+              label: 'Preventive Maintenance',
+              icon: ShieldCheck,
+              count: roleScopedPmTasks.length,
+            },
+          ]
+            .filter(Boolean)
+            .map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeModuleTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveModuleTab(tab.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                      : 'text-[#475569] hover:text-[#0c1bd6]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
                       isActive
-                        ? 'bg-[#0b57d0] text-white shadow-[0_4px_12px_rgba(11,87,208,0.22)]'
-                        : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa] hover:text-[#0b57d0]'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[#f3f6fb] text-[#475569]'
                     }`}
                   >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-white text-[#334155]'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-          </div>
-
-          <span
-            className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-              isInspectionTab
-                ? 'bg-[#eef4ff] text-[#0b57d0]'
-                : 'bg-[#e8f8ef] text-[#15803d]'
-            }`}
-          >
-            {isInspectionTab
-              ? 'Manage Machine Inspection Schedules (Daily / Weekly / Monthly)'
-              : 'Manage Preventive Maintenance Schedules (Quarterly / Half-Yearly / Yearly)'}
-          </span>
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
         </div>
-      </section>
+
+        <span
+          className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+            isInspectionTab
+              ? 'bg-[#eef4ff] text-[#0c1bd6]'
+              : 'bg-[#e8f8ef] text-[#15803d]'
+          }`}
+        >
+          {isInspectionTab
+            ? 'Manage Machine Inspection Schedules (Daily / Weekly / Monthly)'
+            : 'Manage Preventive Maintenance Schedules (Quarterly / Half-Yearly / Yearly)'}
+        </span>
+      </div>
 
       {/* Inline Manage Schedules View */}
       {isInspectionTab && canViewInspection && (
