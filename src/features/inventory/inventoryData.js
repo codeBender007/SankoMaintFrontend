@@ -45,6 +45,18 @@ export const getStockStatus = (availableStock) => {
   return qty > 0 ? 'In Stock' : 'Out of Stock';
 };
 
+export const getReorderStatus = (availableStock, reorderLevel) => {
+  const reorder = Number(reorderLevel);
+  if (!Number.isFinite(reorder) || reorder <= 0) return null;
+  const available = Number(availableStock) || 0;
+  if (available <= 0) return 'Out of Stock — Urgent Refill';
+  if (available <= reorder) return 'Reorder Required';
+  return null;
+};
+
+export const needsReorder = (part) =>
+  Boolean(getReorderStatus(part?.availableStock, part?.reorderLevel));
+
 export const normalizeStockStatus = (status, availableStock) => {
   if (availableStock !== undefined && availableStock !== null) {
     return getStockStatus(availableStock);

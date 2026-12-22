@@ -9,8 +9,11 @@ import {
   AlertTriangle,
   Info,
   ArrowUpRight,
+  Package,
 } from 'lucide-react';
 import { useNotifications } from '../../context/NotificationContext';
+import { useInventory } from '../../context/InventoryContext';
+import { getReorderStatus } from '../../features/inventory/inventoryData';
 
 const TYPE_META = {
   success: {
@@ -58,11 +61,32 @@ const NotificationBell = () => {
     markAllAsRead,
     clearHistory,
   } = useNotifications();
+  const { spareParts = [] } = useInventory();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [filterTab, setFilterTab] = useState('all'); // 'all' | 'unread'
+  const [filterTab, setFilterTab] = useState('all'); // 'all' | 'unread' | 'reorder'
   const [confirmClear, setConfirmClear] = useState(false);
   const panelRef = useRef(null);
+
+  const reorderAlerts = useMemo(() => {
+    return spareParts
+      .map((part) => {
+        const alertLabel = getReorderStatus(
+          part.availableStock,
+          part.reorderLevel
+        );
+        if (!alertLabel) return null;
+        return {
+          ...part,
+          alertLabel,
+          isUrgent: Number(part.availableStock) <= 0,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => Number(b.isUrgent) - Number(a.isUrgent));
+  }, [spareParts]);
+
+  const totalBadgeCount = unreadCount + reorderAlerts.length;
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -110,9 +134,9 @@ const NotificationBell = () => {
         className="relative w-10 h-10 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] flex items-center justify-center transition-colors cursor-pointer"
       >
         <Bell className="w-[18px] h-[18px]" />
-        {unreadCount > 0 && (
+        {totalBadgeCount > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#dc2626] text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
-            {unreadCount > 99 ? '99+' : unreadCount}
+            {totalBadgeCount > 99 ? '99+' : totalBadgeCount}
           </span>
         )}
       </button>
@@ -144,8 +168,8 @@ const NotificationBell = () => {
             )}
           </div>
 
-          {/* All / Unread Filter Tabs */}
-          <div className="px-4 py-2 border-b border-[#f1f5f9] flex items-center gap-2">
+          {/* All / Unread / Reorder Filter Tabs */}
+          <div className="px-4 py-2 border-b border-[#f1f5f9] flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setFilterTab('all')}
@@ -168,11 +192,149 @@ const NotificationBell = () => {
             >
               Unread ({unreadCount})
             </button>
+            <button
+              type="button"
+              onClick={() => setFilterTab('reorder')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                filterTab === 'reorder'
+                  ? 'bg-[#dc2626] text-white'
+                  : reorderAlerts.length > 0
+                    ? 'bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2]'
+                    : 'bg-[#f3f6fb] text-[#475569] hover:bg-[#e8effa]'
+              }`}
+            >
+              <Package className="w-3 h-3" />
+              <span>Reorder ({reorderAlerts.length})</span>
+            </button>
           </div>
+
+          {/* Live Spare Parts Reorder Quick Strip (when viewing All/Unread and reorder items exist) */}
+          {filterTab !== 'reorder' && reorderAlerts.length > 0 && (
+            <div className="px-4 py-2.5 bg-[#fffbeb] border-b border-[#fde68a] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setFilterTab('reorder')}
+                className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#92400e] hover:text-[#78350f] cursor-pointer text-left"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+                <span>
+                  {reorderAlerts.length} spare part
+                  {reorderAlerts.length > 1 ? 's' : ''} need reorder / refill
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate('/inventory/spare-parts?reorder=1');
+                }}
+                className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-[#0c1bd6] hover:underline shrink-0 cursor-pointer"
+              >
+                <span>Open</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </button>
+            </div>
+          )}
 
           {/* Notification List */}
           <div className="max-h-80 overflow-y-auto divide-y divide-[#f1f5f9]">
-            {visibleItems.length === 0 ? (
+            {filterTab === 'reorder' ? (
+              reorderAlerts.length === 0 ? (
+                <div className="py-10 px-4 text-center">
+                  <Package className="w-7 h-7 text-[#cbd5e1] mx-auto mb-2" />
+                  <p className="text-xs font-bold text-[#475569]">
+                    All spare parts are above reorder level
+                  </p>
+                  <p className="text-[11px] text-[#94a3b8] mt-1">
+                    Parts with Available ≤ Reorder Level appear here live.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {reorderAlerts.map((part) => (
+                    <button
+                      key={`reorder-${part.partId}`}
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        navigate('/inventory/spare-parts?reorder=1');
+                      }}
+                      className="w-full text-left px-4 py-3 flex items-start gap-3 bg-white hover:bg-[#f8fafc] transition-colors cursor-pointer"
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                          part.isUrgent
+                            ? 'bg-[#feeceb] text-[#b91c1c]'
+                            : 'bg-[#fff4e5] text-[#c2410c]'
+                        }`}
+                      >
+                        {part.isUrgent ? (
+                          <AlertCircle className="w-4 h-4" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-extrabold text-[#0f172a] truncate">
+                            #{part.partId} — {part.partName}
+                          </p>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                              part.isUrgent
+                                ? 'bg-[#fee2e2] text-[#b91c1c]'
+                                : 'bg-[#fef3c7] text-[#b45309]'
+                            }`}
+                          >
+                            {part.isUrgent ? 'Urgent Refill' : 'Reorder'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                          Available:{' '}
+                          <strong
+                            className={
+                              part.isUrgent
+                                ? 'text-[#b91c1c]'
+                                : 'text-[#c2410c]'
+                            }
+                          >
+                            {part.availableStock}
+                          </strong>{' '}
+                          • Reorder Level:{' '}
+                          <strong className="text-[#0f172a]">
+                            {part.reorderLevel}
+                          </strong>
+                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mt-1 text-[10.5px] text-[#64748b]">
+                          <span>
+                            Lead: {part.leadTime || '-'} • Loc:{' '}
+                            {part.storageLocation || '-'}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[#0c1bd6]">
+                            <span>Spare Parts</span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                  <div className="p-2.5 bg-[#f8fafc] text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        navigate('/inventory/spare-parts?reorder=1');
+                      }}
+                      className="text-xs font-bold text-[#0c1bd6] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>View All Reorder Parts in Spare Parts</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </>
+              )
+            ) : visibleItems.length === 0 ? (
               <div className="py-10 px-4 text-center">
                 <Bell className="w-7 h-7 text-[#cbd5e1] mx-auto mb-2" />
                 <p className="text-xs font-bold text-[#475569]">

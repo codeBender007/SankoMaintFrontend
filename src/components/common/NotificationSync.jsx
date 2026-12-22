@@ -7,7 +7,6 @@ import {
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useMachines } from '../../context/MachineContext';
-import { useInventory } from '../../context/InventoryContext';
 
 /**
  * Syncs existing frontend workflow state into deduplicated, role-scoped
@@ -19,7 +18,6 @@ const NotificationSync = () => {
   const { pmTasks = [] } = useMaintenance();
   const { breakdowns = [], rcaReports = [] } = useBreakdowns();
   const { machines = [], inspectionTasks = [] } = useMachines();
-  const { spareParts = [] } = useInventory();
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -72,27 +70,6 @@ const NotificationSync = () => {
             roles: ['Admin'],
             route: '/breakdowns/rca',
             eventKey: `sync:admin:rca:${r.rcaId}`,
-            showToast: false,
-          });
-        });
-
-      spareParts
-        .filter(
-          (p) =>
-            Number(p.availableStock) <= 0 ||
-            (p.minStock !== undefined &&
-              Number(p.availableStock) <= Number(p.minStock))
-        )
-        .slice(0, 5)
-        .forEach((p) => {
-          const isOut = Number(p.availableStock) <= 0;
-          notify({
-            title: isOut ? 'Spare Part Out of Stock' : 'Low Spare Part Stock',
-            message: `${p.partCode} (${p.description}) has ${p.availableStock} unit(s) remaining.`,
-            type: isOut ? 'error' : 'warning',
-            roles: ['Admin'],
-            route: '/inventory/spare-parts',
-            eventKey: `sync:admin:inv:${p.partCode}:${isOut ? 'out' : 'low'}`,
             showToast: false,
           });
         });
@@ -222,7 +199,6 @@ const NotificationSync = () => {
     rcaReports,
     machines,
     inspectionTasks,
-    spareParts,
     notify,
   ]);
 
