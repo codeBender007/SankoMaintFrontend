@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
+import { extractInspectionApiError } from './inspectionApiService';
 import StatusBadge from '../../components/common/StatusBadge';
 import {
   CHECKSHEET_META,
@@ -60,11 +61,12 @@ const DailyChecksheet = () => {
     machines,
     machineChecksheets,
     inspectionTasks,
+    fetchInspectionById,
     saveChecksheetDraft,
     submitMachineChecksheet,
     engineerApproveChecksheet,
-    engineerRequestRework,
     adminApproveChecksheet,
+    rejectInspectionChecksheet,
   } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
 
@@ -190,6 +192,25 @@ const DailyChecksheet = () => {
   const [remarksByRecord, setRemarksByRecord] = useState({});
   const [validationError, setValidationError] = useState('');
 
+  const targetInspectionId = recordIdParam || scheduleIdParam || taskIdParam || '';
+  useEffect(() => {
+    if (!targetInspectionId) return undefined;
+    let active = true;
+    fetchInspectionById(targetInspectionId).catch((err) => {
+      if (active) {
+        setValidationError(
+          extractInspectionApiError(
+            err,
+            'Unable to load inspection checksheet from server.'
+          )
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [targetInspectionId, fetchInspectionById]);
+
   const baseSheet =
     persistedRecord ||
     createEmptyChecksheetDraft(selectedMachine, undefined, activeScheduleMeta);
@@ -214,6 +235,8 @@ const DailyChecksheet = () => {
   const isPoolAssigned =
     !assignedLabel ||
     assignedLabel === 'all engineers' ||
+    assignedLabel === 'all technicians' ||
+    assignedLabel === 'assigned technician' ||
     assignedLabel === 'unassigned';
   const isAssignedToCurrentTechnician =
     isPoolAssigned || !activeScheduleMeta?.technicianCode
@@ -225,14 +248,23 @@ const DailyChecksheet = () => {
         },
         user
       );
+  const isRejectedStatus =
+    currentStatus === 'Rejected by Engineer' ||
+    currentStatus === 'Rejected by Admin' ||
+    currentStatus === 'Rejected';
   const isTechnicianEditable =
     perms.canFillAndSubmit &&
-    (currentStatus === 'Draft' || currentStatus === 'Rework Required') &&
+    (currentStatus === 'Draft' ||
+      currentStatus === 'Rework Required' ||
+      isRejectedStatus) &&
     isAssignedToCurrentTechnician;
   const canPerformEngineerReview =
     perms.canEngineerReview && currentStatus === 'Submitted';
   const canPerformAdminApproval =
-    perms.canAdminApprove && currentStatus === 'Engineer Approved';
+    perms.canAdminApprove &&
+    (currentStatus === 'Engineer Approved' ||
+      (currentStatus === 'Submitted' &&
+        currentSheet.rejectedByRole === 'Admin'));
 
   const remarksKey = currentSheet.recordId || draftSlotKey;
   const engineerRemarksInput =
@@ -344,26 +376,33 @@ const DailyChecksheet = () => {
     setValidationError('');
   };
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!isTechnicianEditable) return;
-    const saved = saveChecksheetDraft(currentSheet, user);
-    setWorkingEdits((prev) => {
-      const next = { ...prev };
-      delete next[draftSlotKey];
-      return next;
-    });
-    if (saved?.recordId && saved.recordId !== recordIdParam) {
-      setSearchParams(buildSheetSearchParams(saved.recordId));
+    setValidationError('');
+    try {
+      const saved = await saveChecksheetDraft(currentSheet, user);
+      setWorkingEdits((prev) => {
+        const next = { ...prev };
+        delete next[draftSlotKey];
+        return next;
+      });
+      if (saved?.recordId && saved.recordId !== recordIdParam) {
+        setSearchParams(buildSheetSearchParams(saved.recordId));
+      }
+      notify({
+        type: 'info',
+        title: 'Checksheet Draft Saved',
+        message: `Draft saved (${saved?.recordId || 'Draft'}) for ${currentSheet.machineId || 'Machine'}.`,
+        route: '/pm/calendar?tab=inspection',
+      });
+    } catch (err) {
+      setValidationError(
+        extractInspectionApiError(err, 'Unable to save inspection draft.')
+      );
     }
-    notify({
-      type: 'info',
-      title: 'Checksheet Draft Saved',
-      message: `Draft saved (${saved?.recordId || 'Draft'}) for ${currentSheet.machineId || 'Machine'}.`,
-      route: '/pm/calendar?tab=inspection',
-    });
   };
 
-  const handleSubmitChecksheet = () => {
+  const handleSubmitChecksheet = async () => {
     if (!isTechnicianEditable) return;
     if (visibleChecksheetItems.length === 0) {
       setValidationError(
@@ -385,68 +424,132 @@ const DailyChecksheet = () => {
       return;
     }
 
-    const submitted = submitMachineChecksheet(currentSheet, user);
-    setWorkingEdits((prev) => {
-      const next = { ...prev };
-      delete next[draftSlotKey];
-      return next;
-    });
-    if (submitted?.recordId) {
-      setSearchParams(buildSheetSearchParams(submitted.recordId));
-    }
     setValidationError('');
-    notify({
-      type: 'success',
-      title: 'Inspection Checksheet Submitted',
-      message: `Checksheet ${submitted?.recordId || ''} submitted for Engineer review.`,
-      roles: ['Technician', 'Engineer'],
-      route: '/machines/inspection-history',
-    });
-  };
-
-  const handleEngineerApprove = () => {
-    if (!canPerformEngineerReview || !currentSheet.recordId) return;
-    engineerApproveChecksheet(currentSheet.recordId, engineerRemarksInput, user);
-    setValidationError('');
-    notify({
-      type: 'success',
-      title: 'Checksheet Approved by Engineer',
-      message: `Checksheet ${currentSheet.recordId} approved by Engineer and sent for Admin final approval.`,
-      roles: ['Engineer', 'Admin'],
-      route: '/maintenance/history?tab=inspection',
-    });
-  };
-
-  const handleEngineerRequestRework = () => {
-    if (!canPerformEngineerReview || !currentSheet.recordId) return;
-    if (!String(engineerRemarksInput || '').trim()) {
+    try {
+      const submitted = await submitMachineChecksheet(currentSheet, user);
+      setWorkingEdits((prev) => {
+        const next = { ...prev };
+        delete next[draftSlotKey];
+        return next;
+      });
+      if (submitted?.recordId) {
+        setSearchParams(buildSheetSearchParams(submitted.recordId));
+      }
+      notify({
+        type: 'success',
+        title: 'Inspection Checksheet Submitted',
+        message: `Checksheet ${submitted?.recordId || ''} submitted for Engineer review.`,
+        roles: ['Technician', 'Engineer'],
+        route: '/maintenance/history?tab=inspection',
+      });
+    } catch (err) {
       setValidationError(
-        'Please enter Engineer remarks explaining the required rework before requesting rework.'
+        extractInspectionApiError(err, 'Unable to submit inspection checksheet.')
       );
-      return;
     }
-    engineerRequestRework(currentSheet.recordId, engineerRemarksInput, user);
-    setValidationError('');
-    notify({
-      type: 'warning',
-      title: 'Inspection Rework Requested',
-      message: `Checksheet ${currentSheet.recordId} returned to assigned Technician for rework.`,
-      roles: ['Technician', 'Engineer'],
-      route: '/pm/calendar?tab=inspection',
-    });
   };
 
-  const handleAdminApproveClose = () => {
-    if (!canPerformAdminApproval || !currentSheet.recordId) return;
-    adminApproveChecksheet(currentSheet.recordId, adminRemarksInput, user);
+  const handleEngineerApprove = async () => {
+    if (!canPerformEngineerReview || !currentSheet.recordId) return;
     setValidationError('');
-    notify({
-      type: 'success',
-      title: 'Checksheet Approved & Closed',
-      message: `Checksheet ${currentSheet.recordId} approved and closed.`,
-      roles: ['Admin', 'Engineer', 'Technician'],
-      route: '/machines/inspection-history',
-    });
+    try {
+      await engineerApproveChecksheet(
+        currentSheet.recordId,
+        engineerRemarksInput,
+        user
+      );
+      notify({
+        type: 'success',
+        title: 'Checksheet Approved by Engineer',
+        message: `Checksheet ${currentSheet.recordId} approved by Engineer and sent for Admin final approval.`,
+        roles: ['Engineer', 'Admin'],
+        route: '/maintenance/history?tab=inspection',
+      });
+    } catch (err) {
+      setValidationError(
+        extractInspectionApiError(err, 'Unable to complete Engineer review.')
+      );
+    }
+  };
+
+  const handleEngineerReject = async () => {
+    if (!canPerformEngineerReview || !currentSheet.recordId) return;
+    setValidationError('');
+    try {
+      await rejectInspectionChecksheet(
+        currentSheet.recordId,
+        'Engineer',
+        engineerRemarksInput,
+        user
+      );
+      notify({
+        type: 'warning',
+        title: 'Inspection Checksheet Rejected by Engineer',
+        message: `Checksheet ${currentSheet.recordId} rejected by Engineer and reopened for Technician re-submission.`,
+        roles: ['Technician', 'Engineer'],
+        route: '/pm/calendar?tab=inspection',
+      });
+    } catch (err) {
+      setValidationError(
+        extractInspectionApiError(
+          err,
+          'Unable to reject inspection checksheet (backend /api/inspections/{id}/reject endpoint may not be implemented yet).'
+        )
+      );
+    }
+  };
+
+  const handleAdminReject = async () => {
+    if (!canPerformAdminApproval || !currentSheet.recordId) return;
+    setValidationError('');
+    try {
+      await rejectInspectionChecksheet(
+        currentSheet.recordId,
+        'Admin',
+        adminRemarksInput,
+        user
+      );
+      notify({
+        type: 'warning',
+        title: 'Inspection Checksheet Rejected by Admin',
+        message: `Checksheet ${currentSheet.recordId} rejected by Admin and reopened for Technician re-submission.`,
+        roles: ['Admin', 'Engineer', 'Technician'],
+        route: '/pm/calendar?tab=inspection',
+      });
+    } catch (err) {
+      setValidationError(
+        extractInspectionApiError(
+          err,
+          'Unable to reject inspection checksheet (backend /api/inspections/{id}/reject endpoint may not be implemented yet).'
+        )
+      );
+    }
+  };
+
+  const handleAdminApproveClose = async () => {
+    if (!canPerformAdminApproval || !currentSheet.recordId) return;
+    setValidationError('');
+    try {
+      await adminApproveChecksheet(
+        currentSheet.recordId,
+        adminRemarksInput,
+        user
+      );
+      notify({
+        type: 'success',
+        title: 'Checksheet Approved & Closed',
+        message: `Checksheet ${currentSheet.recordId} approved and closed.`,
+        roles: ['Admin', 'Engineer', 'Technician'],
+        route: '/maintenance/history?tab=inspection',
+      });
+    } catch (err) {
+      setValidationError(
+        extractInspectionApiError(
+          err,
+          'Unable to approve and close inspection checksheet.'
+        )
+      );
+    }
   };
 
   const machineHeaderText = currentSheet.machineName
@@ -612,13 +715,22 @@ const DailyChecksheet = () => {
         </div>
       )}
 
-      {currentStatus === 'Rework Required' && (
+      {(currentStatus === 'Rework Required' || isRejectedStatus) && (
         <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-xs text-[#991b1b] space-y-1 print:hidden">
           <p className="font-extrabold">
-            Rework Requested by {currentSheet.reviewedBy || 'Engineer'}
+            {currentStatus === 'Rejected by Admin'
+              ? 'Checksheet Rejected by Admin'
+              : currentStatus === 'Rejected by Engineer'
+                ? `Checksheet Rejected by ${currentSheet.reviewedBy || 'Engineer'}`
+                : 'Checksheet Rejected — Re-fill Required'}
           </p>
           <p className="font-medium">
-            {currentSheet.engineerRemarks || 'Please review and update the checksheet and re-submit.'}
+            {currentSheet.rejectionReason ||
+              (currentStatus === 'Rejected by Admin'
+                ? currentSheet.adminRemarks ||
+                  'Please review, re-fill the checksheet, and re-submit.'
+                : currentSheet.engineerRemarks ||
+                  'Please review, re-fill the checksheet, and re-submit.')}
           </p>
         </div>
       )}
@@ -633,17 +745,17 @@ const DailyChecksheet = () => {
             type="text"
             value={engineerRemarksInput}
             onChange={(e) => setRoleRemark('engineerRemarks', e.target.value)}
-            placeholder="Engineer review remarks (required for rework)..."
+            placeholder="Optional Engineer review / rejection remarks..."
             className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
           />
           <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
             <button
               type="button"
-              onClick={handleEngineerRequestRework}
-              className="h-9 px-3.5 rounded-xl bg-[#feeceb] hover:bg-[#fecaca] text-[#b91c1c] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              onClick={handleEngineerReject}
+              className="h-9 px-3.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Request Rework</span>
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Reject Checksheet</span>
             </button>
             <button
               type="button"
@@ -651,7 +763,7 @@ const DailyChecksheet = () => {
               className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Accept &amp; Send to Admin</span>
+              <span>Submit to Admin</span>
             </button>
           </div>
         </div>
@@ -666,17 +778,27 @@ const DailyChecksheet = () => {
             type="text"
             value={adminRemarksInput}
             onChange={(e) => setRoleRemark('adminRemarks', e.target.value)}
-            placeholder="Optional final approval remarks..."
+            placeholder="Optional final approval / rejection remarks..."
             className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
           />
-          <button
-            type="button"
-            onClick={handleAdminApproveClose}
-            className="h-9 px-4 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 self-end sm:self-auto"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Approve &amp; Close</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={handleAdminReject}
+              className="h-9 px-3.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Reject Checksheet</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAdminApproveClose}
+              className="h-9 px-4 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Approve &amp; Close</span>
+            </button>
+          </div>
         </div>
       )}
 

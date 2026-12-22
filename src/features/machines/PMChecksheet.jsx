@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Printer,
@@ -17,6 +17,7 @@ import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
+import { extractPmApiError } from '../maintenance/pmApiService';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
@@ -37,6 +38,9 @@ const TECHNICIAN_EDITABLE_STATUSES = [
   'In Progress',
   'Draft',
   'Rework Required',
+  'Rejected by Engineer',
+  'Rejected by Admin',
+  'Rejected',
 ];
 const MONTH_CODES = [
   'JAN',
@@ -213,21 +217,38 @@ const PMChecksheet = () => {
 
   const {
     pmChecklists,
+    fetchPmById,
+    savePmDraft,
     updatePmChecklist,
     submitPmChecklist,
     engineerReviewPmChecklist,
     adminApproveClosePmChecklist,
+    rejectPmChecklist,
   } = useMaintenance();
   const { machines } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
 
   const [standaloneSheet, setStandaloneSheet] = useState(EMPTY_PM_SHEET);
-  const [manualResultByPm, setManualResultByPm] = useState({});
   const [actionBanner, setActionBanner] = useState(null);
   const [validationError, setValidationError] = useState('');
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
   const [engineerRemarksByPm, setEngineerRemarksByPm] = useState({});
+
+  useEffect(() => {
+    if (!pmIdParam) return undefined;
+    let active = true;
+    fetchPmById(pmIdParam).catch((err) => {
+      if (active) {
+        setValidationError(
+          extractPmApiError(err, 'Unable to load PM checksheet from server.')
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [pmIdParam, fetchPmById]);
   const [adminRemarksByPm, setAdminRemarksByPm] = useState({});
 
   const pmRecord = pmIdParam
@@ -241,16 +262,16 @@ const PMChecksheet = () => {
   const normRole = String(activeRole || user?.role || user?.roleName || '')
     .trim()
     .toLowerCase();
-  // Step 2: Assigned Engineer fills & submits PM checksheet
-  const isTechnician = normRole === 'engineer';
+  // Step 2: Assigned Technician fills & submits PM checksheet
+  const isTechnician = normRole === 'technician';
   // Step 4: Admin performs final approval & closure
   const isAdmin =
     normRole === 'admin' ||
     (hasPermission('pm.review_checklist') && hasPermission('pm.approve_checklist'));
-  // Step 3: Production Engineer reviews submitted PM checksheet (Pass / Fail)
-  const isEngineer = normRole === 'production engineer';
+  // Step 3: Engineer reviews submitted PM checksheet (Pass / Fail)
+  const isEngineer = normRole === 'engineer';
 
-  // All Engineers in the pool can open and fill any editable PM checksheet
+  // Assigned Technician can open and fill any editable PM checksheet
   const isTechnicianEditable =
     isScheduledPm &&
     isTechnician &&
@@ -268,9 +289,7 @@ const PMChecksheet = () => {
   const hasHrtcRows = visibleRows.some((r) => r.areaGroup === 'hrtc');
 
   const detectedNgRows = isScheduledPm ? detectNgRowsFromSheet(sheet, visibleRows) : [];
-  const manualResult = pmRecord ? manualResultByPm[pmRecord.pmId] || 'Pass' : 'Pass';
-  const effectiveIsFail =
-    detectedNgRows.length > 0 || manualResult === 'Fail';
+  const effectiveIsFail = detectedNgRows.length > 0;
 
   const existingFailedItems = pmRecord
     ? pmRecord.checklistItems.filter((i) => i.result === 'Fail')
@@ -285,13 +304,18 @@ const PMChecksheet = () => {
     isScheduledPm &&
     isAdmin &&
     (pmRecord.status === 'Pending Admin Approval' ||
-      pmRecord.status === 'Failed / Pending Admin Review');
+      pmRecord.status === 'Failed / Pending Admin Review' ||
+      (pmRecord.status === 'Submitted for Engineer Review' &&
+        pmRecord.rejectedByRole === 'Admin'));
 
   const showAdminReviewSection =
     isScheduledPm &&
     (isAdmin || isEngineer || isTechnician) &&
     (pmRecord.status === 'Pending Admin Approval' ||
       pmRecord.status === 'Failed / Pending Admin Review' ||
+      pmRecord.status === 'Rejected by Admin' ||
+      (pmRecord.status === 'Submitted for Engineer Review' &&
+        pmRecord.rejectedByRole === 'Admin') ||
       pmRecord.status === 'Closed');
 
   const currentEngineerRemarks = pmRecord
@@ -354,7 +378,6 @@ const PMChecksheet = () => {
       persistScheduledSheet(() =>
         buildSheetFromPmRecord({ ...pmRecord, pmSheetData: null, finalRemarks: '' }, matchedMachine)
       );
-      setManualResultByPm((prev) => ({ ...prev, [pmRecord.pmId]: 'Pass' }));
       setValidationError('');
       return;
     }
@@ -363,47 +386,42 @@ const PMChecksheet = () => {
 
   const { notify } = useNotifications();
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!isScheduledPm || !isTechnicianEditable) return;
-    updatePmChecklist(pmRecord.pmId, (c) => ({
-      ...c,
-      status: 'Draft',
-      inspectionDate: sheet.dateOfInsp || c.inspectionDate,
-      finalRemarks: sheet.otherAbnormalities,
-      pmSheetData: sheet,
-    }));
     setValidationError('');
+    const res = await savePmDraft(
+      pmRecord.pmId,
+      sheet,
+      sheet.otherAbnormalities
+    );
+    if (!res?.ok) {
+      setValidationError(res?.error || 'Unable to save PM draft to server.');
+      return;
+    }
     setActionBanner({
       tone: 'blue',
       title: `Draft Saved (${pmRecord.pmId})`,
       message:
-        'Your PM Maintenance Checksheet entries have been saved as Draft.',
+        res.message ||
+        'Your PM Maintenance Checksheet entries have been saved to the server.',
     });
     notify({
       type: 'info',
       title: `PM Draft Saved (${pmRecord.pmId})`,
-      message: 'Your PM Maintenance Checksheet entries have been saved as Draft.',
+      message:
+        res.message ||
+        'Your PM Maintenance Checksheet entries have been saved as Draft.',
       route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
     });
   };
 
   const handleRequestSubmit = () => {
     if (!isScheduledPm || !isTechnicianEditable) return;
-    if (
-      effectiveIsFail &&
-      detectedNgRows.length === 0 &&
-      !sheet.otherAbnormalities.trim()
-    ) {
-      setValidationError(
-        'Please mark at least one NG/X checkpoint or enter failure details in "Other abnormalities (Remarks if any)" before submitting as Fail.'
-      );
-      return;
-    }
     setValidationError('');
     setIsSubmitConfirmOpen(true);
   };
 
-  const handleConfirmSubmit = () => {
+  const handleConfirmSubmit = async () => {
     if (!isScheduledPm || !isTechnicianEditable || !pmRecord) return;
 
     let submissionItems = pmRecord.checklistItems.map((item) => ({
@@ -430,104 +448,165 @@ const PMChecksheet = () => {
       }
     }
 
-    const result = submitPmChecklist(pmRecord.pmId, user?.name, {
-      hasFailures: effectiveIsFail,
-      checklistItems: submissionItems,
-      finalRemarks:
-        sheet.otherAbnormalities.trim() ||
-        (effectiveIsFail
-          ? 'PM Checksheet submitted with failed checkpoint(s) for Admin Failure Review.'
-          : 'All PM Maintenance Checksheet points verified OK.'),
-      inspectionDate: sheet.dateOfInsp || pmRecord.scheduledDate,
-      pmSheetData: sheet,
-    });
+    try {
+      const result = await submitPmChecklist(
+        pmRecord.pmId,
+        user?.fullName || user?.name,
+        {
+          hasFailures: effectiveIsFail,
+          checklistItems: submissionItems,
+          finalRemarks:
+            sheet.otherAbnormalities.trim() ||
+            (effectiveIsFail
+              ? 'PM Checksheet submitted with failed checkpoint(s) for review.'
+              : 'All PM Maintenance Checksheet points verified OK.'),
+          inspectionDate: sheet.dateOfInsp || pmRecord.scheduledDate,
+          pmSheetData: sheet,
+        }
+      );
 
-    setIsSubmitConfirmOpen(false);
-    if (!result) return;
+      setIsSubmitConfirmOpen(false);
+      if (!result) return;
 
+      setActionBanner({
+        tone: result.hasFailures ? 'orange' : 'blue',
+        title: `${pmRecord.pmId} Submitted for Engineer Review`,
+        message:
+          result.message ||
+          (result.hasFailures
+            ? `${result.failedCount} failed checkpoint${result.failedCount > 1 ? 's' : ''} detected. Routed to Engineer Review before Admin Final Approval.`
+            : 'PM Maintenance Checksheet submitted for mandatory Engineer Review before Admin Final Approval.'),
+      });
+      notify({
+        type: result.hasFailures ? 'warning' : 'info',
+        title: 'PM Checksheet Submitted for Engineer Review',
+        message: `${pmRecord.pmId} (${pmRecord.machineId}) submitted and awaiting Engineer review.`,
+        roles: ['Engineer', 'Technician'],
+        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
+      });
+    } catch (err) {
+      setIsSubmitConfirmOpen(false);
+      setValidationError(
+        extractPmApiError(err, 'Unable to submit PM checksheet to server.')
+      );
+    }
+  };
+
+  const handleEngineerDecision = async (decision) => {
+    if (!canEngineerReview || !pmRecord) return;
+    if (decision === 'reject') {
+      const res = await rejectPmChecklist(
+        pmRecord.pmId,
+        'Engineer',
+        currentEngineerRemarks,
+        user?.fullName || user?.name || 'Engineer'
+      );
+      if (!res?.ok) {
+        setValidationError(res?.error || 'Unable to reject PM checksheet.');
+        return;
+      }
+      setValidationError('');
+      setActionBanner({
+        tone: 'red',
+        title: `${pmRecord.pmId} Rejected by Engineer`,
+        message:
+          res.message ||
+          'Checksheet rejected by Engineer. The Technician can now re-fill and re-submit it for Engineer review.',
+      });
+      notify({
+        type: 'warning',
+        title: 'PM Checksheet Rejected by Engineer',
+        message: `${pmRecord.pmId} (${pmRecord.machineId}) rejected by Engineer and reopened for Technician re-submission.`,
+        roles: ['Technician', 'Engineer'],
+        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
+      });
+      return;
+    }
+
+    const res = await engineerReviewPmChecklist(
+      pmRecord.pmId,
+      decision,
+      currentEngineerRemarks,
+      user?.fullName || user?.name || 'Engineer'
+    );
+    if (!res?.ok) {
+      setValidationError(res?.error || 'Unable to complete Engineer review.');
+      return;
+    }
+    setValidationError('');
     setActionBanner({
-      tone: result.hasFailures ? 'orange' : 'blue',
-      title: `${pmRecord.pmId} Submitted for Engineer Review`,
-      message: result.hasFailures
-        ? `${result.failedCount} failed checkpoint${result.failedCount > 1 ? 's' : ''} detected. Routed to Engineer Review before Admin Final Approval.`
-        : 'PM Maintenance Checksheet submitted for mandatory Engineer Review before Admin Final Approval.',
+      tone: 'blue',
+      title: `${pmRecord.pmId} Engineer Reviewed — Pending Admin Approval`,
+      message:
+        res.message ||
+        'Engineer review completed. This PM checksheet is now awaiting Admin final approval and closure.',
     });
     notify({
-      type: result.hasFailures ? 'warning' : 'info',
-      title: 'PM Checksheet Submitted for Engineer Review',
-      message: `${pmRecord.pmId} (${pmRecord.machineId}) submitted and awaiting Engineer review.`,
-      roles: ['Engineer', 'Technician'],
+      type: 'info',
+      title: 'PM Ready for Admin Final Approval',
+      message: `${pmRecord.pmId} (${pmRecord.machineId}) reviewed by Engineer and pending Admin approval.`,
+      roles: ['Admin', 'Engineer'],
       route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
     });
   };
 
-  const handleEngineerDecision = (decision) => {
-    if (!canEngineerReview || !pmRecord) return;
-    const res = engineerReviewPmChecklist(
+  const handleAdminReject = async () => {
+    if (!canAdminClose || !pmRecord) return;
+    const res = await rejectPmChecklist(
       pmRecord.pmId,
-      decision,
-      currentEngineerRemarks,
-      user?.name || user?.fullName || 'Engineer'
+      'Admin',
+      currentAdminRemarks,
+      user?.fullName || user?.name || 'Admin'
     );
-    if (!res.ok) {
-      setValidationError(res.error || 'Unable to complete Engineer review.');
+    if (!res?.ok) {
+      setValidationError(res?.error || 'Unable to reject PM checksheet.');
       return;
     }
     setValidationError('');
-    if (decision === 'rework') {
-      setActionBanner({
-        tone: 'red',
-        title: `${pmRecord.pmId} Returned for Rework`,
-        message:
-          'Engineer requested corrective action / rework. The assigned Technician can now edit and re-submit this checksheet.',
-      });
-      notify({
-        type: 'warning',
-        title: 'PM Rework Requested',
-        message: `${pmRecord.pmId} (${pmRecord.machineId}) returned to Technician for rework.`,
-        roles: ['Technician', 'Engineer'],
-        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
-      });
-    } else {
-      setActionBanner({
-        tone: 'blue',
-        title: `${pmRecord.pmId} Engineer Reviewed — Pending Admin Approval`,
-        message:
-          'Engineer review completed. This PM checksheet is now awaiting Admin final approval and closure.',
-      });
-      notify({
-        type: 'info',
-        title: 'PM Ready for Admin Final Approval',
-        message: `${pmRecord.pmId} (${pmRecord.machineId}) reviewed by Engineer and pending Admin approval.`,
-        roles: ['Admin', 'Engineer'],
-        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
-      });
-    }
+    setActionBanner({
+      tone: 'red',
+      title: `${pmRecord.pmId} Rejected by Admin`,
+      message:
+        res.message ||
+        'Checksheet rejected by Admin. The Technician can now re-fill and re-submit it for Admin re-review.',
+    });
+    notify({
+      type: 'warning',
+      title: 'PM Checksheet Rejected by Admin',
+      message: `${pmRecord.pmId} (${pmRecord.machineId}) rejected by Admin and reopened for Technician re-submission.`,
+      roles: ['Admin', 'Engineer', 'Technician'],
+      route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
+    });
   };
 
-  const handleConfirmAdminClose = () => {
+  const handleConfirmAdminClose = async () => {
     if (!canAdminClose || !pmRecord) return;
-    const closed = adminApproveClosePmChecklist(
+    const res = await adminApproveClosePmChecklist(
       pmRecord.pmId,
       currentAdminRemarks,
-      `${user?.name || 'Rajesh Kumar'} (Admin)`
+      user?.fullName || user?.name || 'Admin'
     );
     setIsAdminCloseConfirmOpen(false);
-    if (closed) {
-      setActionBanner({
-        tone: 'green',
-        title: `${pmRecord.pmId} Approved & Closed by Admin`,
-        message:
-          'Admin final approval remarks and closure timestamp have been saved. This PM record is now closed and read-only.',
-      });
-      notify({
-        type: 'success',
-        title: 'PM Approved & Closed',
-        message: `${pmRecord.pmId} final approval completed and closed by Admin.`,
-        roles: ['Admin', 'Engineer', 'Technician'],
-        route: '/maintenance/history?tab=pm',
-      });
+    if (!res?.ok) {
+      setValidationError(
+        res?.error || 'Unable to approve and close PM checksheet.'
+      );
+      return;
     }
+    setActionBanner({
+      tone: 'green',
+      title: `${pmRecord.pmId} Approved & Closed by Admin`,
+      message:
+        res.message ||
+        'Admin final approval remarks and closure timestamp have been saved. This PM record is now closed and read-only.',
+    });
+    notify({
+      type: 'success',
+      title: 'PM Approved & Closed',
+      message: `${pmRecord.pmId} final approval completed and closed by Admin.`,
+      roles: ['Admin', 'Engineer', 'Technician'],
+      route: '/maintenance/history?tab=pm',
+    });
   };
 
   const renderStackedArea = (groupKey, rowSpan) => {
@@ -616,44 +695,6 @@ const PMChecksheet = () => {
           <div className="flex flex-wrap items-center gap-2">
             {isTechnicianEditable ? (
               <>
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#f3f6fb] border border-[#d6deeb]">
-                  <button
-                    type="button"
-                    disabled={detectedNgRows.length > 0}
-                    onClick={() =>
-                      setManualResultByPm((prev) => ({
-                        ...prev,
-                        [pmRecord.pmId]: 'Pass',
-                      }))
-                    }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${!effectiveIsFail
-                      ? 'bg-[#15803d] text-white'
-                      : 'text-[#475569] hover:text-[#0f172a]'
-                      } ${detectedNgRows.length > 0 ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Pass</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setManualResultByPm((prev) => ({
-                        ...prev,
-                        [pmRecord.pmId]: 'Fail',
-                      }))
-                    }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${effectiveIsFail
-                      ? 'bg-[#dc2626] text-white'
-                      : 'text-[#475569] hover:text-[#0f172a]'
-                      }`}
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    <span>
-                      Fail{detectedNgRows.length > 0 ? ` (${detectedNgRows.length} NG)` : ''}
-                    </span>
-                  </button>
-                </div>
-
                 <button
                   type="button"
                   onClick={handleClearSheet}
@@ -726,6 +767,23 @@ const PMChecksheet = () => {
       )}
 
       {/* Action Feedback & Validation Banners */}
+      {isScheduledPm &&
+        (pmRecord.status === 'Rejected' ||
+          pmRecord.status === 'Rejected by Engineer' ||
+          pmRecord.status === 'Rejected by Admin') && (
+          <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-xs text-[#991b1b] space-y-1 print:hidden">
+            <p className="font-extrabold">
+              PM Checksheet Rejected — Re-fill &amp; Re-submit Required
+            </p>
+            <p className="font-medium">
+              {pmRecord.rejectionReason ||
+                pmRecord.adminRemarks ||
+                pmRecord.engineerRemarks ||
+                'Please review, update the checksheet, and re-submit.'}
+            </p>
+          </div>
+        )}
+
       {actionBanner && (
         <div
           className={`p-4 rounded-2xl border text-xs flex items-start gap-3 print:hidden ${actionBanner.tone === 'green'
@@ -1556,11 +1614,11 @@ const PMChecksheet = () => {
                 <div className="flex flex-wrap items-center justify-end gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleEngineerDecision('rework')}
-                    className="h-10 px-4 rounded-xl bg-[#feeceb] hover:bg-[#fecaca] text-[#b91c1c] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => handleEngineerDecision('reject')}
+                    className="h-10 px-4 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Request Rework</span>
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Reject Checksheet</span>
                   </button>
                   <button
                     type="button"
@@ -1568,7 +1626,7 @@ const PMChecksheet = () => {
                     className="h-10 px-5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Accept &amp; Send for Admin Approval</span>
+                    <span>Submit to Admin</span>
                   </button>
                 </div>
               </div>
@@ -1667,6 +1725,14 @@ const PMChecksheet = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAdminReject}
+                  className="h-10 px-5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>Reject Checksheet</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsAdminCloseConfirmOpen(true)}

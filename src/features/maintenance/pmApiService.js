@@ -1,0 +1,504 @@
+import apiClient from '../../services/api';
+import { PM_CHECKSHEET_ROWS } from '../machines/pmChecksheetData';
+
+const PM_FREQ_DISPLAY = {
+  M: 'Monthly',
+  Q: 'Quarterly',
+  H: 'Half-Yearly',
+  Y: 'Yearly',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  'half-yearly': 'Half-Yearly',
+  yearly: 'Yearly',
+};
+
+const PM_STATUS_TO_UI = {
+  OPEN: 'Scheduled',
+  DRAFT: 'Draft',
+  IN_PROGRESS: 'In Progress',
+  PENDING_ENGINEER_REVIEW: 'Submitted for Engineer Review',
+  PENDING_ADMIN_APPROVAL: 'Pending Admin Approval',
+  REJECTED_BY_ENGINEER: 'Rejected by Engineer',
+  REJECTED_BY_ADMIN: 'Rejected by Admin',
+  REJECTED: 'Rejected',
+  CLOSED: 'Closed',
+};
+
+const buildQueryString = (params = {}) => {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      sp.set(key, String(val).trim());
+    }
+  });
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+};
+
+export const extractPmApiError = (
+  err,
+  fallback = 'Unable to complete PM request.'
+) => {
+  if (!err) return fallback;
+  if (err?.statusCode === 401 || err?.status === 401) {
+    return 'Session expired or unauthorized. Please sign in again.';
+  }
+  if (err?.statusCode === 403 || err?.status === 403) {
+    return (
+      err?.data?.detail ||
+      'You do not have permission to perform this PM action.'
+    );
+  }
+  const detail = err?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail.trim();
+  if (Array.isArray(detail) && detail.length > 0) {
+    const msgs = detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        const field = Array.isArray(item?.loc)
+          ? item.loc[item.loc.length - 1]
+          : '';
+        return field ? `${field}: ${item?.msg || 'Invalid value'}` : item?.msg;
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join(' • ');
+  }
+  if (err?.data?.message) return String(err.data.message);
+  if (err?.message) return String(err.message);
+  return fallback;
+};
+
+export const normalizePmFrequencyLabel = (raw) => {
+  if (!raw) return 'Quarterly';
+  const key = String(raw).trim();
+  return PM_FREQ_DISPLAY[key] || PM_FREQ_DISPLAY[key.toLowerCase()] || key;
+};
+
+const formatDateTimeShort = (val) => {
+  if (!val) return '';
+  const text = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
+    return text.replace('T', ' ').slice(0, 16);
+  }
+  return text;
+};
+
+const toSheetResultSymbol = (val) => {
+  if (!val) return '';
+  const upper = String(val).trim().toUpperCase();
+  if (upper === 'OK' || upper === 'PASS' || upper === '✓') return 'OK';
+  if (upper === 'NOT_OK' || upper === 'NG' || upper === 'FAIL' || upper === 'X') {
+    return 'NG';
+  }
+  return '';
+};
+
+const toApiResultValue = (val) => {
+  if (!val) return null;
+  const upper = String(val).trim().toUpperCase();
+  if (['OK', 'PASS', '✓', 'YES', 'Y'].includes(upper)) return 'OK';
+  if (['NOT_OK', 'NOTOK', 'NG', 'FAIL', 'FAILED', 'X', '✕', 'NO', 'N'].includes(upper)) {
+    return 'NOT_OK';
+  }
+  return null;
+};
+
+// Map PMOut.items + nozzle/level readings into PMChecksheet.jsx `pmSheetData`
+const buildSheetDataFromPmOut = (raw) => {
+  const cells = {};
+  const apiItems = Array.isArray(raw?.items) ? raw.items : [];
+
+  apiItems.forEach((it) => {
+    const sNo = String(it.s_no ?? '').trim();
+    if (!sNo) return;
+    if (sNo === '8-top' || sNo === '8a') {
+      cells['8-top-obs'] = it.observation_before_pm || '';
+      cells['8-top-juge'] = toSheetResultSymbol(it.judgement);
+      cells['8-top-action'] = it.action_taken_after_pm || '';
+      cells['8-top-decision'] = toSheetResultSymbol(it.decision);
+      return;
+    }
+    if (sNo === '8-bot' || sNo === '8b') {
+      cells['8-bot-obs'] = it.observation_before_pm || '';
+      cells['8-bot-juge'] = toSheetResultSymbol(it.judgement);
+      cells['8-bot-action'] = it.action_taken_after_pm || '';
+      cells['8-bot-decision'] = toSheetResultSymbol(it.decision);
+      return;
+    }
+    cells[`${sNo}-obs`] = it.observation_before_pm || '';
+    cells[`${sNo}-juge`] = toSheetResultSymbol(it.judgement);
+    cells[`${sNo}-action`] = it.action_taken_after_pm || '';
+    cells[`${sNo}-decision`] = toSheetResultSymbol(it.decision);
+  });
+
+  if (raw?.nozzle_top) cells['22-nozzle-top'] = raw.nozzle_top;
+  if (raw?.nozzle_bottom) cells['22-nozzle-bottom'] = raw.nozzle_bottom;
+  if (raw?.nozzle_opr) cells['22-nozzle-opr'] = raw.nozzle_opr;
+  if (raw?.nozzle_nopr) cells['22-nozzle-nopr'] = raw.nozzle_nopr;
+
+  if (raw?.level_rear) cells['31-level-rear'] = raw.level_rear;
+  if (raw?.level_front) cells['31-level-front'] = raw.level_front;
+  if (raw?.level_left) cells['31-level-left'] = raw.level_left;
+  if (raw?.level_right) cells['31-level-right'] = raw.level_right;
+
+  return {
+    machineNo: `${raw?.machine_id ?? ''}${raw?.machine_name ? ` - ${raw.machine_name}` : ''}`,
+    model: raw?.model || '',
+    dateOfInsp: raw?.date_of_insp || '',
+    inspectedBy:
+      raw?.inspected_by || raw?.assigned_technician_user?.full_name || '',
+    startTime: raw?.start_time || '',
+    endTime: raw?.end_time || '',
+    selectedMonth: raw?.month_code || '',
+    otherAbnormalities:
+      raw?.other_abnormalities || raw?.technician_remarks || '',
+    checkedBy: raw?.checked_by || raw?.submitted_by_user?.full_name || '',
+    verifiedBy: raw?.verified_by || raw?.reviewed_by_user?.full_name || '',
+    cells,
+  };
+};
+
+// Map PMChecksheet.jsx `sheet` into PMFillSubmitRequest payload
+export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
+  const cells = sheet?.cells || {};
+  const items = [];
+
+  PM_CHECKSHEET_ROWS.forEach((row) => {
+    if (row.isHeaterRow) {
+      const topObs = cells['8-top-obs'] || '';
+      const topJuge = toApiResultValue(cells['8-top-juge']);
+      const topAct = cells['8-top-action'] || '';
+      const topDec = toApiResultValue(cells['8-top-decision']);
+      if (topObs || topJuge || topAct || topDec) {
+        items.push({
+          s_no: '8-top',
+          area: row.areaGroup || 'IMM',
+          check_point: `${row.checkpoint} (Tightness & Contact)`,
+          procedure_text: row.procedure || null,
+          checking_method: row.method || null,
+          specification: row.specification || null,
+          frequency: row.freq || 'Q',
+          observation_before_pm: topObs || null,
+          judgement: topJuge,
+          action_taken_after_pm: topAct || null,
+          decision: topDec,
+        });
+      }
+      const botObs = cells['8-bot-obs'] || '';
+      const botJuge = toApiResultValue(cells['8-bot-juge']);
+      const botAct = cells['8-bot-action'] || '';
+      const botDec = toApiResultValue(cells['8-bot-decision']);
+      if (botObs || botJuge || botAct || botDec) {
+        items.push({
+          s_no: '8-bot',
+          area: row.areaGroup || 'IMM',
+          check_point: `${row.checkpoint} (Heater & SSR Current)`,
+          procedure_text: row.procedure || null,
+          checking_method: row.method || null,
+          specification: row.specification || null,
+          frequency: row.freq || 'Q',
+          observation_before_pm: botObs || null,
+          judgement: botJuge,
+          action_taken_after_pm: botAct || null,
+          decision: botDec,
+        });
+      }
+      return;
+    }
+
+    const obs = cells[`${row.no}-obs`] || '';
+    const juge = toApiResultValue(cells[`${row.no}-juge`]);
+    const act = cells[`${row.no}-action`] || '';
+    const dec = toApiResultValue(cells[`${row.no}-decision`]);
+
+    if (obs || juge || act || dec) {
+      items.push({
+        s_no: String(row.no),
+        area: row.areaGroup || 'IMM',
+        check_point: row.checkpoint || `Check Point ${row.no}`,
+        procedure_text: row.procedure || null,
+        checking_method: row.method || null,
+        specification: row.specification || null,
+        frequency: row.freq || 'Q',
+        observation_before_pm: obs || null,
+        judgement: juge,
+        action_taken_after_pm: act || null,
+        decision: dec,
+      });
+    }
+  });
+
+  return {
+    inspected_by: sheet?.inspectedBy || null,
+    start_time: sheet?.startTime || null,
+    end_time: sheet?.endTime || null,
+    month_code: sheet?.selectedMonth || null,
+    other_abnormalities: sheet?.otherAbnormalities || null,
+    nozzle_top: cells['22-nozzle-top'] || null,
+    nozzle_bottom: cells['22-nozzle-bottom'] || null,
+    nozzle_opr: cells['22-nozzle-opr'] || null,
+    nozzle_nopr: cells['22-nozzle-nopr'] || null,
+    level_rear: cells['31-level-rear'] || null,
+    level_front: cells['31-level-front'] || null,
+    level_left: cells['31-level-left'] || null,
+    level_right: cells['31-level-right'] || null,
+    checked_by: sheet?.checkedBy || null,
+    technician_remarks: remarks || sheet?.otherAbnormalities || null,
+    items,
+  };
+};
+
+export const normalizePmRecord = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const pmId = raw.pm_code || (raw.pm_id != null ? String(raw.pm_id) : '');
+  const rawStatus = String(raw.status || 'OPEN').toUpperCase();
+  const uiStatus = PM_STATUS_TO_UI[rawStatus] || raw.status_display || 'Scheduled';
+  const frequency = normalizePmFrequencyLabel(raw.frequency);
+  const apiItems = Array.isArray(raw.items) ? raw.items : [];
+
+  const checklistItems = apiItems.map((it) => {
+    const isFail =
+      String(it.judgement || '').toUpperCase() === 'NOT_OK' ||
+      String(it.decision || '').toUpperCase() === 'NOT_OK';
+    return {
+      id: it.pm_item_id || it.s_no,
+      sNo: it.s_no,
+      task: `${it.s_no}. ${it.check_point}`,
+      area: it.area,
+      result: isFail ? 'Fail' : 'Pass',
+      paramLabel: it.checking_method || 'Observation',
+      paramValue: it.observation_before_pm || it.judgement || 'OK',
+      remarks: it.action_taken_after_pm || '',
+    };
+  });
+
+  const hasFailures = checklistItems.some((i) => i.result === 'Fail');
+  const assignedTechName =
+    raw.assigned_technician_user?.full_name ||
+    raw.inspected_by ||
+    'All Technicians';
+  const assignedTechCode = raw.assigned_technician_user?.employee_code || '';
+  const assignedEngName =
+    raw.assigned_engineer_user?.full_name ||
+    raw.created_by_user?.full_name ||
+    'Engineer';
+
+  return {
+    ...raw,
+    pm_id: raw.pm_id ?? null,
+    pm_code: raw.pm_code ?? pmId,
+    pmId,
+    machineId: raw.machine_id != null ? String(raw.machine_id) : '',
+    machineName: raw.machine_name || '',
+    line: raw.main_machine || 'Production Line',
+    model: raw.model || '',
+    frequency,
+    frequencyCode: raw.frequency || 'Q',
+    scheduledDate: raw.date_of_insp || '',
+    scheduledTime: raw.start_time || '10:00',
+    pmSchedule: `${raw.date_of_insp || ''}${raw.start_time ? ` • ${raw.start_time}` : ''}`,
+    inspectionDate: raw.date_of_insp || '',
+    assignedTechnician: assignedTechName,
+    assignedTechnicianId: raw.assigned_technician_id ?? null,
+    assignedTechnicianCode: assignedTechCode,
+    assignedEngineer: assignedEngName,
+    assignedEngineerId: raw.assigned_engineer_id ?? null,
+    rawStatus,
+    status: uiStatus,
+    rejectedByRole:
+      raw.rejected_by_role ||
+      raw.rejectedByRole ||
+      (rawStatus === 'REJECTED_BY_ADMIN'
+        ? 'Admin'
+        : rawStatus === 'REJECTED_BY_ENGINEER'
+          ? 'Engineer'
+          : ''),
+    hasFailures,
+    checklistItems,
+    pmSheetData: buildSheetDataFromPmOut(raw),
+    finalRemarks: raw.technician_remarks || raw.other_abnormalities || '',
+    submittedBy:
+      raw.submitted_by_user?.full_name || raw.checked_by || assignedTechName,
+    submissionDate: formatDateTimeShort(raw.submitted_at),
+    reviewedBy: raw.reviewed_by_user?.full_name || raw.verified_by || '',
+    reviewedAt: formatDateTimeShort(raw.reviewed_at),
+    engineerRemarks: raw.engineer_remarks || '',
+    adminRemarks: raw.admin_remarks || '',
+    rejectionReason: raw.rejection_reason || '',
+    closedBy:
+      raw.closed_by_user?.full_name || raw.approved_by_user?.full_name || '',
+    closedAt: formatDateTimeShort(raw.closed_at || raw.approved_at),
+    supportingImages: [],
+  };
+};
+
+const callWithMethodFallback = async (endpoint, payload, methods = ['patch', 'put', 'post']) => {
+  let lastErr = null;
+  for (let i = 0; i < methods.length; i += 1) {
+    const method = methods[i];
+    try {
+      return await apiClient[method](endpoint, payload);
+    } catch (err) {
+      lastErr = err;
+      const code = err?.statusCode ?? err?.status;
+      if (code === 405 && i < methods.length - 1) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+};
+
+export const pmApiService = {
+  // GET /api/pm (backend caps page_size at le=200; auto-paginate when total_pages > 1)
+  async fetchPmList(params = {}) {
+    const requestedPageSize = Math.min(
+      Math.max(Number(params?.page_size ?? 200) || 200, 1),
+      200
+    );
+    const requestedPage = params?.page ?? 1;
+    const queryBase = {
+      ...params,
+      page: requestedPage,
+      page_size: requestedPageSize,
+    };
+
+    const unwrapItems = (res) => {
+      if (Array.isArray(res?.items)) return res.items;
+      if (Array.isArray(res?.data?.items)) return res.data.items;
+      if (Array.isArray(res?.results)) return res.results;
+      if (Array.isArray(res?.data)) return res.data;
+      if (Array.isArray(res)) return res;
+      return [];
+    };
+
+    const qs = buildQueryString(queryBase);
+    const firstData = await apiClient.get(`/api/pm${qs}`);
+    const collected = [...unwrapItems(firstData)];
+    const totalPages = Math.min(Number(firstData?.total_pages ?? 1) || 1, 20);
+
+    if (!params?.page && totalPages > 1) {
+      for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
+        const nextQs = buildQueryString({ ...queryBase, page: nextPage });
+        const nextData = await apiClient.get(`/api/pm${nextQs}`);
+        const nextItems = unwrapItems(nextData);
+        if (nextItems.length > 0) {
+          collected.push(...nextItems);
+        }
+      }
+    }
+
+    const items = collected.map(normalizePmRecord).filter(Boolean);
+    return {
+      items,
+      total: firstData?.total ?? items.length,
+      page: firstData?.page ?? requestedPage,
+      page_size: firstData?.page_size ?? requestedPageSize,
+      total_pages: totalPages,
+    };
+  },
+
+  // GET /api/pm/{pm_identifier}
+  async fetchPmById(pmIdentifier) {
+    const data = await apiClient.get(
+      `/api/pm/${encodeURIComponent(String(pmIdentifier))}`
+    );
+    return normalizePmRecord(data?.pm ?? data);
+  },
+
+  // POST /api/pm
+  async createPm(payload) {
+    const data = await apiClient.post('/api/pm', payload);
+    return {
+      message: data?.message || 'PM schedule created successfully.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // PUT /api/pm/{pm_identifier}
+  async updatePmSchedule(pmIdentifier, payload) {
+    const data = await apiClient.put(
+      `/api/pm/${encodeURIComponent(String(pmIdentifier))}`,
+      payload
+    );
+    return {
+      message: data?.message || 'PM schedule updated successfully.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // DELETE /api/pm/{pm_identifier}
+  async deletePmSchedule(pmIdentifier) {
+    const data = await apiClient.delete(
+      `/api/pm/${encodeURIComponent(String(pmIdentifier))}`
+    );
+    return {
+      message: data?.message || 'PM schedule deleted successfully.',
+      deletedPmId: data?.deleted_pm_id ?? null,
+      deletedPmCode: data?.deleted_pm_code ?? String(pmIdentifier),
+    };
+  },
+
+  // PATCH /api/pm/{pm_identifier}/fill (PUT fallback)
+  async fillPmChecksheet(pmIdentifier, payload) {
+    const endpoint = `/api/pm/${encodeURIComponent(String(pmIdentifier))}/fill`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put']);
+    return {
+      message: data?.message || 'PM checksheet draft saved.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // PATCH /api/pm/{pm_identifier}/submit (PUT / POST fallback)
+  async submitPmChecksheet(pmIdentifier, payload) {
+    const endpoint = `/api/pm/${encodeURIComponent(String(pmIdentifier))}/submit`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'PM checksheet submitted for Engineer review.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // PATCH /api/pm/{pm_identifier}/review (PUT / POST fallback)
+  async reviewPmChecksheet(pmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/${encodeURIComponent(String(pmIdentifier))}/review`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'PM checksheet reviewed and forwarded to Admin.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // PATCH /api/pm/{pm_identifier}/close (PUT / POST fallback)
+  async closePmChecksheet(pmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/${encodeURIComponent(String(pmIdentifier))}/close`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'PM checksheet approved and closed.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // PATCH /api/pm/{pm_identifier}/approve (PUT / POST fallback)
+  async approvePmChecksheet(pmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/${encodeURIComponent(String(pmIdentifier))}/approve`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'PM checksheet approved and closed.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+
+  // PATCH /api/pm/{pm_identifier}/reject (PUT / POST fallback)
+  async rejectPmChecksheet(pmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/${encodeURIComponent(String(pmIdentifier))}/reject`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'PM checksheet rejected.',
+      pm: normalizePmRecord(data?.pm ?? data),
+    };
+  },
+};
+
+export default pmApiService;

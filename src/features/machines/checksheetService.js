@@ -8,6 +8,9 @@ export const MACHINE_CHECKSHEETS_STORAGE_KEY = 'sanko_gosei_machine_checksheets_
 export const CHECKSHEET_WORKFLOW_STATUSES = [
   'Draft',
   'Rework Required',
+  'Rejected by Engineer',
+  'Rejected by Admin',
+  'Rejected',
   'Submitted',
   'Engineer Approved',
   'Closed',
@@ -16,17 +19,20 @@ export const CHECKSHEET_WORKFLOW_STATUSES = [
 export const CHECKSHEET_STATUS_VARIANTS = {
   Draft: 'slate',
   'Rework Required': 'red',
+  'Rejected by Engineer': 'red',
+  'Rejected by Admin': 'red',
+  Rejected: 'red',
   Submitted: 'orange',
   'Engineer Approved': 'blue',
   Closed: 'green',
 };
 
 // Centralized RBAC mapping for the 4-step Inspection workflow:
-// 1. Admin / Production Engineer: Create & Assign schedule to Engineer
-// 2. Assigned Engineer: Fill & Submit checksheet
-// 3. Production Engineer: Review checksheet (Pass / Rework)
+// 1. Admin / Engineer: Create & Assign schedule to Technician
+// 2. Assigned Technician: Fill & Submit checksheet
+// 3. Engineer: Review checksheet (Pass / Rework)
 // 4. Admin: Final Approval & Close
-// Technician: Blocked from Inspection schedule & checksheet actions
+// Production Engineer: Blocked from Inspection schedule & checksheet actions
 export const getMachineChecksheetPermissions = (hasPermission, activeRole = '') => {
   const normRole = String(activeRole || '').trim().toLowerCase();
   if (normRole) {
@@ -35,7 +41,7 @@ export const getMachineChecksheetPermissions = (hasPermission, activeRole = '') 
     const isEngineer = normRole === 'engineer';
     const isTechnician = normRole === 'technician';
 
-    if (isTechnician) {
+    if (isProdEng) {
       return {
         canView: false,
         canManageSchedules: false,
@@ -46,12 +52,12 @@ export const getMachineChecksheetPermissions = (hasPermission, activeRole = '') 
       };
     }
 
-    if (isAdmin || isProdEng || isEngineer) {
+    if (isAdmin || isEngineer || isTechnician) {
       return {
         canView: true,
-        canManageSchedules: isAdmin || isProdEng,
-        canFillAndSubmit: isEngineer,
-        canEngineerReview: isProdEng,
+        canManageSchedules: isAdmin || isEngineer,
+        canFillAndSubmit: isTechnician,
+        canEngineerReview: isEngineer,
         canAdminApprove: isAdmin,
         canViewHistory: true,
       };

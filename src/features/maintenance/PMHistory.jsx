@@ -17,16 +17,6 @@ import loginLogo from '../../assets/images/login-logo.png';
 
 const HISTORY_ROLES = ['Admin', 'Engineer', 'Technician'];
 
-const CALENDAR_TECH_STORAGE_KEY = 'pm_calendar_test_technician';
-
-const readSessionValue = (key, fallback) => {
-  try {
-    return window.sessionStorage.getItem(key) || fallback;
-  } catch {
-    return fallback;
-  }
-};
-
 const HISTORY_STATUS_OPTIONS = [
   'All Status',
   'Submitted for Engineer Review',
@@ -82,30 +72,32 @@ const PMHistory = () => {
     ...Array.from(new Set(records.map((r) => r.assignedEngineer))).sort(),
   ];
 
-  // Role-based access scoping
-  const activeTechScope =
-    user?.name &&
-      records.some(
-        (rec) =>
-          rec.assignedTechnician === user.name || rec.submittedBy === user.name
-      )
-      ? user.name
-      : readSessionValue(CALENDAR_TECH_STORAGE_KEY, 'Suresh Nair');
+  // Role-based access scoping (strictly from authenticated user & live API records)
+  const activeTechName = String(user?.fullName || user?.name || '').trim();
 
   const hasExactEngineerRecords =
-    Boolean(user?.name) &&
-    records.some((rec) => rec.assignedEngineer === user.name);
+    Boolean(activeTechName) &&
+    records.some((rec) => rec.assignedEngineer === activeTechName);
 
   const roleScopedRecords = records.filter((rec) => {
     if (activeRole === 'Technician') {
+      if (!activeTechName) return true;
+      const assignedNorm = String(rec.assignedTechnician || '')
+        .trim()
+        .toLowerCase();
+      const isPool =
+        !assignedNorm ||
+        assignedNorm === 'all technicians' ||
+        assignedNorm === 'unassigned';
       return (
-        rec.assignedTechnician === activeTechScope ||
-        rec.submittedBy === user?.name
+        isPool ||
+        rec.assignedTechnician === activeTechName ||
+        rec.submittedBy === activeTechName
       );
     }
     if (activeRole === 'Engineer') {
       return hasExactEngineerRecords
-        ? rec.assignedEngineer === user.name
+        ? rec.assignedEngineer === activeTechName
         : true;
     }
     if (activeRole === 'Admin') {

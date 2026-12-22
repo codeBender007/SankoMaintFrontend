@@ -13,7 +13,7 @@ import { formatIsoDate } from '../machines/checksheetService';
 import { CHECKLIST_STATUS_VARIANTS } from './pmChecklistData';
 
 const PM_FREQUENCY_OPTIONS = ['Quarterly', 'Half-Yearly', 'Yearly'];
-const ENGINEERS_POOL_LABEL = 'All Engineers';
+const TECHNICIANS_POOL_LABEL = 'All Technicians';
 
 const buildInitialPmForm = (defaultMachineId = '') => ({
   scheduledDate: formatIsoDate(new Date()),
@@ -26,7 +26,15 @@ const buildInitialPmForm = (defaultMachineId = '') => ({
 const PMCalendar = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { pmTasks, addPmTask, updatePmTask } = useMaintenance();
+  const {
+    pmTasks,
+    isPmLoading,
+    pmError,
+    refreshPmChecklists,
+    addPmTask,
+    updatePmTask,
+    deletePmTask,
+  } = useMaintenance();
   const {
     machines = [],
     inspectionSchedules = [],
@@ -44,23 +52,23 @@ const PMCalendar = () => {
   const isTechnicianUser = normalizedRole === 'technician';
 
   const canViewInspection =
-    !isTechnicianUser &&
+    !isProductionEngineerUser &&
     (isAdminUser ||
-      isProductionEngineerUser ||
       isEngineerUser ||
+      isTechnicianUser ||
       hasPermission('inspections.view'));
   const canViewPm =
-    !isTechnicianUser &&
+    !isProductionEngineerUser &&
     (isAdminUser ||
-      isProductionEngineerUser ||
       isEngineerUser ||
+      isTechnicianUser ||
       hasPermission('pm.view_calendar'));
 
-  // Step 1: Only Admin & Production Engineer can create/edit PM & Inspection schedules
+  // Step 1: Only Admin & Engineer can create/edit PM & Inspection schedules (pool-assigned to All Technicians)
   const canManagePmSchedules =
-    canViewPm && (isAdminUser || isProductionEngineerUser);
+    canViewPm && (isAdminUser || isEngineerUser);
   const canManageInspectionSchedules =
-    canViewInspection && (isAdminUser || isProductionEngineerUser);
+    canViewInspection && (isAdminUser || isEngineerUser);
 
   const rawTabParam = searchParams.get('tab');
   const activeModuleTab =
@@ -92,13 +100,9 @@ const PMCalendar = () => {
     [machines]
   );
 
-  // All Engineers in the pool can view and fill PM & Inspection schedules
+  // Display all live PM & Inspection records returned by backend APIs (no frequency/user drop)
   const roleScopedInspectionSchedules = inspectionSchedules;
-  const roleScopedPmTasks = useMemo(
-    () =>
-      (pmTasks || []).filter((t) => PM_FREQUENCY_OPTIONS.includes(t.frequency)),
-    [pmTasks]
-  );
+  const roleScopedPmTasks = useMemo(() => pmTasks || [], [pmTasks]);
 
   // Modals for Create / Edit forms only (lists are rendered inline)
   const [isInspectionFormOpen, setIsInspectionFormOpen] = useState(false);
@@ -134,7 +138,7 @@ const PMCalendar = () => {
     });
   };
 
-  const handleAddPmSubmit = (e) => {
+  const handleAddPmSubmit = async (e) => {
     e.preventDefault();
     if (!canManagePmSchedules) return;
     if (!formData.scheduledDate || !formData.machineId) {
@@ -154,13 +158,9 @@ const PMCalendar = () => {
       return;
     }
 
-    const maxNum = (pmTasks || []).reduce((max, t) => {
-      const n = Number(String(t.pmId).split('-').pop());
-      return Number.isNaN(n) ? max : Math.max(max, n);
-    }, 410);
+    const schedulerName = user?.fullName || user?.name || 'Engineer';
 
     const newTask = {
-      pmId: `PM-2026-${maxNum + 1}`,
       machineId: selectedMachine.id,
       machineName: selectedMachine.name,
       line: selectedMachine.line,
@@ -168,40 +168,43 @@ const PMCalendar = () => {
       scheduledDate: formData.scheduledDate,
       scheduledTime: formData.scheduledTime || '10:00',
       assigned_to: null,
-      engineer: ENGINEERS_POOL_LABEL,
-      engineerId: null,
-      assignedTechnician: ENGINEERS_POOL_LABEL,
+      engineer: schedulerName,
+      engineerId: user?.userId ?? user?.id ?? null,
+      assignedTechnician: TECHNICIANS_POOL_LABEL,
       assignedTechnicianId: null,
       assignedTechnicianCode: '',
       status: 'Scheduled',
       notes: formData.notes.trim(),
     };
 
-    const result = addPmTask(newTask);
-    if (result && !result.ok) {
-      setScheduleError(result.error || 'Unable to schedule PM task.');
+    const result = await addPmTask(newTask);
+    if (!result || !result.ok) {
+      setScheduleError(result?.error || 'Unable to schedule PM task.');
       notify({
         type: 'error',
         title: 'PM Scheduling Failed',
-        message: result.error || 'Unable to schedule PM task.',
+        message: result?.error || 'Unable to schedule PM task.',
         route: '/pm/calendar?tab=pm',
       });
       return;
     }
 
+    const createdId = result.checklist?.pmId || 'PM Schedule';
     setScheduleError('');
     setIsAddPmOpen(false);
     setActiveModuleTab('pm');
     notify({
       type: 'success',
       title: 'PM Scheduled',
-      message: `${newTask.pmId} (${newTask.machineId} • ${newTask.frequency}) assigned to ${ENGINEERS_POOL_LABEL}.`,
-      roles: ['Admin', 'Production Engineer', 'Engineer'],
+      message:
+        result.message ||
+        `${createdId} (${newTask.machineId} • ${newTask.frequency}) scheduled for ${TECHNICIANS_POOL_LABEL}.`,
+      roles: ['Admin', 'Engineer', 'Technician'],
       route: '/pm/calendar?tab=pm',
     });
   };
 
-  const handleEditPmSubmit = (e) => {
+  const handleEditPmSubmit = async (e) => {
     e.preventDefault();
     if (!canManagePmSchedules || !editingPmTask) return;
     if (!PM_FREQUENCY_OPTIONS.includes(editFormData.frequency)) {
@@ -209,21 +212,19 @@ const PMCalendar = () => {
       return;
     }
 
-    const result = updatePmTask(editingPmTask.pmId, {
+    const result = await updatePmTask(editingPmTask.pmId, {
       scheduledDate: editFormData.scheduledDate,
       scheduledTime: editFormData.scheduledTime,
       frequency: editFormData.frequency,
       assigned_to: null,
-      engineer: ENGINEERS_POOL_LABEL,
-      engineerId: null,
-      assignedTechnician: ENGINEERS_POOL_LABEL,
+      assignedTechnician: TECHNICIANS_POOL_LABEL,
       assignedTechnicianId: null,
       assignedTechnicianCode: '',
       notes: editFormData.notes.trim(),
     });
 
-    if (result && !result.ok) {
-      setScheduleError(result.error || 'Unable to update PM schedule.');
+    if (!result || !result.ok) {
+      setScheduleError(result?.error || 'Unable to update PM schedule.');
       return;
     }
 
@@ -232,8 +233,31 @@ const PMCalendar = () => {
     notify({
       type: 'success',
       title: 'PM Schedule Updated',
-      message: `${editingPmTask.pmId} updated (${ENGINEERS_POOL_LABEL}).`,
-      roles: ['Admin', 'Production Engineer', 'Engineer'],
+      message:
+        result.message ||
+        `${editingPmTask.pmId} updated (${TECHNICIANS_POOL_LABEL}).`,
+      roles: ['Admin', 'Engineer', 'Technician'],
+      route: '/pm/calendar?tab=pm',
+    });
+  };
+
+  const handleDeletePmTask = async (task) => {
+    if (!canManagePmSchedules || !task?.pmId) return;
+    const result = await deletePmTask(task.pmId);
+    if (!result?.ok) {
+      notify({
+        type: 'error',
+        title: 'Delete Failed',
+        message: result?.error || 'Unable to delete PM schedule.',
+        route: '/pm/calendar?tab=pm',
+      });
+      return;
+    }
+    notify({
+      type: 'info',
+      title: 'PM Schedule Deleted',
+      message: result.message || `${task.pmId} deleted.`,
+      roles: ['Admin', 'Engineer'],
       route: '/pm/calendar?tab=pm',
     });
   };
@@ -334,21 +358,25 @@ const PMCalendar = () => {
         <PMScheduleManagerModal
           inline
           pmTasks={roleScopedPmTasks}
+          isLoading={isPmLoading}
+          errorMessage={pmError}
+          onRefresh={refreshPmChecklists}
           canSchedulePm={canManagePmSchedules}
           onOpenAddPm={handleOpenAddPm}
           onEditPmTask={handleOpenEditPm}
+          onDeletePmTask={handleDeletePmTask}
           onOpenPmChecksheet={(pmId) =>
             navigate(`/machines/pm-checksheet?pmId=${encodeURIComponent(pmId)}`)
           }
         />
       )}
 
-      {/* Modal: Add PM Schedule (Admin & Production Engineer only — assigned to All Engineers pool) */}
+      {/* Modal: Add PM Schedule (Admin & Engineer only — assigned to All Technicians pool) */}
       <Modal
         isOpen={isPmTab && canManagePmSchedules && isAddPmOpen}
         onClose={() => setIsAddPmOpen(false)}
         title="Schedule New Preventive Maintenance"
-        subtitle="Select machine, PM date, and frequency (assigned to Engineers pool)"
+        subtitle="Select machine, PM date, and frequency (available to all Technicians)"
       >
         <form onSubmit={handleAddPmSubmit} className="p-6 space-y-4">
           {scheduleError && (

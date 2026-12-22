@@ -4,9 +4,11 @@ import {
   CalendarClock,
   ClipboardCheck,
   Edit3,
+  Loader2,
   Plus,
-  Power,
+  RefreshCw,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
@@ -27,7 +29,7 @@ import {
   parseIsoDateLocal,
 } from './inspectionScheduleService';
 
-const ENGINEERS_POOL_LABEL = 'All Engineers';
+const TECHNICIANS_POOL_LABEL = 'All Technicians';
 
 const inputCls =
   'w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]';
@@ -50,9 +52,12 @@ const InspectionScheduleManager = ({
   const {
     machines,
     inspectionSchedules,
+    isInspectionsLoading,
+    inspectionsError,
+    refreshInspections,
     addInspectionSchedule,
     updateInspectionSchedule,
-    toggleInspectionScheduleStatus,
+    deleteInspectionSchedule,
   } = useMachines();
   const { user, activeRole, hasPermission } = useAuth();
   const { notify } = useNotifications();
@@ -62,7 +67,7 @@ const InspectionScheduleManager = ({
     .toLowerCase();
   const perms = getMachineChecksheetPermissions(hasPermission, normalizedRole);
 
-  // All Engineers in the pool can view and open inspection schedules
+  // Admin, Engineer, and all Technicians can view pool-assigned schedules
   const roleScopedSchedules = inspectionSchedules;
 
   // List modal filters
@@ -142,7 +147,7 @@ const InspectionScheduleManager = ({
     }
   };
 
-  const handleSaveSchedule = (e) => {
+  const handleSaveSchedule = async (e) => {
     e.preventDefault();
     if (!perms.canManageSchedules) return;
     setFormError('');
@@ -170,10 +175,10 @@ const InspectionScheduleManager = ({
       assigned_to: null,
       technicianId: null,
       technicianCode: '',
-      technicianName: ENGINEERS_POOL_LABEL,
-      engineerId: null,
-      engineerCode: '',
-      engineerName: ENGINEERS_POOL_LABEL,
+      technicianName: TECHNICIANS_POOL_LABEL,
+      engineerId: user?.userId ?? user?.id ?? null,
+      engineerCode: user?.employeeCode || '',
+      engineerName: user?.fullName || user?.name || '',
       frequency: formData.frequency,
       weeklyDay:
         formData.frequency === 'Weekly'
@@ -193,11 +198,11 @@ const InspectionScheduleManager = ({
     };
 
     const result = editingScheduleId
-      ? updateInspectionSchedule(editingScheduleId, payload)
-      : addInspectionSchedule(payload, user);
+      ? await updateInspectionSchedule(editingScheduleId, payload)
+      : await addInspectionSchedule(payload, user);
 
-    if (!result.ok) {
-      setFormError(result.error || 'Could not save inspection schedule.');
+    if (!result?.ok) {
+      setFormError(result?.error || 'Could not save inspection schedule.');
       return;
     }
 
@@ -205,7 +210,7 @@ const InspectionScheduleManager = ({
     setEditingScheduleId(null);
     onCloseForm();
 
-    if (onScheduleSaved) {
+    if (onScheduleSaved && result.schedule) {
       onScheduleSaved(result.schedule);
     }
 
@@ -214,43 +219,60 @@ const InspectionScheduleManager = ({
       title: wasEditing
         ? 'Inspection Schedule Updated'
         : 'Inspection Schedule Created',
-      message: wasEditing
-        ? `Updated inspection schedule ${result.schedule.scheduleId}.`
-        : `Created ${result.schedule.frequency} inspection schedule ${result.schedule.scheduleId} for ${result.schedule.machineId}.`,
+      message:
+        result.message ||
+        (wasEditing
+          ? `Updated inspection schedule ${result.schedule?.scheduleId || ''}.`
+          : `Created ${formData.frequency} inspection schedule for ${selectedMachine.id}.`),
       roles: ['Engineer', 'Technician', 'Admin'],
       route: '/pm/calendar?tab=inspection',
     });
   };
 
-  const handleToggleActive = (sch) => {
-    if (!perms.canManageSchedules) return;
-    const result = toggleInspectionScheduleStatus(sch.scheduleId);
-    if (!result.ok) {
+  const handleDeleteSchedule = async (sch) => {
+    if (!perms.canManageSchedules || !sch?.scheduleId) return;
+    const result = await deleteInspectionSchedule(sch.scheduleId);
+    if (!result?.ok) {
       notify({
         type: 'error',
-        title: 'Schedule Update Failed',
-        message: result.error || 'Could not update schedule status.',
+        title: 'Delete Failed',
+        message: result?.error || 'Could not delete inspection schedule.',
         route: '/pm/calendar?tab=inspection',
       });
       return;
     }
     notify({
       type: 'info',
-      title: 'Inspection Schedule Status Changed',
-      message: `Schedule ${sch.scheduleId} is now ${result.schedule.isActive ? 'Active' : 'Inactive'}.`,
-      roles: ['Engineer', 'Technician', 'Admin'],
+      title: 'Inspection Schedule Deleted',
+      message: result.message || `Schedule ${sch.scheduleId} deleted.`,
+      roles: ['Engineer', 'Admin'],
       route: '/pm/calendar?tab=inspection',
     });
   };
 
   const listContent = (
     <div className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+      {inspectionsError && (
+        <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {inspectionsError}
+          </span>
+          <button
+            type="button"
+            onClick={() => refreshInspections()}
+            className="px-2.5 py-1 rounded-lg bg-white border border-[#fecaca] text-[#b91c1c] hover:bg-[#fef2f2] cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex-1 min-w-0">
           <SearchInput
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by Schedule ID, Machine, or Assigned Engineer..."
+            placeholder="Search by Schedule ID, Machine, or Assigned Technician..."
           />
         </div>
 
@@ -291,6 +313,18 @@ const InspectionScheduleManager = ({
             <span>Reset</span>
           </button>
 
+          <button
+            type="button"
+            disabled={isInspectionsLoading}
+            onClick={() => refreshInspections()}
+            className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isInspectionsLoading ? 'animate-spin' : ''}`}
+            />
+            <span>Refresh</span>
+          </button>
+
           {perms.canManageSchedules && onOpenCreateForm && (
             <button
               type="button"
@@ -317,7 +351,7 @@ const InspectionScheduleManager = ({
               <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
                 <th className="py-3 px-4 whitespace-nowrap">Schedule ID</th>
                 <th className="py-3 px-4 whitespace-nowrap">Machine</th>
-                <th className="py-3 px-4 whitespace-nowrap">Assigned Engineer</th>
+                <th className="py-3 px-4 whitespace-nowrap">Assigned Technician</th>
                 <th className="py-3 px-4 whitespace-nowrap">Frequency</th>
                 <th className="py-3 px-4 whitespace-nowrap">Schedule Rule</th>
                 <th className="py-3 px-4 whitespace-nowrap">Start – End Date</th>
@@ -337,8 +371,15 @@ const InspectionScheduleManager = ({
                   </td>
                   <td className="py-3 px-4 whitespace-nowrap">
                     <p className="font-semibold text-[#0f172a]">
-                      {sch.engineerName || sch.technicianName || ENGINEERS_POOL_LABEL}
+                      {sch.technicianName && sch.technicianName !== 'Unassigned'
+                        ? sch.technicianName
+                        : TECHNICIANS_POOL_LABEL}
                     </p>
+                    {sch.technicianCode && (
+                      <p className="text-[11px] text-[#64748b]">
+                        {sch.technicianCode}
+                      </p>
+                    )}
                   </td>
                   <td className="py-3 px-4 whitespace-nowrap">
                     <StatusBadge
@@ -374,14 +415,11 @@ const InspectionScheduleManager = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleToggleActive(sch)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${sch.isActive
-                            ? 'bg-[#f3f6fb] hover:bg-[#feeceb] text-[#475569] hover:text-[#b91c1c]'
-                            : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
-                            }`}
+                          onClick={() => handleDeleteSchedule(sch)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-colors cursor-pointer"
                         >
-                          <Power className="w-3.5 h-3.5" />
-                          <span>{sch.isActive ? 'Pause' : 'Resume'}</span>
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
                         </button>
                       </>
                     )}
@@ -399,7 +437,18 @@ const InspectionScheduleManager = ({
                 </tr>
               ))}
 
-              {filteredSchedules.length === 0 && (
+              {isInspectionsLoading && filteredSchedules.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      Loading inspection schedules from server...
+                    </span>
+                  </td>
+                </tr>
+              )}
+
+              {!isInspectionsLoading && filteredSchedules.length === 0 && (
                 <tr>
                   <td
                     colSpan={8}
@@ -474,7 +523,7 @@ const InspectionScheduleManager = ({
             ? `Edit Inspection Schedule — ${editingScheduleId}`
             : 'Create Machine Inspection Schedule'
         }
-        subtitle="Assign a Machine and Technician with Daily, Weekly, or Monthly inspection frequency"
+        subtitle="Select Machine and Daily, Weekly, or Monthly inspection frequency (available to all Technicians)"
         scrollable
       >
         <form

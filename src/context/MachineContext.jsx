@@ -1,22 +1,34 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+} from 'react';
 import { machineService } from '../features/machines/machineService';
 import { useAuth } from './AuthContext';
 import {
-  checksheetService,
-  formatDisplayTimestamp,
-} from '../features/machines/checksheetService';
-import {
-  inspectionScheduleService,
-  findDuplicateActiveSchedule,
-  generateInspectionTasks,
-  formatNowTimestamp,
-} from '../features/machines/inspectionScheduleService';
+  inspectionApiService,
+  buildInspectionFillPayload,
+  extractInspectionApiError,
+} from '../features/machines/inspectionApiService';
 
 const MachineContext = createContext(null);
 
 export const MachineProvider = ({ children }) => {
-  const { isAuthenticated, hasPermission } = useAuth();
+  const { isAuthenticated, activeRole, user, hasPermission } = useAuth();
   const canViewMachines = hasPermission('machines.view_status');
+  const normRole = String(activeRole || user?.role || user?.roleName || '')
+    .trim()
+    .toLowerCase();
+  const canAccessInspections =
+    isAuthenticated &&
+    normRole !== 'production engineer' &&
+    (normRole === 'admin' ||
+      normRole === 'engineer' ||
+      normRole === 'technician' ||
+      hasPermission('inspections.view'));
 
   const [machines, setMachines] = useState([]);
   const [machineFilterOptions, setMachineFilterOptions] = useState({
@@ -27,40 +39,110 @@ export const MachineProvider = ({ children }) => {
   const [isMachinesLoading, setIsMachinesLoading] = useState(false);
   const [machinesError, setMachinesError] = useState('');
 
-  const [machineChecksheets, setMachineChecksheets] = useState(() =>
-    checksheetService.getAll()
-  );
-  const [inspectionSchedules, setInspectionSchedules] = useState(() =>
-    inspectionScheduleService.getAll()
-  );
+  // Live API-backed Inspection state (zero localStorage, zero mock JSON)
+  const [inspections, setInspections] = useState([]);
+  const [inspectionCheckpoints, setInspectionCheckpoints] = useState([]);
+  const [isInspectionsLoading, setIsInspectionsLoading] = useState(false);
+  const [inspectionsError, setInspectionsError] = useState('');
 
-  const refreshMachines = useCallback(async (params = {}) => {
-    if (!isAuthenticated || !canViewMachines) {
-      setMachines([]);
-      setMachineFilterOptions({ main_machines: [], categories: [], makes: [] });
-      setMachinesError('');
-      return;
-    }
-
-    setIsMachinesLoading(true);
-    setMachinesError('');
-    try {
-      const { machines: fetched, filters } = await machineService.fetchMachines({
-        page_size: 500,
-        ...params,
-      });
-      setMachines(fetched);
-      if (filters) {
-        setMachineFilterOptions(filters);
-      }
-    } catch (err) {
-      setMachinesError(
-        err?.message || 'Unable to load machine master records from backend.'
+  const upsertLocalInspection = useCallback((record) => {
+    if (!record) return;
+    setInspections((prev) => {
+      const exists = prev.some(
+        (r) =>
+          r.recordId === record.recordId ||
+          (record.inspection_id != null &&
+            r.inspection_id === record.inspection_id)
       );
-    } finally {
-      setIsMachinesLoading(false);
-    }
-  }, [isAuthenticated, canViewMachines]);
+      if (exists) {
+        return prev.map((r) =>
+          r.recordId === record.recordId ||
+          (record.inspection_id != null &&
+            r.inspection_id === record.inspection_id)
+            ? record
+            : r
+        );
+      }
+      return [record, ...prev];
+    });
+  }, []);
+
+  const refreshMachines = useCallback(
+    async (params = {}) => {
+      if (!isAuthenticated || !canViewMachines) {
+        setMachines([]);
+        setMachineFilterOptions({ main_machines: [], categories: [], makes: [] });
+        setMachinesError('');
+        return;
+      }
+
+      setIsMachinesLoading(true);
+      setMachinesError('');
+      try {
+        const { machines: fetched, filters } = await machineService.fetchMachines({
+          page_size: 500,
+          ...params,
+        });
+        setMachines(fetched);
+        if (filters) {
+          setMachineFilterOptions(filters);
+        }
+      } catch (err) {
+        setMachinesError(
+          err?.message || 'Unable to load machine master records from backend.'
+        );
+      } finally {
+        setIsMachinesLoading(false);
+      }
+    },
+    [isAuthenticated, canViewMachines]
+  );
+
+  const refreshInspections = useCallback(
+    async (params = {}) => {
+      if (!canAccessInspections) {
+        setInspections([]);
+        setInspectionsError('');
+        setIsInspectionsLoading(false);
+        return [];
+      }
+
+      setIsInspectionsLoading(true);
+      setInspectionsError('');
+      try {
+        const res = await inspectionApiService.fetchInspections(params);
+        setInspections(res.items);
+        return res.items;
+      } catch (err) {
+        const msg = extractInspectionApiError(
+          err,
+          'Unable to load machine inspections from server.'
+        );
+        setInspectionsError(msg);
+        return [];
+      } finally {
+        setIsInspectionsLoading(false);
+      }
+    },
+    [canAccessInspections]
+  );
+
+  const refreshInspectionCheckpoints = useCallback(
+    async (params = {}) => {
+      if (!canAccessInspections) {
+        setInspectionCheckpoints([]);
+        return [];
+      }
+      try {
+        const list = await inspectionApiService.fetchCheckpoints(params);
+        setInspectionCheckpoints(list);
+        return list;
+      } catch {
+        return [];
+      }
+    },
+    [canAccessInspections]
+  );
 
   useEffect(() => {
     if (!isAuthenticated || !canViewMachines) {
@@ -102,19 +184,69 @@ export const MachineProvider = ({ children }) => {
   }, [isAuthenticated, canViewMachines]);
 
   useEffect(() => {
-    checksheetService.saveAll(machineChecksheets);
-  }, [machineChecksheets]);
+    if (!canAccessInspections) {
+      return undefined;
+    }
 
-  useEffect(() => {
-    inspectionScheduleService.saveAll(inspectionSchedules);
-  }, [inspectionSchedules]);
+    let isMounted = true;
+    const loadInspections = async () => {
+      setIsInspectionsLoading(true);
+      setInspectionsError('');
+      const [inspRes, cpRes] = await Promise.allSettled([
+        inspectionApiService.fetchInspections(),
+        inspectionApiService.fetchCheckpoints(),
+      ]);
+      if (!isMounted) return;
+      if (inspRes.status === 'fulfilled') {
+        setInspections(inspRes.value.items);
+      } else {
+        setInspectionsError(
+          extractInspectionApiError(
+            inspRes.reason,
+            'Unable to load machine inspections from server.'
+          )
+        );
+      }
+      if (cpRes.status === 'fulfilled') {
+        setInspectionCheckpoints(cpRes.value);
+      }
+      setIsInspectionsLoading(false);
+    };
 
-  // Deterministically derived inspection tasks from active schedules + persisted checksheets
+    loadInspections();
+    return () => {
+      isMounted = false;
+    };
+  }, [canAccessInspections]);
+
+  // Derived views from single API-backed `inspections` list
+  const inspectionSchedules = useMemo(
+    () => (canAccessInspections ? inspections : []),
+    [canAccessInspections, inspections]
+  );
+  const machineChecksheets = useMemo(
+    () => (canAccessInspections ? inspections : []),
+    [canAccessInspections, inspections]
+  );
   const inspectionTasks = useMemo(
-    () => generateInspectionTasks(inspectionSchedules, machineChecksheets),
-    [inspectionSchedules, machineChecksheets]
+    () =>
+      (canAccessInspections ? inspections : []).map((rec) => ({
+        taskId: rec.recordId,
+        scheduleId: rec.scheduleId,
+        machineId: rec.machineId,
+        machineName: rec.machineName,
+        frequency: rec.frequency,
+        scheduledDueDate: rec.scheduledDueDate,
+        technicianId: rec.technicianId,
+        technicianCode: rec.technicianCode,
+        technicianName: rec.technicianName,
+        checksheetRecordId: rec.recordId,
+        status: rec.status,
+      })),
+    [canAccessInspections, inspections]
   );
 
+  // Machine & Sub-Machine CRUD (unchanged)
   const addMachine = async (newMachine) => {
     const created = await machineService.createMachine(newMachine);
     if (created) {
@@ -222,239 +354,242 @@ export const MachineProvider = ({ children }) => {
     []
   );
 
-  // Admin / Engineer: create a new machine inspection schedule
-  const addInspectionSchedule = (schedulePayload, actor) => {
-    const duplicate = findDuplicateActiveSchedule(
-      inspectionSchedules,
-      schedulePayload
-    );
-    if (duplicate) {
-      return {
-        ok: false,
-        error: `An active ${duplicate.frequency} schedule (${duplicate.scheduleId}) already exists for ${duplicate.machineId} and ${duplicate.technicianName} during this period.`,
-      };
-    }
-
-    const nowTs = formatNowTimestamp();
-    const newSchedule = {
-      ...schedulePayload,
-      scheduleId: inspectionScheduleService.generateNextScheduleId(
-        inspectionSchedules
-      ),
-      isActive: schedulePayload.isActive !== false,
-      createdBy: actor?.name || 'Admin',
-      createdAt: nowTs,
-      updatedAt: nowTs,
-    };
-
-    setInspectionSchedules((prev) => [newSchedule, ...prev]);
-    return { ok: true, schedule: newSchedule };
-  };
-
-  // Admin / Engineer: edit an existing machine inspection schedule
-  const updateInspectionSchedule = (scheduleId, updates) => {
-    const existing = inspectionSchedules.find((s) => s.scheduleId === scheduleId);
-    if (!existing) {
-      return { ok: false, error: 'Inspection schedule not found.' };
-    }
-
-    const merged = {
-      ...existing,
-      ...updates,
-      scheduleId: existing.scheduleId,
-      updatedAt: formatNowTimestamp(),
-    };
-
-    const duplicate = findDuplicateActiveSchedule(
-      inspectionSchedules,
-      merged,
-      scheduleId
-    );
-    if (duplicate) {
-      return {
-        ok: false,
-        error: `An active ${duplicate.frequency} schedule (${duplicate.scheduleId}) already exists for ${duplicate.machineId} and ${duplicate.technicianName} during this period.`,
-      };
-    }
-
-    setInspectionSchedules((prev) =>
-      prev.map((s) => (s.scheduleId === scheduleId ? merged : s))
-    );
-    return { ok: true, schedule: merged };
-  };
-
-  // Admin / Engineer: activate or deactivate a schedule
-  const toggleInspectionScheduleStatus = (scheduleId) => {
-    const existing = inspectionSchedules.find((s) => s.scheduleId === scheduleId);
-    if (!existing) return { ok: false, error: 'Inspection schedule not found.' };
-
-    const nextActive = !existing.isActive;
-    if (nextActive) {
-      const duplicate = findDuplicateActiveSchedule(
-        inspectionSchedules,
-        { ...existing, isActive: true },
-        scheduleId
+  // GET /api/inspections/{inspection_identifier}
+  const fetchInspectionById = useCallback(
+    async (inspectionIdentifier) => {
+      const record = await inspectionApiService.fetchInspectionById(
+        inspectionIdentifier
       );
-      if (duplicate) {
+      if (record) upsertLocalInspection(record);
+      return record;
+    },
+    [upsertLocalInspection]
+  );
+
+  // POST /api/inspections (Admin / Engineer creates inspection schedule)
+  const addInspectionSchedule = useCallback(
+    async (schedulePayload) => {
+      try {
+        const monthYear = String(
+          schedulePayload.monthYear || schedulePayload.startDate || ''
+        ).slice(0, 7);
+        const payload = {
+          machine_id: Number(schedulePayload.machineId) || schedulePayload.machineId,
+          month_year: monthYear,
+          frequency: schedulePayload.frequency || 'Daily',
+          assigned_technician_id:
+            schedulePayload.technicianId ?? schedulePayload.assigned_to ?? null,
+          assigned_engineer_id: schedulePayload.engineerId ?? null,
+        };
+        const res = await inspectionApiService.createInspection(payload);
+        if (res.inspection) upsertLocalInspection(res.inspection);
+        await refreshInspections();
+        return { ok: true, schedule: res.inspection, message: res.message };
+      } catch (err) {
         return {
           ok: false,
-          error: `Cannot activate: active schedule ${duplicate.scheduleId} already covers the same machine, technician, frequency, and period.`,
+          error: extractInspectionApiError(
+            err,
+            'Could not create inspection schedule.'
+          ),
         };
       }
-    }
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
 
-    const updated = {
-      ...existing,
-      isActive: nextActive,
-      updatedAt: formatNowTimestamp(),
-    };
-    setInspectionSchedules((prev) =>
-      prev.map((s) => (s.scheduleId === scheduleId ? updated : s))
-    );
-    return { ok: true, schedule: updated };
-  };
-
-  // Technician: save checksheet as Draft (never marks a scheduled task Completed)
-  const saveChecksheetDraft = (draftPayload, actor) => {
-    let savedRecord = null;
-    setMachineChecksheets((prev) => {
-      const existingIdx = draftPayload.recordId
-        ? prev.findIndex((r) => r.recordId === draftPayload.recordId)
-        : draftPayload.taskId
-          ? prev.findIndex((r) => r.taskId === draftPayload.taskId)
-          : -1;
-
-      if (existingIdx >= 0) {
-        const existing = prev[existingIdx];
-        if (existing.status !== 'Draft' && existing.status !== 'Rework Required') {
-          return prev;
-        }
-        savedRecord = {
-          ...existing,
-          ...draftPayload,
-          recordId: existing.recordId,
-          status: existing.status,
-          submittedBy: existing.submittedBy || actor?.name || 'Technician',
-          submittedByCode: existing.submittedByCode || actor?.employeeCode || '',
+  // PUT /api/inspections/{inspection_identifier}
+  const updateInspectionSchedule = useCallback(
+    async (scheduleId, updates) => {
+      try {
+        const monthYear = updates.monthYear || updates.startDate
+          ? String(updates.monthYear || updates.startDate).slice(0, 7)
+          : undefined;
+        const payload = {
+          machine_id: updates.machineId
+            ? Number(updates.machineId) || updates.machineId
+            : undefined,
+          month_year: monthYear,
+          frequency: updates.frequency,
+          assigned_technician_id:
+            updates.technicianId ?? updates.assigned_to ?? null,
+          assigned_engineer_id: updates.engineerId ?? undefined,
         };
-        return prev.map((r, idx) => (idx === existingIdx ? savedRecord : r));
+        const res = await inspectionApiService.updateInspectionSchedule(
+          scheduleId,
+          payload
+        );
+        if (res.inspection) upsertLocalInspection(res.inspection);
+        await refreshInspections();
+        return { ok: true, schedule: res.inspection, message: res.message };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractInspectionApiError(
+            err,
+            'Could not update inspection schedule.'
+          ),
+        };
       }
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
 
-      const recordId = checksheetService.generateNextRecordId(prev);
-      savedRecord = {
-        ...draftPayload,
+  // DELETE /api/inspections/{inspection_identifier}
+  const deleteInspectionSchedule = useCallback(
+    async (scheduleId) => {
+      try {
+        const res = await inspectionApiService.deleteInspectionSchedule(scheduleId);
+        setInspections((prev) =>
+          prev.filter(
+            (r) =>
+              r.scheduleId !== scheduleId &&
+              String(r.inspection_id) !== String(scheduleId)
+          )
+        );
+        await refreshInspections();
+        return { ok: true, message: res.message };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractInspectionApiError(
+            err,
+            'Could not delete inspection schedule.'
+          ),
+        };
+      }
+    },
+    [refreshInspections]
+  );
+
+  // PATCH /api/inspections/{inspection_identifier}/fill (Technician saves draft)
+  const saveChecksheetDraft = useCallback(
+    async (draftPayload, actor) => {
+      const targetId = draftPayload.recordId || draftPayload.scheduleId || draftPayload.taskId;
+      if (!targetId) {
+        throw new Error('No inspection schedule ID found to save draft.');
+      }
+      const apiPayload = buildInspectionFillPayload(
+        draftPayload,
+        actor?.fullName || actor?.name || ''
+      );
+      const res = await inspectionApiService.fillInspectionChecksheet(
+        targetId,
+        apiPayload
+      );
+      if (res.inspection) upsertLocalInspection(res.inspection);
+      await refreshInspections();
+      return res.inspection;
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
+
+  // PATCH /api/inspections/{inspection_identifier}/submit (Technician submits)
+  const submitMachineChecksheet = useCallback(
+    async (payload, actor) => {
+      const targetId = payload.recordId || payload.scheduleId || payload.taskId;
+      if (!targetId) {
+        throw new Error('No inspection schedule ID found to submit.');
+      }
+      const apiPayload = buildInspectionFillPayload(
+        payload,
+        actor?.fullName || actor?.name || ''
+      );
+      const res = await inspectionApiService.submitInspectionChecksheet(
+        targetId,
+        apiPayload
+      );
+      if (res.inspection) upsertLocalInspection(res.inspection);
+      await refreshInspections();
+      return res.inspection;
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
+
+  // PATCH /api/inspections/{inspection_identifier}/review (Engineer reviews & forwards to Admin)
+  const engineerApproveChecksheet = useCallback(
+    async (recordId, engineerRemarks, actor) => {
+      const actorName = actor?.fullName || actor?.name || '';
+      const initial = actorName
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 6);
+      const res = await inspectionApiService.reviewInspectionChecksheet(
         recordId,
-        status: 'Draft',
-        submittedBy: actor?.name || 'Technician',
-        submittedByCode: actor?.employeeCode || '',
-      };
-      return [savedRecord, ...prev];
-    });
-    return savedRecord;
-  };
-
-  // Technician: submit checksheet (Draft -> Submitted; identical workflow for Pass and Fail)
-  const submitMachineChecksheet = (payload, actor) => {
-    let submittedRecord = null;
-    const nowDisplay = formatDisplayTimestamp();
-
-    setMachineChecksheets((prev) => {
-      const existingIdx = payload.recordId
-        ? prev.findIndex((r) => r.recordId === payload.recordId)
-        : payload.taskId
-          ? prev.findIndex((r) => r.taskId === payload.taskId)
-          : -1;
-
-      if (existingIdx >= 0) {
-        const existing = prev[existingIdx];
-        if (existing.status !== 'Draft' && existing.status !== 'Rework Required') {
-          return prev;
+        {
+          engineer_remarks: String(engineerRemarks || '').trim() || null,
+          verified_by_initial: initial || null,
         }
-        submittedRecord = {
-          ...existing,
-          ...payload,
-          recordId: existing.recordId,
-          status: 'Submitted',
-          submittedBy: actor?.name || existing.submittedBy || 'Technician',
-          submittedByCode: actor?.employeeCode || existing.submittedByCode || '',
-          submittedAt: nowDisplay,
-        };
-        return prev.map((r, idx) => (idx === existingIdx ? submittedRecord : r));
+      );
+      if (res.inspection) upsertLocalInspection(res.inspection);
+      await refreshInspections();
+      return res.inspection;
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
+
+  // PATCH /api/inspections/{inspection_identifier}/close (with /approve fallback) — Admin final approve/close
+  const adminApproveChecksheet = useCallback(
+    async (recordId, adminRemarks, actor) => {
+      const payload = {
+        approved_by: actor?.fullName || actor?.name || 'Admin',
+        admin_remarks:
+          String(adminRemarks || '').trim() ||
+          'Approved and closed by Admin.',
+      };
+      let res;
+      try {
+        res = await inspectionApiService.closeInspectionChecksheet(
+          recordId,
+          payload
+        );
+      } catch (closeErr) {
+        if (closeErr?.statusCode === 404 || closeErr?.statusCode === 405) {
+          res = await inspectionApiService.approveInspectionChecksheet(
+            recordId,
+            payload
+          );
+        } else {
+          throw closeErr;
+        }
       }
+      if (res.inspection) upsertLocalInspection(res.inspection);
+      await refreshInspections();
+      return res.inspection;
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
 
-      const recordId = checksheetService.generateNextRecordId(prev);
-      submittedRecord = {
-        ...payload,
-        recordId,
-        status: 'Submitted',
-        submittedBy: actor?.name || 'Technician',
-        submittedByCode: actor?.employeeCode || '',
-        submittedAt: nowDisplay,
+  // PATCH /api/inspections/{inspection_identifier}/reject (Engineer or Admin rejects Inspection checksheet)
+  const rejectInspectionChecksheet = useCallback(
+    async (recordId, rejectedByRole = 'Engineer', remarks = '', actor = null) => {
+      const isAdminReject =
+        String(rejectedByRole || '').trim().toLowerCase() === 'admin';
+      const actorName = actor?.fullName || actor?.name || rejectedByRole;
+      const trimmedRemarks =
+        String(remarks || '').trim() ||
+        (isAdminReject
+          ? 'Rejected by Admin. Please re-fill and re-submit.'
+          : 'Rejected by Engineer. Please re-fill and re-submit.');
+      const payload = {
+        rejection_reason: trimmedRemarks,
+        remarks: trimmedRemarks,
+        ...(isAdminReject
+          ? { admin_remarks: trimmedRemarks, approved_by: actorName }
+          : { engineer_remarks: trimmedRemarks }),
       };
-      return [submittedRecord, ...prev];
-    });
-
-    return submittedRecord;
-  };
-
-  // Engineer: review and approve checksheet (Submitted -> Engineer Approved)
-  const engineerApproveChecksheet = (recordId, engineerRemarks, actor) => {
-    const nowDisplay = formatDisplayTimestamp();
-    setMachineChecksheets((prev) =>
-      prev.map((rec) => {
-        if (rec.recordId !== recordId || rec.status !== 'Submitted') {
-          return rec;
-        }
-        return {
-          ...rec,
-          status: 'Engineer Approved',
-          reviewedBy: actor?.name || 'Engineer',
-          reviewedAt: nowDisplay,
-          engineerRemarks: (engineerRemarks || '').trim(),
-          engineerDecision: 'Accepted',
-        };
-      })
-    );
-  };
-
-  // Engineer: request corrective action / rework (Submitted -> Rework Required)
-  const engineerRequestRework = (recordId, engineerRemarks, actor) => {
-    const nowDisplay = formatDisplayTimestamp();
-    setMachineChecksheets((prev) =>
-      prev.map((rec) => {
-        if (rec.recordId !== recordId || rec.status !== 'Submitted') {
-          return rec;
-        }
-        return {
-          ...rec,
-          status: 'Rework Required',
-          reviewedBy: actor?.name || 'Engineer',
-          reviewedAt: nowDisplay,
-          engineerRemarks: (engineerRemarks || '').trim(),
-          engineerDecision: 'Rework Required',
-        };
-      })
-    );
-  };
-
-  // Admin: final approve and close checksheet (Engineer Approved -> Closed)
-  const adminApproveChecksheet = (recordId, adminRemarks, actor) => {
-    const nowDisplay = formatDisplayTimestamp();
-    setMachineChecksheets((prev) =>
-      prev.map((rec) => {
-        if (rec.recordId !== recordId || rec.status !== 'Engineer Approved') {
-          return rec;
-        }
-        return {
-          ...rec,
-          status: 'Closed',
-          approvedBy: actor?.name || 'Admin',
-          approvedAt: nowDisplay,
-          adminRemarks: (adminRemarks || '').trim(),
-        };
-      })
-    );
-  };
+      const res = await inspectionApiService.rejectInspectionChecksheet(
+        recordId,
+        payload
+      );
+      if (res.inspection) upsertLocalInspection(res.inspection);
+      await refreshInspections();
+      return res.inspection;
+    },
+    [upsertLocalInspection, refreshInspections]
+  );
 
   return (
     <MachineContext.Provider
@@ -483,14 +618,20 @@ export const MachineProvider = ({ children }) => {
         machineChecksheets,
         inspectionSchedules,
         inspectionTasks,
+        inspectionCheckpoints,
+        isInspectionsLoading,
+        inspectionsError: canAccessInspections ? inspectionsError : '',
+        refreshInspections,
+        refreshInspectionCheckpoints,
+        fetchInspectionById,
         addInspectionSchedule,
         updateInspectionSchedule,
-        toggleInspectionScheduleStatus,
+        deleteInspectionSchedule,
         saveChecksheetDraft,
         submitMachineChecksheet,
         engineerApproveChecksheet,
-        engineerRequestRework,
         adminApproveChecksheet,
+        rejectInspectionChecksheet,
       }}
     >
       {children}

@@ -180,8 +180,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               permission="inspections.view"
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <Navigate to="/pm/calendar?tab=inspection" replace />
             </PermissionRoute>
@@ -192,8 +192,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               permission="inspections.view"
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <DailyChecksheet />
             </PermissionRoute>
@@ -204,8 +204,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               permission="inspections.view"
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <InspectionHistoryRedirect />
             </PermissionRoute>
@@ -216,8 +216,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               permission="pm.view_calendar"
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <PMChecksheet />
             </PermissionRoute>
@@ -282,8 +282,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               anyPermissions={['pm.view_calendar', 'inspections.view']}
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <PMCalendar />
             </PermissionRoute>
@@ -294,8 +294,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               permission="pm.view_calendar"
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <PMChecksheet />
             </PermissionRoute>
@@ -306,8 +306,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               anyPermissions={['inspections.view', 'pm.view_history']}
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <MaintenanceHistory />
             </PermissionRoute>
@@ -318,8 +318,8 @@ const AppRoutes = () => (
           element={
             <PermissionRoute
               permission="pm.view_history"
-              allowedRoles={['Admin', 'Production Engineer', 'Engineer']}
-              excludedRoles={['Technician']}
+              allowedRoles={['Admin', 'Engineer', 'Technician']}
+              excludedRoles={['Production Engineer']}
             >
               <Navigate to="/maintenance/history?tab=pm" replace />
             </PermissionRoute>

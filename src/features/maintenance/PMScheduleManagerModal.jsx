@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CalendarClock,
   ClipboardCheck,
   Edit3,
+  Loader2,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -23,9 +27,13 @@ const PMScheduleManagerModal = ({
   isOpen,
   onClose,
   pmTasks,
+  isLoading = false,
+  errorMessage = '',
+  onRefresh,
   canSchedulePm,
   onOpenAddPm,
   onEditPmTask,
+  onDeletePmTask,
   onOpenPmChecksheet,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,12 +75,29 @@ const PMScheduleManagerModal = ({
 
   const content = (
     <div className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+      {errorMessage && (
+        <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {errorMessage}
+          </span>
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={() => onRefresh()}
+              className="px-2.5 py-1 rounded-lg bg-white border border-[#fecaca] text-[#b91c1c] hover:bg-[#fef2f2] cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex-1 min-w-0">
           <SearchInput
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by PM ID, Machine, or Assigned Engineer..."
+            placeholder="Search by PM ID, Machine, or Assigned Technician..."
           />
         </div>
 
@@ -116,6 +141,20 @@ const PMScheduleManagerModal = ({
             <span>Reset</span>
           </button>
 
+          {onRefresh && (
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => onRefresh()}
+              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
+              />
+              <span>Refresh</span>
+            </button>
+          )}
+
           {canSchedulePm && onOpenAddPm && (
             <button
               type="button"
@@ -139,7 +178,7 @@ const PMScheduleManagerModal = ({
               <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
                 <th className="py-3 px-4 whitespace-nowrap">PM ID</th>
                 <th className="py-3 px-4 whitespace-nowrap">Machine</th>
-                <th className="py-3 px-4 whitespace-nowrap">Assigned Engineer</th>
+                <th className="py-3 px-4 whitespace-nowrap">Assigned Technician</th>
                 <th className="py-3 px-4 whitespace-nowrap">Frequency</th>
                 <th className="py-3 px-4 whitespace-nowrap">Scheduled Date &amp; Time</th>
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
@@ -165,7 +204,10 @@ const PMScheduleManagerModal = ({
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <p className="font-semibold text-[#0f172a]">
-                        {task.engineer || task.assignedTechnician || 'All Engineers'}
+                        {task.assignedTechnician &&
+                        task.assignedTechnician !== 'Unassigned'
+                          ? task.assignedTechnician
+                          : 'All Technicians'}
                       </p>
                       {task.assignedTechnicianCode && (
                         <p className="text-[11px] text-[#64748b]">
@@ -194,17 +236,29 @@ const PMScheduleManagerModal = ({
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
                       {canEditTask && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!inline) handleClose();
-                            onEditPmTask(task);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!inline) handleClose();
+                              onEditPmTask(task);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          {onDeletePmTask && (
+                            <button
+                              type="button"
+                              onClick={() => onDeletePmTask(task)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </>
                       )}
                       <button
                         type="button"
@@ -222,7 +276,18 @@ const PMScheduleManagerModal = ({
                 );
               })}
 
-              {filteredSchedules.length === 0 && (
+              {isLoading && filteredSchedules.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      Loading PM schedules from server...
+                    </span>
+                  </td>
+                </tr>
+              )}
+
+              {!isLoading && filteredSchedules.length === 0 && (
                 <tr>
                   <td
                     colSpan={7}

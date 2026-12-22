@@ -213,6 +213,7 @@ const ProductionPlan = () => {
         p.planId === planId ? { ...p, planStatus: nextStatus } : p
       )
     );
+
     notify({
       type: 'info',
       title: 'Production Plan Status Updated',
@@ -233,7 +234,9 @@ const ProductionPlan = () => {
                 <ClipboardList className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-extrabold text-[#0f172a]">Production Plan</h3>
+                <h3 className="text-lg font-extrabold text-[#0f172a]">
+                  Production Plan
+                </h3>
                 <p className="text-xs font-medium text-[#64748b] mt-0.5">
                   Manage machine targets, product schedules, and plan execution status
                 </p>

@@ -29,9 +29,12 @@ const MachineInspectionHistory = ({ embedded = false }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { machines, machineChecksheets } = useMachines();
-  const { user, hasPermission } = useAuth();
+  const { activeRole, user, hasPermission } = useAuth();
 
-  const perms = getMachineChecksheetPermissions(hasPermission);
+  const perms = getMachineChecksheetPermissions(
+    hasPermission,
+    activeRole || user?.role || user?.roleName || ''
+  );
 
   const initialMachineParam = searchParams.get('machineId') || 'All Machines';
 
@@ -55,6 +58,9 @@ const MachineInspectionHistory = ({ embedded = false }) => {
     if (
       rec.status !== 'Submitted' &&
       rec.status !== 'Engineer Approved' &&
+      rec.status !== 'Rejected' &&
+      rec.status !== 'Rejected by Engineer' &&
+      rec.status !== 'Rejected by Admin' &&
       rec.status !== 'Closed'
     ) {
       return false;
@@ -71,6 +77,13 @@ const MachineInspectionHistory = ({ embedded = false }) => {
         .trim()
         .toLowerCase();
 
+      if (
+        !recAssignee ||
+        recAssignee === 'all technicians' ||
+        recAssignee === 'unassigned'
+      ) {
+        return true;
+      }
       if (userCode && recCode) {
         return recCode === userCode;
       }

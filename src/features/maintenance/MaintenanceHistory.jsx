@@ -12,14 +12,16 @@ const MaintenanceHistory = () => {
     .toLowerCase();
   const isAllowedWorkflowRole =
     normRole === 'admin' ||
-    normRole === 'production engineer' ||
-    normRole === 'engineer';
-  const isTechnician = normRole === 'technician';
+    normRole === 'engineer' ||
+    normRole === 'technician';
+  const isProductionEngineer = normRole === 'production engineer';
 
   const canViewInspectionHistory =
-    !isTechnician && (isAllowedWorkflowRole || hasPermission('inspections.view'));
+    !isProductionEngineer &&
+    (isAllowedWorkflowRole || hasPermission('inspections.view'));
   const canViewPmHistory =
-    !isTechnician && (isAllowedWorkflowRole || hasPermission('pm.view_history'));
+    !isProductionEngineer &&
+    (isAllowedWorkflowRole || hasPermission('pm.view_history'));
 
   const rawTab = searchParams.get('tab');
   const activeTab =
