@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -118,12 +118,15 @@ const InspectionScheduleManager = ({
 
   // Create/Edit Modal state
   const [editingScheduleId, setEditingScheduleId] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [formError, setFormError] = useState('');
   const [formData, setFormData] = useState(() => buildEmptyForm());
 
   const resolvedFormMachineId = formData.machineId || machines[0]?.id || '';
 
   const handleCloseForm = () => {
+    if (isSubmittingRef.current) return;
     setEditingScheduleId(null);
     setFormError('');
     setFormData(buildEmptyForm());
@@ -149,6 +152,7 @@ const InspectionScheduleManager = ({
 
   const handleSaveSchedule = async (e) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     if (!perms.canManageSchedules) return;
     setFormError('');
 
@@ -168,65 +172,74 @@ const InspectionScheduleManager = ({
       return;
     }
 
-    const startDateObj = parseIsoDateLocal(formData.startDate);
-    const payload = {
-      machineId: selectedMachine.id,
-      machineName: selectedMachine.name,
-      assigned_to: null,
-      technicianId: null,
-      technicianCode: '',
-      technicianName: TECHNICIANS_POOL_LABEL,
-      engineerId: user?.userId ?? user?.id ?? null,
-      engineerCode: user?.employeeCode || '',
-      engineerName: user?.fullName || user?.name || '',
-      frequency: formData.frequency,
-      weeklyDay:
-        formData.frequency === 'Weekly'
-          ? startDateObj
-            ? startDateObj.getDay()
-            : null
-          : null,
-      monthlyDate:
-        formData.frequency === 'Monthly'
-          ? startDateObj
-            ? startDateObj.getDate()
-            : null
-          : null,
-      startDate: formData.startDate,
-      endDate: formData.endDate || '',
-      isActive: Boolean(formData.isActive),
-    };
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
 
-    const result = editingScheduleId
-      ? await updateInspectionSchedule(editingScheduleId, payload)
-      : await addInspectionSchedule(payload, user);
+    try {
+      const startDateObj = parseIsoDateLocal(formData.startDate);
+      const payload = {
+        machineId: selectedMachine.id,
+        machineName: selectedMachine.name,
+        assigned_to: null,
+        technicianId: null,
+        technicianCode: '',
+        technicianName: TECHNICIANS_POOL_LABEL,
+        engineerId: user?.userId ?? user?.id ?? null,
+        engineerCode: user?.employeeCode || '',
+        engineerName: user?.fullName || user?.name || '',
+        frequency: formData.frequency,
+        weeklyDay:
+          formData.frequency === 'Weekly'
+            ? startDateObj
+              ? startDateObj.getDay()
+              : null
+            : null,
+        monthlyDate:
+          formData.frequency === 'Monthly'
+            ? startDateObj
+              ? startDateObj.getDate()
+              : null
+            : null,
+        startDate: formData.startDate,
+        endDate: formData.endDate || '',
+        isActive: Boolean(formData.isActive),
+      };
 
-    if (!result?.ok) {
-      setFormError(result?.error || 'Could not save inspection schedule.');
-      return;
+      const result = editingScheduleId
+        ? await updateInspectionSchedule(editingScheduleId, payload)
+        : await addInspectionSchedule(payload, user);
+
+      if (!result?.ok) {
+        setFormError(result?.error || 'Could not save inspection schedule.');
+        return;
+      }
+
+      const wasEditing = Boolean(editingScheduleId);
+      setEditingScheduleId(null);
+      setFormData(buildEmptyForm());
+      onCloseForm();
+
+      if (onScheduleSaved && result.schedule) {
+        onScheduleSaved(result.schedule);
+      }
+
+      notify({
+        type: 'success',
+        title: wasEditing
+          ? 'Inspection Schedule Updated'
+          : 'Inspection Schedule Created',
+        message:
+          result.message ||
+          (wasEditing
+            ? `Updated inspection schedule ${result.schedule?.scheduleId || ''}.`
+            : `Created ${formData.frequency} inspection schedule for ${selectedMachine.id}.`),
+        roles: ['Engineer', 'Technician', 'Admin'],
+        route: '/pm/calendar?tab=inspection',
+      });
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
-
-    const wasEditing = Boolean(editingScheduleId);
-    setEditingScheduleId(null);
-    onCloseForm();
-
-    if (onScheduleSaved && result.schedule) {
-      onScheduleSaved(result.schedule);
-    }
-
-    notify({
-      type: 'success',
-      title: wasEditing
-        ? 'Inspection Schedule Updated'
-        : 'Inspection Schedule Created',
-      message:
-        result.message ||
-        (wasEditing
-          ? `Updated inspection schedule ${result.schedule?.scheduleId || ''}.`
-          : `Created ${formData.frequency} inspection schedule for ${selectedMachine.id}.`),
-      roles: ['Engineer', 'Technician', 'Admin'],
-      route: '/pm/calendar?tab=inspection',
-    });
   };
 
   const handleDeleteSchedule = async (sch) => {
@@ -633,16 +646,25 @@ const InspectionScheduleManager = ({
           <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleCloseForm}
-              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
+              disabled={isSubmitting}
+              className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {editingScheduleId ? 'Save Changes' : 'Create Schedule'}
+              {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {isSubmitting
+                  ? 'Submitting...'
+                  : editingScheduleId
+                    ? 'Save Changes'
+                    : 'Create Schedule'}
+              </span>
             </button>
           </div>
         </form>

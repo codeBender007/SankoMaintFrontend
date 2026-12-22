@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FileText,
   Eye,
+  Edit3,
+  Trash2,
   RefreshCw,
   Calendar,
   ClipboardCheck,
@@ -11,6 +13,9 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useMachines } from '../../context/MachineContext';
+import { useNotifications } from '../../context/NotificationContext';
+import { extractRcaApiError } from './rcaService';
+import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
 import TablePagination from '../../components/common/TablePagination';
@@ -24,7 +29,8 @@ import { RCA_STATUS_VARIANTS } from './rcaData';
 
 const RCAManagement = () => {
   const navigate = useNavigate();
-  const { activeRole, hasPermission } = useAuth();
+  const { activeRole, user, hasPermission } = useAuth();
+  const { notify } = useNotifications();
   const {
     breakdowns,
     rcaReports,
@@ -36,9 +42,49 @@ const RCAManagement = () => {
     nowMs,
     refreshBreakdowns,
     refreshRcaReports,
+    deleteRca,
     getRcaByBreakdownId,
   } = useBreakdowns();
   const { machines } = useMachines();
+
+  const isAdminUser =
+    String(activeRole || user?.role || user?.roleName || '')
+      .trim()
+      .toLowerCase() === 'admin' || hasPermission('admin.manage_users');
+
+  const [deletingRca, setDeletingRca] = useState(null);
+  const [isDeletingRca, setIsDeletingRca] = useState(false);
+  const [deleteRcaError, setDeleteRcaError] = useState('');
+  const isDeletingRcaRef = useRef(false);
+
+  const handleConfirmDeleteRca = async () => {
+    if (!isAdminUser || !deletingRca || isDeletingRcaRef.current) return;
+    isDeletingRcaRef.current = true;
+    setIsDeletingRca(true);
+    setDeleteRcaError('');
+    try {
+      const res = await deleteRca(deletingRca.rcaId);
+      const removedCode = deletingRca.rcaId;
+      setDeletingRca(null);
+      notify({
+        type: 'info',
+        title: 'RCA Report Deleted',
+        message: res?.message || `RCA report ${removedCode} has been deleted.`,
+        roles: ['Admin', 'Engineer'],
+        route: '/breakdowns/rca',
+      });
+    } catch (err) {
+      setDeleteRcaError(
+        extractRcaApiError(
+          err,
+          'Failed to delete RCA report (backend DELETE /api/rca/{id} endpoint may not be implemented yet).'
+        )
+      );
+    } finally {
+      isDeletingRcaRef.current = false;
+      setIsDeletingRca(false);
+    }
+  };
 
   const machineById = machines.reduce((acc, m) => {
     acc[m.id] = m;
@@ -335,7 +381,7 @@ const RCAManagement = () => {
                     <th className="py-3.5 px-5 whitespace-nowrap">Breakdown Date</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">Attended Engineer</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">RCA Status</th>
-                    <th className="py-3.5 px-5 text-right whitespace-nowrap">Action</th>
+                    <th className="py-3.5 px-5 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
@@ -369,7 +415,7 @@ const RCAManagement = () => {
                           showDot
                         />
                       </td>
-                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -377,11 +423,44 @@ const RCAManagement = () => {
                               `/breakdowns/rca/report?rcaId=${encodeURIComponent(row.rcaId)}`
                             )
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View Report</span>
                         </button>
+                        {isAdminUser && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={row.status === 'Closed'}
+                              title={
+                                row.status === 'Closed'
+                                  ? 'Closed RCA reports cannot be edited'
+                                  : `Edit ${row.rcaId}`
+                              }
+                              onClick={() =>
+                                navigate(
+                                  `/breakdowns/rca/form?rcaId=${encodeURIComponent(row.rcaId)}&edit=1`
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteRcaError('');
+                                setDeletingRca(row);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -415,6 +494,67 @@ const RCAManagement = () => {
               onPageChange={adminPagination.setCurrentPage}
             />
           </section>
+
+          {/* Admin Delete RCA Confirmation Modal */}
+          <Modal
+            isOpen={isAdminUser && Boolean(deletingRca)}
+            onClose={() => {
+              if (!isDeletingRcaRef.current) {
+                setDeletingRca(null);
+                setDeleteRcaError('');
+              }
+            }}
+            title="Delete RCA Report"
+            subtitle={deletingRca ? `RCA ID: ${deletingRca.rcaId}` : ''}
+            maxWidth="max-w-md"
+          >
+            <div className="p-6 space-y-4 text-xs">
+              <p className="text-[#334155] font-medium leading-relaxed">
+                Are you sure you want to delete RCA report{' '}
+                <strong className="text-[#0f172a]">{deletingRca?.rcaId}</strong>{' '}
+                (Breakdown{' '}
+                <strong className="text-[#0c1bd6]">
+                  {deletingRca?.breakdownId}
+                </strong>
+                , Machine{' '}
+                <strong className="text-[#0f172a]">
+                  {deletingRca?.machineName}
+                </strong>
+                )? This action cannot be undone.
+              </p>
+              {deleteRcaError && (
+                <div className="p-3 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] font-bold">
+                  {deleteRcaError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-[#f1f5f9]">
+                <button
+                  type="button"
+                  disabled={isDeletingRca}
+                  onClick={() => {
+                    setDeletingRca(null);
+                    setDeleteRcaError('');
+                  }}
+                  className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingRca}
+                  onClick={handleConfirmDeleteRca}
+                  className="px-4 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isDeletingRca ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isDeletingRca ? 'Deleting...' : 'Delete RCA'}</span>
+                </button>
+              </div>
+            </div>
+          </Modal>
         </>
       ) : (
         /* ==================== ENGINEER VIEW: RCA ACTION PLANS ==================== */
@@ -492,7 +632,7 @@ const RCAManagement = () => {
                     <th className="py-3.5 px-5 whitespace-nowrap">Live / Final Downtime</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">Engineer Update</th>
                     <th className="py-3.5 px-5 whitespace-nowrap">RCA Status</th>
-                    <th className="py-3.5 px-5 text-right whitespace-nowrap">Action</th>
+                    <th className="py-3.5 px-5 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f1f5f9] text-[13px]">

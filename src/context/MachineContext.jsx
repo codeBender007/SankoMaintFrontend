@@ -383,7 +383,7 @@ export const MachineProvider = ({ children }) => {
         };
         const res = await inspectionApiService.createInspection(payload);
         if (res.inspection) upsertLocalInspection(res.inspection);
-        await refreshInspections();
+        void refreshInspections();
         return { ok: true, schedule: res.inspection, message: res.message };
       } catch (err) {
         return {
@@ -420,7 +420,7 @@ export const MachineProvider = ({ children }) => {
           payload
         );
         if (res.inspection) upsertLocalInspection(res.inspection);
-        await refreshInspections();
+        void refreshInspections();
         return { ok: true, schedule: res.inspection, message: res.message };
       } catch (err) {
         return {

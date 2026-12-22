@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ClipboardCheck, ShieldCheck } from 'lucide-react';
+import { ClipboardCheck, Loader2, ShieldCheck } from 'lucide-react';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
@@ -95,6 +95,7 @@ const PMCalendar = () => {
         .map((m) => ({
           id: String(m.id),
           name: m.name || m.MachineName || String(m.id),
+          model: m.model || m.Model || '',
           line: m.line || m.equipmentType || m.category || 'Production Line',
         })),
     [machines]
@@ -108,6 +109,8 @@ const PMCalendar = () => {
   const [isInspectionFormOpen, setIsInspectionFormOpen] = useState(false);
   const [isAddPmOpen, setIsAddPmOpen] = useState(false);
   const [editingPmTask, setEditingPmTask] = useState(null);
+  const [isSubmittingPm, setIsSubmittingPm] = useState(false);
+  const isSubmittingPmRef = useRef(false);
   const [scheduleError, setScheduleError] = useState('');
   const [formData, setFormData] = useState(() => buildInitialPmForm());
   const [editFormData, setEditFormData] = useState({
@@ -140,6 +143,7 @@ const PMCalendar = () => {
 
   const handleAddPmSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingPmRef.current) return;
     if (!canManagePmSchedules) return;
     if (!formData.scheduledDate || !formData.machineId) {
       setScheduleError('Please select Scheduled Date and Machine.');
@@ -158,87 +162,108 @@ const PMCalendar = () => {
       return;
     }
 
-    const schedulerName = user?.fullName || user?.name || 'Engineer';
+    isSubmittingPmRef.current = true;
+    setIsSubmittingPm(true);
+    setScheduleError('');
 
-    const newTask = {
-      machineId: selectedMachine.id,
-      machineName: selectedMachine.name,
-      line: selectedMachine.line,
-      frequency: formData.frequency,
-      scheduledDate: formData.scheduledDate,
-      scheduledTime: formData.scheduledTime || '10:00',
-      assigned_to: null,
-      engineer: schedulerName,
-      engineerId: user?.userId ?? user?.id ?? null,
-      assignedTechnician: TECHNICIANS_POOL_LABEL,
-      assignedTechnicianId: null,
-      assignedTechnicianCode: '',
-      status: 'Scheduled',
-      notes: formData.notes.trim(),
-    };
+    try {
+      const schedulerName = user?.fullName || user?.name || 'Engineer';
 
-    const result = await addPmTask(newTask);
-    if (!result || !result.ok) {
-      setScheduleError(result?.error || 'Unable to schedule PM task.');
+      const newTask = {
+        machineId: selectedMachine.id,
+        machineName: selectedMachine.name,
+        model: selectedMachine.model || '',
+        line: selectedMachine.line,
+        frequency: formData.frequency,
+        scheduledDate: formData.scheduledDate,
+        scheduledTime: formData.scheduledTime || '10:00',
+        assigned_to: null,
+        engineer: schedulerName,
+        engineerId: user?.userId ?? user?.id ?? null,
+        assignedTechnician: TECHNICIANS_POOL_LABEL,
+        assignedTechnicianId: null,
+        assignedTechnicianCode: '',
+        status: 'Scheduled',
+        notes: formData.notes.trim(),
+      };
+
+      const result = await addPmTask(newTask);
+      if (!result || !result.ok) {
+        setScheduleError(result?.error || 'Unable to schedule PM task.');
+        notify({
+          type: 'error',
+          title: 'PM Scheduling Failed',
+          message: result?.error || 'Unable to schedule PM task.',
+          route: '/pm/calendar?tab=pm',
+        });
+        return;
+      }
+
+      const createdId = result.checklist?.pmId || 'PM Schedule';
+      setScheduleError('');
+      setFormData(buildInitialPmForm(machineOptions[0]?.id || ''));
+      setIsAddPmOpen(false);
+      setActiveModuleTab('pm');
       notify({
-        type: 'error',
-        title: 'PM Scheduling Failed',
-        message: result?.error || 'Unable to schedule PM task.',
+        type: 'success',
+        title: 'PM Scheduled',
+        message:
+          result.message ||
+          `${createdId} (${newTask.machineId} • ${newTask.frequency}) scheduled for ${TECHNICIANS_POOL_LABEL}.`,
+        roles: ['Admin', 'Engineer', 'Technician'],
         route: '/pm/calendar?tab=pm',
       });
-      return;
+    } finally {
+      isSubmittingPmRef.current = false;
+      setIsSubmittingPm(false);
     }
-
-    const createdId = result.checklist?.pmId || 'PM Schedule';
-    setScheduleError('');
-    setIsAddPmOpen(false);
-    setActiveModuleTab('pm');
-    notify({
-      type: 'success',
-      title: 'PM Scheduled',
-      message:
-        result.message ||
-        `${createdId} (${newTask.machineId} • ${newTask.frequency}) scheduled for ${TECHNICIANS_POOL_LABEL}.`,
-      roles: ['Admin', 'Engineer', 'Technician'],
-      route: '/pm/calendar?tab=pm',
-    });
   };
 
   const handleEditPmSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingPmRef.current) return;
     if (!canManagePmSchedules || !editingPmTask) return;
     if (!PM_FREQUENCY_OPTIONS.includes(editFormData.frequency)) {
       setScheduleError('PM frequency must be Quarterly, Half-Yearly, or Yearly.');
       return;
     }
 
-    const result = await updatePmTask(editingPmTask.pmId, {
-      scheduledDate: editFormData.scheduledDate,
-      scheduledTime: editFormData.scheduledTime,
-      frequency: editFormData.frequency,
-      assigned_to: null,
-      assignedTechnician: TECHNICIANS_POOL_LABEL,
-      assignedTechnicianId: null,
-      assignedTechnicianCode: '',
-      notes: editFormData.notes.trim(),
-    });
-
-    if (!result || !result.ok) {
-      setScheduleError(result?.error || 'Unable to update PM schedule.');
-      return;
-    }
-
+    isSubmittingPmRef.current = true;
+    setIsSubmittingPm(true);
     setScheduleError('');
-    setEditingPmTask(null);
-    notify({
-      type: 'success',
-      title: 'PM Schedule Updated',
-      message:
-        result.message ||
-        `${editingPmTask.pmId} updated (${TECHNICIANS_POOL_LABEL}).`,
-      roles: ['Admin', 'Engineer', 'Technician'],
-      route: '/pm/calendar?tab=pm',
-    });
+
+    try {
+      const result = await updatePmTask(editingPmTask.pmId, {
+        scheduledDate: editFormData.scheduledDate,
+        scheduledTime: editFormData.scheduledTime,
+        frequency: editFormData.frequency,
+        assigned_to: null,
+        assignedTechnician: TECHNICIANS_POOL_LABEL,
+        assignedTechnicianId: null,
+        assignedTechnicianCode: '',
+        notes: editFormData.notes.trim(),
+      });
+
+      if (!result || !result.ok) {
+        setScheduleError(result?.error || 'Unable to update PM schedule.');
+        return;
+      }
+
+      setScheduleError('');
+      setEditingPmTask(null);
+      notify({
+        type: 'success',
+        title: 'PM Schedule Updated',
+        message:
+          result.message ||
+          `${editingPmTask.pmId} updated (${TECHNICIANS_POOL_LABEL}).`,
+        roles: ['Admin', 'Engineer', 'Technician'],
+        route: '/pm/calendar?tab=pm',
+      });
+    } finally {
+      isSubmittingPmRef.current = false;
+      setIsSubmittingPm(false);
+    }
   };
 
   const handleDeletePmTask = async (task) => {
@@ -374,7 +399,9 @@ const PMCalendar = () => {
       {/* Modal: Add PM Schedule (Admin & Engineer only — assigned to All Technicians pool) */}
       <Modal
         isOpen={isPmTab && canManagePmSchedules && isAddPmOpen}
-        onClose={() => setIsAddPmOpen(false)}
+        onClose={() => {
+          if (!isSubmittingPmRef.current) setIsAddPmOpen(false);
+        }}
         title="Schedule New Preventive Maintenance"
         subtitle="Select machine, PM date, and frequency (available to all Technicians)"
       >
@@ -485,25 +512,30 @@ const PMCalendar = () => {
           <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">
             <button
               type="button"
+              disabled={isSubmittingPm}
               onClick={() => setIsAddPmOpen(false)}
-              className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#475569] text-xs font-bold transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#475569] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="h-10 px-5 rounded-xl bg-[#0c1bd6] hover:bg-[#07118c] text-white text-xs font-bold shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+              disabled={isSubmittingPm}
+              className="h-10 px-5 rounded-xl bg-[#0c1bd6] hover:bg-[#07118c] text-white text-xs font-bold shadow-[0_4px_12px_rgba(12,27,214,0.22)] inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Save PM Schedule
+              {isSubmittingPm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{isSubmittingPm ? 'Submitting...' : 'Save PM Schedule'}</span>
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Modal: Edit PM Schedule (Admin & Production Engineer only) */}
+      {/* Modal: Edit PM Schedule (Admin & Engineer only) */}
       <Modal
         isOpen={Boolean(editingPmTask) && canManagePmSchedules}
-        onClose={() => setEditingPmTask(null)}
+        onClose={() => {
+          if (!isSubmittingPmRef.current) setEditingPmTask(null);
+        }}
         headerContent={
           editingPmTask && (
             <div className="flex flex-wrap items-center gap-2">
@@ -605,16 +637,19 @@ const PMCalendar = () => {
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f1f5f9]">
               <button
                 type="button"
+                disabled={isSubmittingPm}
                 onClick={() => setEditingPmTask(null)}
-                className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold cursor-pointer"
+                disabled={isSubmittingPm}
+                className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Save Schedule Changes
+                {isSubmittingPm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isSubmittingPm ? 'Saving...' : 'Save Schedule Changes'}</span>
               </button>
             </div>
           </form>

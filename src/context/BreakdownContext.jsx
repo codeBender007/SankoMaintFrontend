@@ -470,6 +470,24 @@ export const BreakdownProvider = ({ children }) => {
     [upsertLocalRca, refreshRcaReports, refreshBreakdowns]
   );
 
+  // DELETE /api/rca/{rca_identifier}
+  const deleteRca = useCallback(
+    async (rcaIdentifier) => {
+      const result = await rcaService.deleteRca(rcaIdentifier);
+      setRcaReports((prev) =>
+        prev.filter(
+          (r) =>
+            String(r.rcaId) !== String(rcaIdentifier) &&
+            String(r.rca_id) !== String(rcaIdentifier) &&
+            String(r.rca_code) !== String(rcaIdentifier)
+        )
+      );
+      await Promise.all([refreshRcaReports(), refreshBreakdowns()]);
+      return result;
+    },
+    [refreshRcaReports, refreshBreakdowns]
+  );
+
   const mergeBreakdownWithRca = (b, rcaList) => {
     const linked = rcaList.find(
       (r) =>
@@ -610,6 +628,7 @@ export const BreakdownProvider = ({ children }) => {
         verifyRca,
         approveAndCloseRca,
         rejectRca,
+        deleteRca,
         getRcaByBreakdownId,
         getNextBreakdownId,
       }}

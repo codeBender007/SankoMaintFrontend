@@ -237,6 +237,7 @@ export const MaintenanceProvider = ({ children }) => {
       try {
         const payload = {
           machine_id: Number(newTask.machineId) || newTask.machineId,
+          model: newTask.model || null,
           date_of_insp: newTask.scheduledDate,
           start_time: newTask.scheduledTime || '10:00',
           frequency: newTask.frequency || 'Quarterly',
@@ -247,7 +248,7 @@ export const MaintenanceProvider = ({ children }) => {
         };
         const res = await pmApiService.createPm(payload);
         if (res.pm) upsertLocalPm(res.pm);
-        await refreshPmChecklists();
+        void refreshPmChecklists();
         return { ok: true, checklist: res.pm, message: res.message };
       } catch (err) {
         return {
@@ -272,7 +273,7 @@ export const MaintenanceProvider = ({ children }) => {
         };
         const res = await pmApiService.updatePmSchedule(pmId, payload);
         if (res.pm) upsertLocalPm(res.pm);
-        await refreshPmChecklists();
+        void refreshPmChecklists();
         return { ok: true, checklist: res.pm, message: res.message };
       } catch (err) {
         return {
@@ -372,6 +373,7 @@ export const MaintenanceProvider = ({ children }) => {
       try {
         const res = await pmApiService.reviewPmChecksheet(pmId, {
           verified_by: reviewedBy || null,
+          inspected_by: reviewedBy || null,
           engineer_remarks: String(engineerRemarks || '').trim() || null,
         });
         if (res.pm) upsertLocalPm(res.pm);

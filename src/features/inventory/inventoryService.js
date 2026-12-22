@@ -1,5 +1,8 @@
 import apiClient from '../../services/api';
-import { normalizeStockStatus } from './inventoryData';
+import {
+  normalizeStockStatus,
+  normalizeSparePartCategory,
+} from './inventoryData';
 
 const buildQueryString = (params = {}) => {
   const searchParams = new URLSearchParams();
@@ -18,6 +21,9 @@ export const extractSparePartApiError = (
 ) => {
   if (err?.statusCode === 401) {
     return 'Your session has expired or you are not authorized. Please sign in again.';
+  }
+  if (err?.statusCode === 403) {
+    return 'You do not have permission to perform this spare parts action.';
   }
   const detail = err?.data?.detail;
   if (typeof detail === 'string' && detail.trim()) {
@@ -74,11 +80,33 @@ export const normalizeSparePart = (raw) => {
       raw.MaxStock ?? raw.maxStockLevel ?? raw.max_stock ?? minStockLevel
     ) || 0
   );
-  const status = normalizeStockStatus(
-    raw.Status ?? raw.status,
+  const status = normalizeStockStatus(raw.Status ?? raw.status, availableStock);
+  const category = normalizeSparePartCategory(
+    raw.Category ?? raw.category,
     availableStock,
     minStockLevel
   );
+  const uom = String(
+    raw.UOM ?? raw.uom ?? raw.unit_of_measurement ?? raw.unitOfMeasurement ?? ''
+  ).trim();
+  const rawReorderLevel =
+    raw.ReorderLevel ?? raw.reorder_level ?? raw.reorderLevel ?? null;
+  const reorderLevel =
+    rawReorderLevel !== null &&
+    rawReorderLevel !== undefined &&
+    String(rawReorderLevel).trim() !== '' &&
+    !Number.isNaN(Number(rawReorderLevel))
+      ? Number(rawReorderLevel)
+      : null;
+  const leadTime = String(
+    raw.LeadTime ?? raw.lead_time ?? raw.leadTime ?? ''
+  ).trim();
+  const storageLocation = String(
+    raw.StorageLocation ?? raw.storage_location ?? raw.storageLocation ?? ''
+  ).trim();
+  const remark = String(
+    raw.Remark ?? raw.remark ?? raw.remarks ?? ''
+  ).trim();
 
   return {
     PartId: partId,
@@ -87,6 +115,18 @@ export const normalizeSparePart = (raw) => {
     PartName: partName,
     partName,
     description: partName,
+    Category: category,
+    category,
+    UOM: uom,
+    uom,
+    ReorderLevel: reorderLevel,
+    reorderLevel,
+    LeadTime: leadTime,
+    leadTime,
+    StorageLocation: storageLocation,
+    storageLocation,
+    Remark: remark,
+    remark,
     AvailableStock: availableStock,
     availableStock,
     MinStock: minStockLevel,
@@ -96,7 +136,7 @@ export const normalizeSparePart = (raw) => {
     maxStockLevel,
     Status: status,
     status,
-    unit: raw.unit || 'pcs',
+    unit: uom || raw.unit || 'pcs',
     createdAt: raw.CreatedAt ?? raw.createdAt ?? null,
     updatedAt: raw.UpdatedAt ?? raw.updatedAt ?? null,
     lastUpdated: raw.UpdatedAt
@@ -148,6 +188,8 @@ export const normalizeSparePartTransaction = (raw) => {
     breakdownId: raw.breakdown_id ?? null,
     party: raw.party || raw.issued_to_reference || raw.updated_by_name || '—',
     purpose: raw.purpose || '—',
+    rawTransactionDate:
+      raw.transaction_date ?? raw.created_at ?? raw.transactionDate ?? null,
     transactionDate: dateLabel,
     dateTime: dateLabel,
     updatedBy: raw.updatedBy || raw.updated_by_name || '—',
@@ -187,6 +229,52 @@ const buildSparePartPayload = (data = {}) => {
     if (rawStatus) {
       payload.Status = rawStatus;
     }
+  }
+  if (data.category !== undefined || data.Category !== undefined) {
+    const rawCategory = String(data.Category ?? data.category ?? '').trim();
+    if (rawCategory) {
+      payload.Category = rawCategory;
+    }
+  }
+  if (data.uom !== undefined || data.UOM !== undefined) {
+    payload.UOM = String(data.UOM ?? data.uom ?? '').trim();
+  }
+  if (
+    data.reorderLevel !== undefined ||
+    data.ReorderLevel !== undefined ||
+    data.reorder_level !== undefined
+  ) {
+    const rawReorder =
+      data.ReorderLevel ?? data.reorderLevel ?? data.reorder_level;
+    if (rawReorder !== '' && rawReorder !== null && rawReorder !== undefined) {
+      payload.ReorderLevel = Number(rawReorder);
+    } else {
+      payload.ReorderLevel = null;
+    }
+  }
+  if (
+    data.leadTime !== undefined ||
+    data.LeadTime !== undefined ||
+    data.lead_time !== undefined
+  ) {
+    payload.LeadTime = String(
+      data.LeadTime ?? data.leadTime ?? data.lead_time ?? ''
+    ).trim();
+  }
+  if (
+    data.storageLocation !== undefined ||
+    data.StorageLocation !== undefined ||
+    data.storage_location !== undefined
+  ) {
+    payload.StorageLocation = String(
+      data.StorageLocation ??
+        data.storageLocation ??
+        data.storage_location ??
+        ''
+    ).trim();
+  }
+  if (data.remark !== undefined || data.Remark !== undefined) {
+    payload.Remark = String(data.Remark ?? data.remark ?? '').trim();
   }
   return payload;
 };
@@ -240,10 +328,14 @@ export const inventoryService = {
   // GET /api/spare-parts/transactions
   async fetchSparePartTransactions(params = {}) {
     const pageSize = params.page_size ?? 200;
+    const fromDate = params.from_date ?? params.start_date;
+    const toDate = params.to_date ?? params.end_date;
     const firstQuery = buildQueryString({
       search: params.search,
       transaction_type: params.transaction_type,
       part_id: params.part_id,
+      from_date: fromDate,
+      to_date: toDate,
       page: params.page ?? 1,
       page_size: pageSize,
     });
@@ -265,6 +357,8 @@ export const inventoryService = {
           search: params.search,
           transaction_type: params.transaction_type,
           part_id: params.part_id,
+          from_date: fromDate,
+          to_date: toDate,
           page: p,
           page_size: pageSize,
         });

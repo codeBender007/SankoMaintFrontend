@@ -548,6 +548,19 @@ export const rcaService = {
       rca: normalizeRcaReport(data?.rca ?? data),
     };
   },
+
+  // DELETE /api/rca/{rca_identifier}
+  async deleteRca(rcaIdentifier) {
+    const data = await apiClient.delete(
+      `/api/rca/${encodeURIComponent(String(rcaIdentifier))}`
+    );
+    return {
+      message: data?.message || 'RCA report deleted successfully.',
+      deletedRcaId: data?.deleted_rca_id ?? data?.deletedRcaId ?? null,
+      deletedRcaCode:
+        data?.deleted_rca_code ?? data?.deletedRcaCode ?? String(rcaIdentifier),
+    };
+  },
 };
 
 export default rcaService;

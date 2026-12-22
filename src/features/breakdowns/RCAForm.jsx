@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -26,8 +26,13 @@ const RCAForm = () => {
   const [searchParams] = useSearchParams();
   const breakdownIdParam = searchParams.get('breakdownId');
   const rcaIdParam = searchParams.get('rcaId');
+  const isEditParam = searchParams.get('edit') === '1';
 
-  const { user, hasPermission } = useAuth();
+  const { activeRole, user, hasPermission } = useAuth();
+  const isAdminUser =
+    String(activeRole || user?.role || user?.roleName || '')
+      .trim()
+      .toLowerCase() === 'admin' || hasPermission('admin.manage_users');
   const { notify } = useNotifications();
   const {
     breakdowns,
@@ -68,6 +73,7 @@ const RCAForm = () => {
   );
   const [loadError, setLoadError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -219,10 +225,13 @@ const RCAForm = () => {
   }
 
   const currentStatus = savedRca ? savedRca.status : 'RCA Required';
+  const isClosedRca = currentStatus === 'Closed';
   const isSubmittedOrClosed =
-    currentStatus === 'Pending Admin Review' || currentStatus === 'Closed';
+    currentStatus === 'Pending Admin Review' || isClosedRca;
+  const isAdminEditMode = isAdminUser && isEditParam && Boolean(savedRca) && !isClosedRca;
   const canEditRca =
-    hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
+    isAdminEditMode ||
+    (hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed);
   const isReadOnly = !canEditRca;
 
   const handleSheetChange = (nextOrUpdater) => {
@@ -293,7 +302,7 @@ const RCAForm = () => {
   };
 
   const persistRca = async (mode) => {
-    if (isSaving || isReadOnly) return;
+    if (isSavingRef.current || isSaving || isReadOnly) return;
     const syncedProblemDescription = String(
       effectiveProblemDescription || sheet.problemDescription || ''
     ).trim();
@@ -336,6 +345,7 @@ const RCAForm = () => {
 
     setFieldErrors({});
     setErrorMsg('');
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       const res = await saveRcaReport({
@@ -412,6 +422,7 @@ const RCAForm = () => {
         )
       );
     } finally {
+      isSavingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -536,7 +547,15 @@ const RCAForm = () => {
                 ) : (
                   <Send className="w-4 h-4" />
                 )}
-                <span>{isSaving ? 'Submitting...' : 'Submit RCA'}</span>
+                <span>
+                  {isSaving
+                    ? isAdminEditMode
+                      ? 'Saving...'
+                      : 'Submitting...'
+                    : isAdminEditMode
+                      ? 'Save RCA Changes'
+                      : 'Submit RCA'}
+                </span>
               </button>
             </div>
           </div>

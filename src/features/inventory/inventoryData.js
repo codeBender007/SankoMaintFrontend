@@ -1,31 +1,55 @@
-export const SPARE_PART_STATUSES = ['Critical', 'In Stock', 'Out of Stock'];
+export const SPARE_PART_STATUSES = ['In Stock', 'Out of Stock'];
+
+export const SPARE_PART_CATEGORIES = ['Critical', 'Non-Critical'];
+
+export const CATEGORY_BADGE_VARIANTS = {
+  Critical: 'orange',
+  'Non-Critical': 'slate',
+};
 
 export const STOCK_STATUS_VARIANTS = {
   'In Stock': 'green',
-  Critical: 'orange',
   'Out of Stock': 'red',
 };
 
-export const getStockStatus = (availableStock, minStockLevel) => {
-  const qty = Number(availableStock);
-  const min = Number(minStockLevel);
-  if (qty <= 0) return 'Out of Stock';
-  if (qty <= min) return 'Critical';
-  return 'In Stock';
+export const getSparePartCategory = (availableStock, minStockLevel) => {
+  const qty = Number(availableStock) || 0;
+  const min = Number(minStockLevel) || 0;
+  return qty < min ? 'Critical' : 'Non-Critical';
 };
 
-export const normalizeStockStatus = (status, availableStock, minStockLevel) => {
-  if (SPARE_PART_STATUSES.includes(status)) return status;
-  const lowered = String(status || '').trim().toLowerCase();
-  if (lowered === 'in stock') return 'In Stock';
-  if (lowered === 'out of stock') return 'Out of Stock';
-  if (
-    lowered === 'low stock' ||
-    lowered === 'critical' ||
-    lowered === 'critical stock' ||
-    lowered === 'reorder required'
-  ) {
-    return 'Critical';
+export const normalizeSparePartCategory = (
+  category,
+  availableStock,
+  minStockLevel
+) => {
+  if (availableStock !== undefined && minStockLevel !== undefined) {
+    return getSparePartCategory(availableStock, minStockLevel);
   }
-  return getStockStatus(availableStock, minStockLevel);
+  const cleaned = String(category || '').trim();
+  if (!cleaned) return 'Non-Critical';
+  const lowered = cleaned.toLowerCase();
+  if (lowered === 'critical') return 'Critical';
+  if (
+    lowered === 'non-critical' ||
+    lowered === 'non critical' ||
+    lowered === 'noncritical'
+  ) {
+    return 'Non-Critical';
+  }
+  return cleaned;
+};
+
+export const getStockStatus = (availableStock) => {
+  const qty = Number(availableStock) || 0;
+  return qty > 0 ? 'In Stock' : 'Out of Stock';
+};
+
+export const normalizeStockStatus = (status, availableStock) => {
+  if (availableStock !== undefined && availableStock !== null) {
+    return getStockStatus(availableStock);
+  }
+  const lowered = String(status || '').trim().toLowerCase();
+  if (lowered === 'out of stock') return 'Out of Stock';
+  return 'In Stock';
 };

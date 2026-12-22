@@ -245,7 +245,10 @@ const AppRoutes = () => (
         <Route
           path="/breakdowns/rca/form"
           element={
-            <PermissionRoute permission="breakdowns.submit_rca" excludedRoles={['Technician']}>
+            <PermissionRoute
+              anyPermissions={['breakdowns.submit_rca', 'breakdowns.close']}
+              excludedRoles={['Technician']}
+            >
               <RCAForm />
             </PermissionRoute>
           }

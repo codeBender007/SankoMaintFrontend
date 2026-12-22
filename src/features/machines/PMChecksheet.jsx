@@ -70,11 +70,85 @@ const isNgCellValue = (value) => {
     .toUpperCase();
   return (
     normalized === 'X' ||
+    normalized === '✗' ||
+    normalized === '✕' ||
     normalized === 'NG' ||
     normalized === 'FAIL' ||
     normalized === 'FAILED' ||
     normalized === 'NOT OK' ||
-    normalized === 'NOTOK'
+    normalized === 'NOTOK' ||
+    normalized === 'NOT_OK'
+  );
+};
+
+const normalizeTickCrossValue = (val) => {
+  const text = String(val || '').trim();
+  if (!text) return '';
+  const upper = text.toUpperCase();
+  if (upper === '✓' || upper === 'OK' || upper === 'PASS') return '✓';
+  if (
+    upper === '✗' ||
+    upper === '✕' ||
+    upper === 'X' ||
+    upper === 'NG' ||
+    upper === 'FAIL' ||
+    upper === 'NOT_OK' ||
+    upper === 'NOT OK'
+  ) {
+    return '✗';
+  }
+  return '';
+};
+
+const TickCrossCell = ({ value, onChange, disabled, ariaLabel }) => {
+  const current = normalizeTickCrossValue(value);
+
+  if (disabled) {
+    return (
+      <div
+        aria-label={ariaLabel}
+        className="w-full h-full min-h-[32px] flex items-center justify-center text-[13px] font-extrabold"
+      >
+        {current === '✓' ? (
+          <span className="text-[#15803d]">✓</span>
+        ) : current === '✗' ? (
+          <span className="text-[#dc2626]">✗</span>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="w-full h-full min-h-[32px] flex items-center justify-center gap-1 px-0.5 py-0.5"
+    >
+      <button
+        type="button"
+        onClick={() => onChange(current === '✓' ? '' : '✓')}
+        title="Mark OK (✓)"
+        className={`w-6 h-6 rounded text-[12px] font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${
+          current === '✓'
+            ? 'bg-[#15803d] text-white'
+            : 'bg-[#f8fafc] text-[#64748b] hover:bg-[#e8f8ef] hover:text-[#15803d] border border-[#cbd5e1]'
+        }`}
+      >
+        ✓
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange(current === '✗' ? '' : '✗')}
+        title="Mark Not OK (✗)"
+        className={`w-6 h-6 rounded text-[12px] font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${
+          current === '✗'
+            ? 'bg-[#dc2626] text-white'
+            : 'bg-[#f8fafc] text-[#64748b] hover:bg-[#feeceb] hover:text-[#dc2626] border border-[#cbd5e1]'
+        }`}
+      >
+        ✗
+      </button>
+    </div>
   );
 };
 
@@ -299,6 +373,11 @@ const PMChecksheet = () => {
     isScheduledPm &&
     isEngineer &&
     pmRecord.status === 'Submitted for Engineer Review';
+
+  // Auto-populate Inspected By with the reviewing Engineer's name when Engineer reviews, or persisted reviewer name
+  const displayedInspectedBy = canEngineerReview
+    ? user?.fullName || user?.name || sheet.inspectedBy || ''
+    : pmRecord?.reviewedBy || pmRecord?.verified_by || sheet.inspectedBy || '';
 
   const canAdminClose =
     isScheduledPm &&
@@ -909,7 +988,7 @@ const PMChecksheet = () => {
                 </td>
                 <td className="border border-[#1e293b] p-0">
                   <input
-                    type="text"
+                    type="time"
                     value={sheet.startTime}
                     onChange={(e) => setField('startTime', e.target.value)}
                     aria-label="Start Time"
@@ -968,10 +1047,11 @@ const PMChecksheet = () => {
                     <span className="font-bold whitespace-nowrap">INSPECTED BY :</span>
                     <input
                       type="text"
-                      value={sheet.inspectedBy}
-                      onChange={(e) => setField('inspectedBy', e.target.value)}
+                      readOnly
+                      value={displayedInspectedBy}
                       aria-label="Inspected By"
-                      className="flex-1 min-w-0 h-full bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      placeholder="Auto-filled on Engineer review"
+                      className="flex-1 min-w-0 h-full bg-transparent text-[10.5px] font-semibold text-black focus:outline-none"
                     />
                   </div>
                 </td>
@@ -980,7 +1060,8 @@ const PMChecksheet = () => {
                 </td>
                 <td className="border border-[#1e293b] p-0">
                   <input
-                    type="text"
+                    type="time"
+                    disabled={!isEditable}
                     value={sheet.endTime}
                     onChange={(e) => setField('endTime', e.target.value)}
                     aria-label="End Time"
@@ -1089,13 +1170,12 @@ const PMChecksheet = () => {
                             className="w-full h-14 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                           />
                         </td>
-                        <td className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
+                        <td className="border border-[#1e293b] p-0 align-middle">
+                          <TickCrossCell
+                            disabled={!isEditable}
                             value={sheet.cells['8-top-juge'] || ''}
-                            onChange={(e) => setCellValue('8-top-juge', e.target.value)}
-                            aria-label="Row 8 top judgement"
-                            className="w-full h-14 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            onChange={(val) => setCellValue('8-top-juge', val)}
+                            ariaLabel="Row 8 top judgement"
                           />
                         </td>
                         <td className="border border-[#1e293b] p-0">
@@ -1107,15 +1187,12 @@ const PMChecksheet = () => {
                             className="w-full h-14 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                           />
                         </td>
-                        <td className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
+                        <td className="border border-[#1e293b] p-0 align-middle">
+                          <TickCrossCell
+                            disabled={!isEditable}
                             value={sheet.cells['8-top-decision'] || ''}
-                            onChange={(e) =>
-                              setCellValue('8-top-decision', e.target.value)
-                            }
-                            aria-label="Row 8 top decision"
-                            className="w-full h-14 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            onChange={(val) => setCellValue('8-top-decision', val)}
+                            ariaLabel="Row 8 top decision"
                           />
                         </td>
                       </tr>
@@ -1237,13 +1314,12 @@ const PMChecksheet = () => {
                             className="w-full h-24 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                           />
                         </td>
-                        <td className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
+                        <td className="border border-[#1e293b] p-0 align-middle">
+                          <TickCrossCell
+                            disabled={!isEditable}
                             value={sheet.cells['8-bot-juge'] || ''}
-                            onChange={(e) => setCellValue('8-bot-juge', e.target.value)}
-                            aria-label="Row 8 bottom judgement"
-                            className="w-full h-24 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            onChange={(val) => setCellValue('8-bot-juge', val)}
+                            ariaLabel="Row 8 bottom judgement"
                           />
                         </td>
                         <td className="border border-[#1e293b] p-0">
@@ -1255,15 +1331,12 @@ const PMChecksheet = () => {
                             className="w-full h-24 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                           />
                         </td>
-                        <td className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
+                        <td className="border border-[#1e293b] p-0 align-middle">
+                          <TickCrossCell
+                            disabled={!isEditable}
                             value={sheet.cells['8-bot-decision'] || ''}
-                            onChange={(e) =>
-                              setCellValue('8-bot-decision', e.target.value)
-                            }
-                            aria-label="Row 8 bottom decision"
-                            className="w-full h-24 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            onChange={(val) => setCellValue('8-bot-decision', val)}
+                            ariaLabel="Row 8 bottom decision"
                           />
                         </td>
                       </tr>
@@ -1394,15 +1467,12 @@ const PMChecksheet = () => {
                       </td>
                     )}
 
-                    <td className="border border-[#1e293b] p-0">
-                      <input
-                        type="text"
+                    <td className="border border-[#1e293b] p-0 align-middle">
+                      <TickCrossCell
+                        disabled={!isEditable}
                         value={sheet.cells[`${row.no}-juge`] || ''}
-                        onChange={(e) =>
-                          setCellValue(`${row.no}-juge`, e.target.value)
-                        }
-                        aria-label={`Row ${row.no} judgement`}
-                        className="w-full h-8 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        onChange={(val) => setCellValue(`${row.no}-juge`, val)}
+                        ariaLabel={`Row ${row.no} judgement`}
                       />
                     </td>
                     <td className="border border-[#1e293b] p-0">
@@ -1416,15 +1486,12 @@ const PMChecksheet = () => {
                         className="w-full h-8 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                       />
                     </td>
-                    <td className="border border-[#1e293b] p-0">
-                      <input
-                        type="text"
+                    <td className="border border-[#1e293b] p-0 align-middle">
+                      <TickCrossCell
+                        disabled={!isEditable}
                         value={sheet.cells[`${row.no}-decision`] || ''}
-                        onChange={(e) =>
-                          setCellValue(`${row.no}-decision`, e.target.value)
-                        }
-                        aria-label={`Row ${row.no} decision`}
-                        className="w-full h-8 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        onChange={(val) => setCellValue(`${row.no}-decision`, val)}
+                        ariaLabel={`Row ${row.no} decision`}
                       />
                     </td>
                   </tr>

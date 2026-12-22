@@ -86,9 +86,16 @@ const formatDateTimeShort = (val) => {
 const toSheetResultSymbol = (val) => {
   if (!val) return '';
   const upper = String(val).trim().toUpperCase();
-  if (upper === 'OK' || upper === 'PASS' || upper === '✓') return 'OK';
-  if (upper === 'NOT_OK' || upper === 'NG' || upper === 'FAIL' || upper === 'X') {
-    return 'NG';
+  if (upper === 'OK' || upper === 'PASS' || upper === '✓') return '✓';
+  if (
+    upper === 'NOT_OK' ||
+    upper === 'NG' ||
+    upper === 'FAIL' ||
+    upper === 'X' ||
+    upper === '✗' ||
+    upper === '✕'
+  ) {
+    return '✗';
   }
   return '';
 };
@@ -97,7 +104,11 @@ const toApiResultValue = (val) => {
   if (!val) return null;
   const upper = String(val).trim().toUpperCase();
   if (['OK', 'PASS', '✓', 'YES', 'Y'].includes(upper)) return 'OK';
-  if (['NOT_OK', 'NOTOK', 'NG', 'FAIL', 'FAILED', 'X', '✕', 'NO', 'N'].includes(upper)) {
+  if (
+    ['NOT_OK', 'NOTOK', 'NG', 'FAIL', 'FAILED', 'X', '✗', '✕', 'NO', 'N'].includes(
+      upper
+    )
+  ) {
     return 'NOT_OK';
   }
   return null;
@@ -146,7 +157,10 @@ const buildSheetDataFromPmOut = (raw) => {
     model: raw?.model || '',
     dateOfInsp: raw?.date_of_insp || '',
     inspectedBy:
-      raw?.inspected_by || raw?.assigned_technician_user?.full_name || '',
+      raw?.reviewed_by_user?.full_name ||
+      raw?.verified_by ||
+      raw?.inspected_by ||
+      '',
     startTime: raw?.start_time || '',
     endTime: raw?.end_time || '',
     selectedMonth: raw?.month_code || '',
@@ -229,6 +243,8 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
   });
 
   return {
+    model: sheet?.model || null,
+    date_of_insp: sheet?.dateOfInsp || null,
     inspected_by: sheet?.inspectedBy || null,
     start_time: sheet?.startTime || null,
     end_time: sheet?.endTime || null,
