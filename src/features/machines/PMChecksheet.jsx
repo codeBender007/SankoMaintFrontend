@@ -18,6 +18,7 @@ import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { extractPmApiError } from '../maintenance/pmApiService';
+import { machineService } from './machineService';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
@@ -128,11 +129,10 @@ const TickCrossCell = ({ value, onChange, disabled, ariaLabel }) => {
         type="button"
         onClick={() => onChange(current === '✓' ? '' : '✓')}
         title="Mark OK (✓)"
-        className={`w-6 h-6 rounded text-[12px] font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${
-          current === '✓'
-            ? 'bg-[#15803d] text-white'
-            : 'bg-[#f8fafc] text-[#64748b] hover:bg-[#e8f8ef] hover:text-[#15803d] border border-[#cbd5e1]'
-        }`}
+        className={`w-6 h-6 rounded text-[12px] font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${current === '✓'
+          ? 'bg-[#15803d] text-white'
+          : 'bg-[#f8fafc] text-[#64748b] hover:bg-[#e8f8ef] hover:text-[#15803d] border border-[#cbd5e1]'
+          }`}
       >
         ✓
       </button>
@@ -140,11 +140,10 @@ const TickCrossCell = ({ value, onChange, disabled, ariaLabel }) => {
         type="button"
         onClick={() => onChange(current === '✗' ? '' : '✗')}
         title="Mark Not OK (✗)"
-        className={`w-6 h-6 rounded text-[12px] font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${
-          current === '✗'
-            ? 'bg-[#dc2626] text-white'
-            : 'bg-[#f8fafc] text-[#64748b] hover:bg-[#feeceb] hover:text-[#dc2626] border border-[#cbd5e1]'
-        }`}
+        className={`w-6 h-6 rounded text-[12px] font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${current === '✗'
+          ? 'bg-[#dc2626] text-white'
+          : 'bg-[#f8fafc] text-[#64748b] hover:bg-[#feeceb] hover:text-[#dc2626] border border-[#cbd5e1]'
+          }`}
       >
         ✗
       </button>
@@ -166,14 +165,106 @@ const EMPTY_PM_SHEET = {
   cells: {},
 };
 
+const parseMachineNoParts = (machineNoStr = '') => {
+  const cleaned = String(machineNoStr || '').trim();
+  if (!cleaned) return { id: '', name: '' };
+  const sepMatch = cleaned.match(/^(\d+)\s*[-—–]\s*(.+)$/u);
+  if (sepMatch) {
+    return { id: sepMatch[1].trim(), name: sepMatch[2].trim() };
+  }
+  if (/^\d+$/.test(cleaned)) {
+    return { id: cleaned, name: '' };
+  }
+  return { id: '', name: cleaned };
+};
+
+const findMatchedMachineRecord = (pmRecord, machinesList = []) => {
+  if (!pmRecord || !Array.isArray(machinesList) || machinesList.length === 0) {
+    return null;
+  }
+
+  const parsedFromNo = parseMachineNoParts(pmRecord.pmSheetData?.machineNo);
+  const targetId = String(
+    pmRecord.machineId ?? pmRecord.machine_id ?? parsedFromNo.id ?? ''
+  ).trim();
+  const targetName = String(pmRecord.machineName || parsedFromNo.name || '')
+    .trim()
+    .toLowerCase();
+
+  const matchesCandidate = (candidate) => {
+    if (!candidate) return false;
+    const candidateIds = [
+      candidate.id,
+      candidate.machineId,
+      candidate.MachineId,
+      candidate.subMachineId,
+      candidate.SubMachineId,
+      candidate.machineSrNo,
+      candidate.MachineSrNo,
+    ]
+      .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+      .map((v) => String(v).trim());
+
+    if (targetId && candidateIds.includes(targetId)) {
+      return true;
+    }
+
+    if (targetName) {
+      const candidateNames = [
+        candidate.name,
+        candidate.machineName,
+        candidate.MachineName,
+      ]
+        .filter(Boolean)
+        .map((n) => String(n).trim().toLowerCase());
+      if (candidateNames.includes(targetName)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 1. Check top-level machines from Machine Status
+  const directMatch = machinesList.find(matchesCandidate);
+  if (directMatch) return directMatch;
+
+  // 2. Check nested sub-machines if present
+  for (const m of machinesList) {
+    if (Array.isArray(m?.subMachines) && m.subMachines.length > 0) {
+      const subMatch = m.subMachines.find(matchesCandidate);
+      if (subMatch) return subMatch;
+    }
+  }
+
+  return null;
+};
+
+const extractMachineModel = (pmRecord, matchedMachine) =>
+  String(
+    pmRecord?.pmSheetData?.model ||
+      pmRecord?.model ||
+      pmRecord?.machine_model ||
+      pmRecord?.model_no ||
+      pmRecord?.model_name ||
+      pmRecord?.machine?.model ||
+      pmRecord?.machine?.Model ||
+      matchedMachine?.model ||
+      matchedMachine?.Model ||
+      matchedMachine?.machine_model ||
+      matchedMachine?.model_no ||
+      matchedMachine?.model_name ||
+      ''
+  ).trim();
+
 const buildSheetFromPmRecord = (pmRecord, matchedMachine) => {
   const scheduledTime = pmRecord.pmSchedule?.includes('•')
     ? pmRecord.pmSchedule.split('•')[1].trim()
     : '';
+  const resolvedModel = extractMachineModel(pmRecord, matchedMachine);
   const base = {
     ...EMPTY_PM_SHEET,
     machineNo: `${pmRecord.machineId}${pmRecord.machineName ? ` - ${pmRecord.machineName}` : ''}`,
-    model: matchedMachine?.model || '',
+    model: resolvedModel,
     dateOfInsp: pmRecord.inspectionDate || pmRecord.scheduledDate || '',
     inspectedBy: pmRecord.assignedTechnician || '',
     startTime: scheduledTime,
@@ -190,6 +281,8 @@ const buildSheetFromPmRecord = (pmRecord, matchedMachine) => {
   return {
     ...base,
     ...pmRecord.pmSheetData,
+    machineNo: pmRecord.pmSheetData.machineNo || base.machineNo,
+    model: resolvedModel,
     cells: {
       ...base.cells,
       ...(pmRecord.pmSheetData.cells || {}),
@@ -308,6 +401,7 @@ const PMChecksheet = () => {
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
   const [engineerRemarksByPm, setEngineerRemarksByPm] = useState({});
+  const [fetchedMachinesByKey, setFetchedMachinesByKey] = useState({});
 
   useEffect(() => {
     if (!pmIdParam) return undefined;
@@ -329,9 +423,73 @@ const PMChecksheet = () => {
     ? pmChecklists.find((c) => c.pmId === pmIdParam) || null
     : null;
   const isScheduledPm = Boolean(pmRecord);
-  const matchedMachine = pmRecord
-    ? machines.find((m) => m.id === pmRecord.machineId) || null
-    : null;
+
+  const parsedFromNo = parseMachineNoParts(pmRecord?.pmSheetData?.machineNo);
+  const resolvedMachineId = String(
+    pmRecord?.machineId ?? pmRecord?.machine_id ?? parsedFromNo.id ?? ''
+  ).trim();
+  const resolvedMachineName = String(
+    pmRecord?.machineName || parsedFromNo.name || ''
+  ).trim();
+  const machineLookupKey = resolvedMachineId || resolvedMachineName;
+
+  const matchedFromContext = findMatchedMachineRecord(pmRecord, machines);
+  const matchedMachine =
+    matchedFromContext ||
+    (machineLookupKey ? fetchedMachinesByKey[machineLookupKey] || null : null);
+
+  // Live API fallback: if Model isn't yet present on pmRecord or in MachineContext list,
+  // fetch the exact machine directly via GET /api/machines/{id} (or search /api/machines)
+  useEffect(() => {
+    if (!isScheduledPm || !machineLookupKey) return undefined;
+    const alreadyHasModel = Boolean(
+      extractMachineModel(pmRecord, matchedMachine)
+    );
+    if (alreadyHasModel) return undefined;
+
+    let active = true;
+    const resolveMachineFromApi = async () => {
+      try {
+        let found = null;
+        if (resolvedMachineId) {
+          try {
+            found = await machineService.fetchMachineById(resolvedMachineId);
+          } catch {
+            // Fall through to search lookup
+          }
+        }
+        if (!found && (resolvedMachineName || resolvedMachineId)) {
+          const { machines: searchResults } = await machineService.fetchMachines(
+            {
+              search: resolvedMachineName || resolvedMachineId,
+              page_size: 50,
+            }
+          );
+          found = findMatchedMachineRecord(pmRecord, searchResults);
+        }
+        if (active && found) {
+          setFetchedMachinesByKey((prev) => ({
+            ...prev,
+            [machineLookupKey]: found,
+          }));
+        }
+      } catch {
+        // Ignore if user role lacks machines.view_status permission
+      }
+    };
+
+    resolveMachineFromApi();
+    return () => {
+      active = false;
+    };
+  }, [
+    isScheduledPm,
+    machineLookupKey,
+    resolvedMachineId,
+    resolvedMachineName,
+    pmRecord,
+    matchedMachine,
+  ]);
 
   const normRole = String(activeRole || user?.role || user?.roleName || '')
     .trim()
@@ -606,7 +764,8 @@ const PMChecksheet = () => {
       pmRecord.pmId,
       decision,
       currentEngineerRemarks,
-      user?.fullName || user?.name || 'Engineer'
+      user?.fullName || user?.name || 'Engineer',
+      sheet.model
     );
     if (!res?.ok) {
       setValidationError(res?.error || 'Unable to complete Engineer review.');
@@ -964,6 +1123,7 @@ const PMChecksheet = () => {
                     </div>
                     <input
                       type="text"
+                      readOnly={isScheduledPm}
                       value={sheet.machineNo}
                       onChange={(e) => setField('machineNo', e.target.value)}
                       aria-label="Machine No"
@@ -1035,6 +1195,7 @@ const PMChecksheet = () => {
                     </div>
                     <input
                       type="text"
+                      readOnly={isScheduledPm}
                       value={sheet.model}
                       onChange={(e) => setField('model', e.target.value)}
                       aria-label="Model"
@@ -1128,375 +1289,375 @@ const PMChecksheet = () => {
                 visibleRows.map((row) => {
                   const areaStart = areaStartsByRow[row.no];
 
-                // Special Row 8 with nested Heater (SSR NO) tables
-                if (row.isHeaterRow) {
-                  return (
-                    <Fragment key={row.no}>
-                      <tr className="bg-white">
-                        <td
-                          rowSpan={2}
-                          className="border border-[#1e293b] px-1 py-1 text-center align-middle font-medium"
-                        >
-                          {renderRowNumber(row)}
-                        </td>
-                        <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
-                          {row.checkpoint}
-                        </td>
-                        <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
-                          <div>{row.procedureTop}</div>
-                          <div className="mt-0.5">
-                            <span className="font-bold">{row.procedureSpecBold}</span>{' '}
-                            {row.procedureSpecText}
-                          </div>
-                        </td>
-                        <td
-                          rowSpan={2}
-                          className="border border-[#1e293b] px-1.5 py-1 text-center align-middle"
-                        >
-                          {row.method}
-                        </td>
-                        <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
-                          {row.specificationTop}
-                        </td>
-                        <td className="border border-[#1e293b] px-1 py-1 text-center align-middle font-medium">
-                          {row.freq}
-                        </td>
-                        <td colSpan={4} className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
-                            value={sheet.cells['8-top-obs'] || ''}
-                            onChange={(e) => setCellValue('8-top-obs', e.target.value)}
-                            aria-label="Row 8 top observation"
-                            className="w-full h-14 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] p-0 align-middle">
-                          <TickCrossCell
-                            disabled={!isEditable}
-                            value={sheet.cells['8-top-juge'] || ''}
-                            onChange={(val) => setCellValue('8-top-juge', val)}
-                            ariaLabel="Row 8 top judgement"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
-                            value={sheet.cells['8-top-action'] || ''}
-                            onChange={(e) => setCellValue('8-top-action', e.target.value)}
-                            aria-label="Row 8 top action"
-                            className="w-full h-14 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] p-0 align-middle">
-                          <TickCrossCell
-                            disabled={!isEditable}
-                            value={sheet.cells['8-top-decision'] || ''}
-                            onChange={(val) => setCellValue('8-top-decision', val)}
-                            ariaLabel="Row 8 top decision"
-                          />
-                        </td>
-                      </tr>
+                  // Special Row 8 with nested Heater (SSR NO) tables
+                  if (row.isHeaterRow) {
+                    return (
+                      <Fragment key={row.no}>
+                        <tr className="bg-white">
+                          <td
+                            rowSpan={2}
+                            className="border border-[#1e293b] px-1 py-1 text-center align-middle font-medium"
+                          >
+                            {renderRowNumber(row)}
+                          </td>
+                          <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
+                            {row.checkpoint}
+                          </td>
+                          <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
+                            <div>{row.procedureTop}</div>
+                            <div className="mt-0.5">
+                              <span className="font-bold">{row.procedureSpecBold}</span>{' '}
+                              {row.procedureSpecText}
+                            </div>
+                          </td>
+                          <td
+                            rowSpan={2}
+                            className="border border-[#1e293b] px-1.5 py-1 text-center align-middle"
+                          >
+                            {row.method}
+                          </td>
+                          <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
+                            {row.specificationTop}
+                          </td>
+                          <td className="border border-[#1e293b] px-1 py-1 text-center align-middle font-medium">
+                            {row.freq}
+                          </td>
+                          <td colSpan={4} className="border border-[#1e293b] p-0">
+                            <input
+                              type="text"
+                              value={sheet.cells['8-top-obs'] || ''}
+                              onChange={(e) => setCellValue('8-top-obs', e.target.value)}
+                              aria-label="Row 8 top observation"
+                              className="w-full h-14 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] p-0 align-middle">
+                            <TickCrossCell
+                              disabled={!isEditable}
+                              value={sheet.cells['8-top-juge'] || ''}
+                              onChange={(val) => setCellValue('8-top-juge', val)}
+                              ariaLabel="Row 8 top judgement"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] p-0">
+                            <input
+                              type="text"
+                              value={sheet.cells['8-top-action'] || ''}
+                              onChange={(e) => setCellValue('8-top-action', e.target.value)}
+                              aria-label="Row 8 top action"
+                              className="w-full h-14 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] p-0 align-middle">
+                            <TickCrossCell
+                              disabled={!isEditable}
+                              value={sheet.cells['8-top-decision'] || ''}
+                              onChange={(val) => setCellValue('8-top-decision', val)}
+                              ariaLabel="Row 8 top decision"
+                            />
+                          </td>
+                        </tr>
 
-                      {/* Row 8 Bottom: Heater SSR Sub-tables */}
-                      <tr className="bg-white">
-                        <td className="border border-[#1e293b] p-0 align-top">
-                          <table className="w-full table-fixed border-collapse text-[10px]">
-                            <colgroup>
-                              <col className="w-12" />
-                              <col />
-                              <col className="w-9" />
-                            </colgroup>
-                            <thead>
-                              <tr>
-                                <th
-                                  colSpan={3}
-                                  className="border-b border-[#1e293b] px-1 py-1 text-center font-bold leading-tight"
-                                >
-                                  Heater (SSR NO) Specification
-                                  <br />
-                                  measured&nbsp;&nbsp;&nbsp;&nbsp;Judgement
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {PM_HEATER_SSR_LEFT.map((h, idx) => (
-                                <tr
-                                  key={h.ssrNo}
-                                  className={`h-5 ${idx < PM_HEATER_SSR_LEFT.length - 1
-                                    ? 'border-b border-[#1e293b]'
-                                    : ''
-                                    }`}
-                                >
-                                  <td className="px-1 py-0.5 text-left font-normal">
-                                    {h.ssrNo}
-                                  </td>
-                                  <td
-                                    className={`px-1 py-0.5 text-center ${idx < 2 ? 'border-r border-[#1e293b]' : ''
+                        {/* Row 8 Bottom: Heater SSR Sub-tables */}
+                        <tr className="bg-white">
+                          <td className="border border-[#1e293b] p-0 align-top">
+                            <table className="w-full table-fixed border-collapse text-[10px]">
+                              <colgroup>
+                                <col className="w-12" />
+                                <col />
+                                <col className="w-9" />
+                              </colgroup>
+                              <thead>
+                                <tr>
+                                  <th
+                                    colSpan={3}
+                                    className="border-b border-[#1e293b] px-1 py-1 text-center font-bold leading-tight"
+                                  >
+                                    Heater (SSR NO) Specification
+                                    <br />
+                                    measured&nbsp;&nbsp;&nbsp;&nbsp;Judgement
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {PM_HEATER_SSR_LEFT.map((h, idx) => (
+                                  <tr
+                                    key={h.ssrNo}
+                                    className={`h-5 ${idx < PM_HEATER_SSR_LEFT.length - 1
+                                      ? 'border-b border-[#1e293b]'
+                                      : ''
                                       }`}
                                   >
-                                    {h.spec}
-                                  </td>
-                                  <td className="p-0">
-                                    <input
-                                      type="text"
-                                      value={sheet.cells[`ssr-${h.ssrNo}`] || ''}
-                                      onChange={(e) =>
-                                        setCellValue(`ssr-${h.ssrNo}`, e.target.value)
-                                      }
-                                      aria-label={`${h.ssrNo} measured`}
-                                      className="w-full h-5 px-0.5 bg-transparent text-center text-[10px] focus:outline-none focus:bg-[#f8fafc]"
-                                    />
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </td>
+                                    <td className="px-1 py-0.5 text-left font-normal">
+                                      {h.ssrNo}
+                                    </td>
+                                    <td
+                                      className={`px-1 py-0.5 text-center ${idx < 2 ? 'border-r border-[#1e293b]' : ''
+                                        }`}
+                                    >
+                                      {h.spec}
+                                    </td>
+                                    <td className="p-0">
+                                      <input
+                                        type="text"
+                                        value={sheet.cells[`ssr-${h.ssrNo}`] || ''}
+                                        onChange={(e) =>
+                                          setCellValue(`ssr-${h.ssrNo}`, e.target.value)
+                                        }
+                                        aria-label={`${h.ssrNo} measured`}
+                                        className="w-full h-5 px-0.5 bg-transparent text-center text-[10px] focus:outline-none focus:bg-[#f8fafc]"
+                                      />
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </td>
 
-                        <td className="border border-[#1e293b] p-0 align-top">
-                          <table className="w-full table-fixed border-collapse text-[10px]">
-                            <colgroup>
-                              <col className="w-12" />
-                              <col className="w-24" />
-                              <col />
-                            </colgroup>
-                            <thead>
-                              <tr>
-                                <th
-                                  colSpan={3}
-                                  className="border-b border-[#1e293b] px-1 py-1 text-center font-bold leading-tight"
-                                >
-                                  Heater (SSR NO) Specification
-                                  <br />
-                                  measured&nbsp;&nbsp;&nbsp;&nbsp;Judgement
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {PM_HEATER_SSR_RIGHT.map((h) => (
-                                <tr key={h.ssrNo} className="h-5 border-b border-[#1e293b]">
-                                  <td className="px-1 py-0.5 text-left font-normal">
-                                    {h.ssrNo}
-                                  </td>
-                                  <td className="px-1 py-0.5 text-center">{h.spec}</td>
-                                  <td className="p-0">
-                                    <input
-                                      type="text"
-                                      value={sheet.cells[`ssr-${h.ssrNo}`] || ''}
-                                      onChange={(e) =>
-                                        setCellValue(`ssr-${h.ssrNo}`, e.target.value)
-                                      }
-                                      aria-label={`${h.ssrNo} measured`}
-                                      className="w-full h-5 px-1 bg-transparent text-center text-[10px] focus:outline-none focus:bg-[#f8fafc]"
-                                    />
-                                  </td>
+                          <td className="border border-[#1e293b] p-0 align-top">
+                            <table className="w-full table-fixed border-collapse text-[10px]">
+                              <colgroup>
+                                <col className="w-12" />
+                                <col className="w-24" />
+                                <col />
+                              </colgroup>
+                              <thead>
+                                <tr>
+                                  <th
+                                    colSpan={3}
+                                    className="border-b border-[#1e293b] px-1 py-1 text-center font-bold leading-tight"
+                                  >
+                                    Heater (SSR NO) Specification
+                                    <br />
+                                    measured&nbsp;&nbsp;&nbsp;&nbsp;Judgement
+                                  </th>
                                 </tr>
-                              ))}
-                              <tr className="h-5">
-                                <td colSpan={3} className="p-0" />
-                              </tr>
-                            </tbody>
-                          </table>
-                        </td>
+                              </thead>
+                              <tbody>
+                                {PM_HEATER_SSR_RIGHT.map((h) => (
+                                  <tr key={h.ssrNo} className="h-5 border-b border-[#1e293b]">
+                                    <td className="px-1 py-0.5 text-left font-normal">
+                                      {h.ssrNo}
+                                    </td>
+                                    <td className="px-1 py-0.5 text-center">{h.spec}</td>
+                                    <td className="p-0">
+                                      <input
+                                        type="text"
+                                        value={sheet.cells[`ssr-${h.ssrNo}`] || ''}
+                                        onChange={(e) =>
+                                          setCellValue(`ssr-${h.ssrNo}`, e.target.value)
+                                        }
+                                        aria-label={`${h.ssrNo} measured`}
+                                        className="w-full h-5 px-1 bg-transparent text-center text-[10px] focus:outline-none focus:bg-[#f8fafc]"
+                                      />
+                                    </td>
+                                  </tr>
+                                ))}
+                                <tr className="h-5">
+                                  <td colSpan={3} className="p-0" />
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
 
-                        <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
-                          {row.specificationBottom}
-                        </td>
-                        <td className="border border-[#1e293b] px-1 py-1 text-center align-middle font-medium">
-                          {row.freq}
-                        </td>
+                          <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
+                            {row.specificationBottom}
+                          </td>
+                          <td className="border border-[#1e293b] px-1 py-1 text-center align-middle font-medium">
+                            {row.freq}
+                          </td>
+                          <td colSpan={4} className="border border-[#1e293b] p-0">
+                            <input
+                              type="text"
+                              value={sheet.cells['8-bot-obs'] || ''}
+                              onChange={(e) => setCellValue('8-bot-obs', e.target.value)}
+                              aria-label="Row 8 bottom observation"
+                              className="w-full h-24 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] p-0 align-middle">
+                            <TickCrossCell
+                              disabled={!isEditable}
+                              value={sheet.cells['8-bot-juge'] || ''}
+                              onChange={(val) => setCellValue('8-bot-juge', val)}
+                              ariaLabel="Row 8 bottom judgement"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] p-0">
+                            <input
+                              type="text"
+                              value={sheet.cells['8-bot-action'] || ''}
+                              onChange={(e) => setCellValue('8-bot-action', e.target.value)}
+                              aria-label="Row 8 bottom action"
+                              className="w-full h-24 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] p-0 align-middle">
+                            <TickCrossCell
+                              disabled={!isEditable}
+                              value={sheet.cells['8-bot-decision'] || ''}
+                              onChange={(val) => setCellValue('8-bot-decision', val)}
+                              ariaLabel="Row 8 bottom decision"
+                            />
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  }
+
+                  // Standard Rows (1.1, 1-7, 9-51)
+                  return (
+                    <tr key={row.no} className="bg-white">
+                      <td
+                        className={`border border-[#1e293b] px-1 py-1.5 text-center font-medium ${row.no === '1.1' ? 'text-right align-bottom' : 'align-middle'
+                          }`}
+                      >
+                        {renderRowNumber(row)}
+                      </td>
+
+                      {areaStart && renderStackedArea(areaStart.key, areaStart.span)}
+
+                      <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
+                        {row.checkpoint}
+                      </td>
+                      <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle whitespace-pre-line">
+                        {row.procedure}
+                      </td>
+                      <td className="border border-[#1e293b] px-1.5 py-1.5 text-center leading-snug align-middle">
+                        {row.method}
+                      </td>
+                      <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle whitespace-pre-line">
+                        {row.specification}
+                      </td>
+                      <td className="border border-[#1e293b] px-1 py-1.5 text-center align-middle font-medium">
+                        {row.freq}
+                      </td>
+
+                      {row.observationType === 'voltage3Phase' ? (
+                        <>
+                          <td className="border border-[#1e293b] border-r-[#e2e8f0] p-1 align-top text-[10px]">
+                            <div>RS=</div>
+                            <input
+                              type="text"
+                              value={sheet.cells['3-rs'] || ''}
+                              onChange={(e) => setCellValue('3-rs', e.target.value)}
+                              aria-label="RS voltage"
+                              className="w-full bg-transparent text-[10px] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] border-x-[#e2e8f0] p-1 align-top text-[10px]">
+                            <div>ST=</div>
+                            <input
+                              type="text"
+                              value={sheet.cells['3-st'] || ''}
+                              onChange={(e) => setCellValue('3-st', e.target.value)}
+                              aria-label="ST voltage"
+                              className="w-full bg-transparent text-[10px] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] border-x-[#e2e8f0] p-1 align-top text-[10px]">
+                            <div>RT=</div>
+                            <input
+                              type="text"
+                              value={sheet.cells['3-rt'] || ''}
+                              onChange={(e) => setCellValue('3-rt', e.target.value)}
+                              aria-label="RT voltage"
+                              className="w-full bg-transparent text-[10px] focus:outline-none"
+                            />
+                          </td>
+                          <td className="border border-[#1e293b] border-l-[#e2e8f0] p-1 align-top text-[10px] leading-tight">
+                            <div>RE=</div>
+                            <div>SE=</div>
+                            <div>TE=</div>
+                          </td>
+                        </>
+                      ) : row.observationType === 'voltageNE' ? (
+                        <>
+                          <td className="border border-[#1e293b] border-r-[#e2e8f0] px-1 py-1 align-middle text-[10px] whitespace-nowrap">
+                            N-E =
+                          </td>
+                          <td
+                            colSpan={3}
+                            className="border border-[#1e293b] border-l-[#e2e8f0] p-0 align-middle"
+                          >
+                            <input
+                              type="text"
+                              value={sheet.cells['4-ne'] || ''}
+                              onChange={(e) => setCellValue('4-ne', e.target.value)}
+                              aria-label="Neutral Earth voltage"
+                              className="w-full h-7 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            />
+                          </td>
+                        </>
+                      ) : row.observationType === 'mtcHeater' ? (
+                        <>
+                          <td
+                            colSpan={2}
+                            className="border border-[#1e293b] px-1 py-1 align-top text-[9.5px] leading-snug"
+                          >
+                            <div className="text-center underline font-medium">
+                              Core MTC :
+                            </div>
+                            <div>H1 = _______ A &nbsp; H2 = _______ A</div>
+                            <div>H3 = _______ A</div>
+                            <div>(H1+H2+H3) / 3 = _______ A</div>
+                          </td>
+                          <td
+                            colSpan={2}
+                            className="border border-[#1e293b] px-1 py-1 align-top text-[9.5px] leading-snug"
+                          >
+                            <div className="text-center underline font-medium">
+                              Cavity MTC :
+                            </div>
+                            <div>H1 = _______ A &nbsp; H2 = _______ A</div>
+                            <div>H3 = _______ A</div>
+                            <div>(H1+H2+H3) / 3 = _______ A</div>
+                          </td>
+                        </>
+                      ) : (
                         <td colSpan={4} className="border border-[#1e293b] p-0">
                           <input
                             type="text"
-                            value={sheet.cells['8-bot-obs'] || ''}
-                            onChange={(e) => setCellValue('8-bot-obs', e.target.value)}
-                            aria-label="Row 8 bottom observation"
-                            className="w-full h-24 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                            value={sheet.cells[`${row.no}-obs`] || ''}
+                            onChange={(e) =>
+                              setCellValue(`${row.no}-obs`, e.target.value)
+                            }
+                            aria-label={`Row ${row.no} observation`}
+                            className="w-full h-8 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                           />
                         </td>
-                        <td className="border border-[#1e293b] p-0 align-middle">
-                          <TickCrossCell
-                            disabled={!isEditable}
-                            value={sheet.cells['8-bot-juge'] || ''}
-                            onChange={(val) => setCellValue('8-bot-juge', val)}
-                            ariaLabel="Row 8 bottom judgement"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] p-0">
-                          <input
-                            type="text"
-                            value={sheet.cells['8-bot-action'] || ''}
-                            onChange={(e) => setCellValue('8-bot-action', e.target.value)}
-                            aria-label="Row 8 bottom action"
-                            className="w-full h-24 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] p-0 align-middle">
-                          <TickCrossCell
-                            disabled={!isEditable}
-                            value={sheet.cells['8-bot-decision'] || ''}
-                            onChange={(val) => setCellValue('8-bot-decision', val)}
-                            ariaLabel="Row 8 bottom decision"
-                          />
-                        </td>
-                      </tr>
-                    </Fragment>
-                  );
-                }
+                      )}
 
-                // Standard Rows (1.1, 1-7, 9-51)
-                return (
-                  <tr key={row.no} className="bg-white">
-                    <td
-                      className={`border border-[#1e293b] px-1 py-1.5 text-center font-medium ${row.no === '1.1' ? 'text-right align-bottom' : 'align-middle'
-                        }`}
-                    >
-                      {renderRowNumber(row)}
-                    </td>
-
-                    {areaStart && renderStackedArea(areaStart.key, areaStart.span)}
-
-                    <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle">
-                      {row.checkpoint}
-                    </td>
-                    <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle whitespace-pre-line">
-                      {row.procedure}
-                    </td>
-                    <td className="border border-[#1e293b] px-1.5 py-1.5 text-center leading-snug align-middle">
-                      {row.method}
-                    </td>
-                    <td className="border border-[#1e293b] px-2 py-1.5 text-center leading-snug align-middle whitespace-pre-line">
-                      {row.specification}
-                    </td>
-                    <td className="border border-[#1e293b] px-1 py-1.5 text-center align-middle font-medium">
-                      {row.freq}
-                    </td>
-
-                    {row.observationType === 'voltage3Phase' ? (
-                      <>
-                        <td className="border border-[#1e293b] border-r-[#e2e8f0] p-1 align-top text-[10px]">
-                          <div>RS=</div>
-                          <input
-                            type="text"
-                            value={sheet.cells['3-rs'] || ''}
-                            onChange={(e) => setCellValue('3-rs', e.target.value)}
-                            aria-label="RS voltage"
-                            className="w-full bg-transparent text-[10px] focus:outline-none"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] border-x-[#e2e8f0] p-1 align-top text-[10px]">
-                          <div>ST=</div>
-                          <input
-                            type="text"
-                            value={sheet.cells['3-st'] || ''}
-                            onChange={(e) => setCellValue('3-st', e.target.value)}
-                            aria-label="ST voltage"
-                            className="w-full bg-transparent text-[10px] focus:outline-none"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] border-x-[#e2e8f0] p-1 align-top text-[10px]">
-                          <div>RT=</div>
-                          <input
-                            type="text"
-                            value={sheet.cells['3-rt'] || ''}
-                            onChange={(e) => setCellValue('3-rt', e.target.value)}
-                            aria-label="RT voltage"
-                            className="w-full bg-transparent text-[10px] focus:outline-none"
-                          />
-                        </td>
-                        <td className="border border-[#1e293b] border-l-[#e2e8f0] p-1 align-top text-[10px] leading-tight">
-                          <div>RE=</div>
-                          <div>SE=</div>
-                          <div>TE=</div>
-                        </td>
-                      </>
-                    ) : row.observationType === 'voltageNE' ? (
-                      <>
-                        <td className="border border-[#1e293b] border-r-[#e2e8f0] px-1 py-1 align-middle text-[10px] whitespace-nowrap">
-                          N-E =
-                        </td>
-                        <td
-                          colSpan={3}
-                          className="border border-[#1e293b] border-l-[#e2e8f0] p-0 align-middle"
-                        >
-                          <input
-                            type="text"
-                            value={sheet.cells['4-ne'] || ''}
-                            onChange={(e) => setCellValue('4-ne', e.target.value)}
-                            aria-label="Neutral Earth voltage"
-                            className="w-full h-7 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                          />
-                        </td>
-                      </>
-                    ) : row.observationType === 'mtcHeater' ? (
-                      <>
-                        <td
-                          colSpan={2}
-                          className="border border-[#1e293b] px-1 py-1 align-top text-[9.5px] leading-snug"
-                        >
-                          <div className="text-center underline font-medium">
-                            Core MTC :
-                          </div>
-                          <div>H1 = _______ A &nbsp; H2 = _______ A</div>
-                          <div>H3 = _______ A</div>
-                          <div>(H1+H2+H3) / 3 = _______ A</div>
-                        </td>
-                        <td
-                          colSpan={2}
-                          className="border border-[#1e293b] px-1 py-1 align-top text-[9.5px] leading-snug"
-                        >
-                          <div className="text-center underline font-medium">
-                            Cavity MTC :
-                          </div>
-                          <div>H1 = _______ A &nbsp; H2 = _______ A</div>
-                          <div>H3 = _______ A</div>
-                          <div>(H1+H2+H3) / 3 = _______ A</div>
-                        </td>
-                      </>
-                    ) : (
-                      <td colSpan={4} className="border border-[#1e293b] p-0">
-                        <input
-                          type="text"
-                          value={sheet.cells[`${row.no}-obs`] || ''}
-                          onChange={(e) =>
-                            setCellValue(`${row.no}-obs`, e.target.value)
-                          }
-                          aria-label={`Row ${row.no} observation`}
-                          className="w-full h-8 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      <td className="border border-[#1e293b] p-0 align-middle">
+                        <TickCrossCell
+                          disabled={!isEditable}
+                          value={sheet.cells[`${row.no}-juge`] || ''}
+                          onChange={(val) => setCellValue(`${row.no}-juge`, val)}
+                          ariaLabel={`Row ${row.no} judgement`}
                         />
                       </td>
-                    )}
-
-                    <td className="border border-[#1e293b] p-0 align-middle">
-                      <TickCrossCell
-                        disabled={!isEditable}
-                        value={sheet.cells[`${row.no}-juge`] || ''}
-                        onChange={(val) => setCellValue(`${row.no}-juge`, val)}
-                        ariaLabel={`Row ${row.no} judgement`}
-                      />
-                    </td>
-                    <td className="border border-[#1e293b] p-0">
-                      <input
-                        type="text"
-                        value={sheet.cells[`${row.no}-action`] || ''}
-                        onChange={(e) =>
-                          setCellValue(`${row.no}-action`, e.target.value)
-                        }
-                        aria-label={`Row ${row.no} action taken`}
-                        className="w-full h-8 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                      />
-                    </td>
-                    <td className="border border-[#1e293b] p-0 align-middle">
-                      <TickCrossCell
-                        disabled={!isEditable}
-                        value={sheet.cells[`${row.no}-decision`] || ''}
-                        onChange={(val) => setCellValue(`${row.no}-decision`, val)}
-                        ariaLabel={`Row ${row.no} decision`}
-                      />
-                    </td>
-                  </tr>
-                );
-              })
+                      <td className="border border-[#1e293b] p-0">
+                        <input
+                          type="text"
+                          value={sheet.cells[`${row.no}-action`] || ''}
+                          onChange={(e) =>
+                            setCellValue(`${row.no}-action`, e.target.value)
+                          }
+                          aria-label={`Row ${row.no} action taken`}
+                          className="w-full h-8 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        />
+                      </td>
+                      <td className="border border-[#1e293b] p-0 align-middle">
+                        <TickCrossCell
+                          disabled={!isEditable}
+                          value={sheet.cells[`${row.no}-decision`] || ''}
+                          onChange={(val) => setCellValue(`${row.no}-decision`, val)}
+                          ariaLabel={`Row ${row.no} decision`}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
 
               {/* Other abnormalities (Remarks if any) Row */}
