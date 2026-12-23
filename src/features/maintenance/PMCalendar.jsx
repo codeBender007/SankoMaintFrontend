@@ -14,6 +14,10 @@ import {
   useMachineCascadeFilters,
   getMachineSrNo,
 } from '../machines/useMachineCascadeFilters';
+import {
+  findDuplicatePmSchedule,
+  getNextCycleDate,
+} from './pmScheduleRecurrence';
 import { CHECKLIST_STATUS_VARIANTS } from './pmChecklistData';
 
 const INSPECTION_FREQUENCY_OPTIONS = ['Daily', 'Weekly', 'Monthly'];
@@ -28,7 +32,6 @@ const TECHNICIANS_POOL_LABEL = 'All Technicians';
 
 const buildInitialPmForm = (defaultMachineId = '') => ({
   scheduledDate: formatIsoDate(new Date()),
-  stopDate: '',
   scheduledTime: '10:00',
   machineId: defaultMachineId,
   subMachineId: null,
@@ -302,10 +305,6 @@ const PMCalendar = () => {
       setScheduleError('Please select Machine Name and the specific Machine.');
       return;
     }
-    if (formData.stopDate && formData.stopDate < formData.scheduledDate) {
-      setScheduleError('Stop Date cannot be earlier than Start Date.');
-      return;
-    }
     if (!PM_FREQUENCY_OPTIONS.includes(formData.frequency)) {
       setScheduleError(
         'PM frequency must be Daily, Weekly, Monthly, Quarterly, Half-Yearly, or Yearly.'
@@ -339,6 +338,19 @@ const PMCalendar = () => {
       subMachineId: formData.subMachineId ?? null,
     };
 
+    const duplicateCheck = findDuplicatePmSchedule(roleScopedPmTasks, {
+      machineId: selectedMachine.id,
+      subMachineId: selectedMachine.subMachineId,
+      frequency: formData.frequency,
+      startDate: formData.scheduledDate,
+    });
+    if (duplicateCheck.isDuplicate) {
+      setScheduleError(
+        `This machine is already scheduled for ${formData.frequency} maintenance in this period (${duplicateCheck.periodLabel}).`
+      );
+      return;
+    }
+
     isSubmittingPmRef.current = true;
     setIsSubmittingPm(true);
     setScheduleError('');
@@ -353,8 +365,6 @@ const PMCalendar = () => {
           machineName: selectedMachine.name,
           frequency: formData.frequency,
           startDate: formData.scheduledDate,
-          stopDate: formData.stopDate || '',
-          endDate: formData.stopDate || '',
           monthYear: String(formData.scheduledDate).slice(0, 7),
           assigned_to: null,
           technicianId: null,
@@ -403,8 +413,6 @@ const PMCalendar = () => {
         line: selectedMachine.line,
         frequency: formData.frequency,
         scheduledDate: formData.scheduledDate,
-        stopDate: formData.stopDate || '',
-        endDate: formData.stopDate || '',
         scheduledTime: formData.scheduledTime || '10:00',
         assigned_to: null,
         engineer: schedulerName,
@@ -566,7 +574,20 @@ const PMCalendar = () => {
         params.set('scheduleId', schedule.scheduleId || task.pmId);
       }
       if (task.frequency) params.set('frequency', task.frequency);
-      if (task.scheduledDate) params.set('dueDate', task.scheduledDate);
+      const actualStartDate = task.startDate || task.scheduledDate || '';
+      let effectiveDueDate = task._calendarIsoDate || actualStartDate;
+      // When opened from Table View for a Daily schedule, use today's local date if today >= start_date,
+      // otherwise use the schedule's actual start_date (never day 1)
+      if (
+        !task._calendarIsoDate &&
+        String(task.frequency || '').trim().toLowerCase() === 'daily' &&
+        actualStartDate
+      ) {
+        const todayIso = formatIsoDate(new Date());
+        effectiveDueDate =
+          todayIso >= actualStartDate ? todayIso : actualStartDate;
+      }
+      if (effectiveDueDate) params.set('dueDate', effectiveDueDate);
       if (linkedTask.checksheetRecordId || schedule.recordId) {
         params.set(
           'recordId',
@@ -657,7 +678,7 @@ const PMCalendar = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
                 Start Date *
@@ -666,33 +687,10 @@ const PMCalendar = () => {
                 type="date"
                 required
                 value={formData.scheduledDate}
-                onChange={(e) => {
-                  const nextStart = e.target.value;
-                  setFormData((prev) => ({
-                    ...prev,
-                    scheduledDate: nextStart,
-                    stopDate:
-                      prev.stopDate && nextStart && prev.stopDate < nextStart
-                        ? ''
-                        : prev.stopDate,
-                  }));
-                }}
-                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-                Stop Date (Optional)
-              </label>
-              <input
-                type="date"
-                min={formData.scheduledDate || undefined}
-                value={formData.stopDate}
                 onChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,
-                    stopDate: e.target.value,
+                    scheduledDate: e.target.value,
                   }))
                 }
                 className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
@@ -827,6 +825,14 @@ const PMCalendar = () => {
                 </option>
               ))}
             </select>
+            {formData.scheduledDate && (
+              <p className="mt-1.5 text-[11px] font-semibold text-[#64748b]">
+                Next cycle projection:{' '}
+                <span className="text-[#0c1bd6] font-bold">
+                  {getNextCycleDate(formData.scheduledDate, formData.frequency) || '-'}
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">

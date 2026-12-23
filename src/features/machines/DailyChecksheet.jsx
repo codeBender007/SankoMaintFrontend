@@ -24,6 +24,129 @@ import { isSameTechnician } from './inspectionScheduleService';
 
 const MARK_SEQUENCE = ['', 'OK', 'NG', 'NA'];
 const DATA_VALUE_SNO_SET = new Set([5, 6, 10, 11, 12]);
+const PLACEHOLDER_PERSON_NAMES = new Set([
+  'all technicians',
+  'unassigned',
+  'technician',
+  'engineer',
+  'n/a',
+  '-',
+  '—',
+]);
+
+const resolveActiveTargetDateInfo = (candidates = []) => {
+  // Pass 1: Look for an exact YYYY-MM-DD date (no timezone conversion -> zero off-by-one)
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const text = String(raw).trim();
+    const ymdMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymdMatch) {
+      const year = Number(ymdMatch[1]);
+      const monthIndex = Number(ymdMatch[2]) - 1;
+      const day = Number(ymdMatch[3]);
+      if (
+        Number.isFinite(year) &&
+        monthIndex >= 0 &&
+        monthIndex <= 11 &&
+        day >= 1 &&
+        day <= 31
+      ) {
+        return {
+          year,
+          monthIndex,
+          day,
+          isoDate: `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}`,
+        };
+      }
+    }
+  }
+  // Pass 2: Fallback to YYYY-MM (day 1) or local today
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const text = String(raw).trim();
+    const ymMatch = text.match(/^(\d{4})-(\d{2})$/);
+    if (ymMatch) {
+      const year = Number(ymMatch[1]);
+      const monthIndex = Number(ymMatch[2]) - 1;
+      if (Number.isFinite(year) && monthIndex >= 0 && monthIndex <= 11) {
+        const now = new Date();
+        const fallbackDay =
+          now.getFullYear() === year && now.getMonth() === monthIndex
+            ? now.getDate()
+            : 1;
+        return {
+          year,
+          monthIndex,
+          day: fallbackDay,
+          isoDate: `${ymMatch[1]}-${ymMatch[2]}-${String(fallbackDay).padStart(2, '0')}`,
+        };
+      }
+    }
+  }
+  const now = new Date();
+  const y = now.getFullYear();
+  const mIdx = now.getMonth();
+  const d = now.getDate();
+  return {
+    year: y,
+    monthIndex: mIdx,
+    day: d,
+    isoDate: `${y}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+  };
+};
+
+const formatChecksheetMonthLabel = (candidates = []) => {
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const text = String(raw).trim();
+    if (!text) continue;
+    const ymMatch = text.match(/^(\d{4})-(\d{2})/);
+    if (ymMatch) {
+      const year = Number(ymMatch[1]);
+      const monthIdx = Number(ymMatch[2]) - 1;
+      if (monthIdx >= 0 && monthIdx <= 11 && Number.isFinite(year)) {
+        return new Date(Date.UTC(year, monthIdx, 1)).toLocaleDateString(
+          'en-US',
+          { month: 'long', year: 'numeric', timeZone: 'UTC' }
+        );
+      }
+    }
+    const parsed = new Date(text);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric',
+      });
+    }
+  }
+  return new Date().toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+};
+
+const resolveRealPersonName = (candidates = []) => {
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (PLACEHOLDER_PERSON_NAMES.has(trimmed.toLowerCase())) continue;
+    return trimmed;
+  }
+  return '';
+};
+
+const toCharacterBoxCells = (name, boxCount = CHECKSHEET_DAYS.length) => {
+  const normalized = String(name || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+  const chars = Array.from(normalized);
+  return Array.from({ length: boxCount }, (_, idx) => {
+    const ch = chars[idx];
+    return ch && ch !== ' ' ? ch : '';
+  });
+};
 
 const renderMarkSymbol = (mark) => {
   if (mark === 'OK') {
@@ -255,6 +378,111 @@ const DailyChecksheet = () => {
       (currentStatus === 'Submitted' &&
         currentSheet.rejectedByRole === 'Admin'));
 
+  const normalizedRole = String(
+    activeRole || user?.role || user?.roleName || ''
+  )
+    .trim()
+    .toLowerCase();
+  const isAdminRole = normalizedRole === 'admin';
+  const isTechnicianRole = normalizedRole === 'technician';
+  const isEngineerRole = normalizedRole === 'engineer';
+  const canEditObservations =
+    !isTechnicianRole && (isEngineerRole || isAdminRole);
+
+  // Auto-resolve single active target date (strictly 1 unlocked date column for Technician)
+  const targetDateCandidates = [
+    dueDateParam,
+    persistedRecord?.start_date,
+    persistedRecord?.startDate,
+    persistedRecord?.scheduled_date,
+    persistedRecord?.scheduledDate,
+    persistedRecord?.date_of_insp,
+    persistedRecord?.scheduledDueDate,
+    activeScheduleMeta?.scheduledDueDate,
+    persistedRecord?.monthYear,
+    persistedRecord?.month_year,
+    persistedRecord?.created_at,
+  ];
+  const activeTargetDate = resolveActiveTargetDateInfo(targetDateCandidates);
+  const activeTargetDay = activeTargetDate.day;
+  const resolvedMonthLabel = formatChecksheetMonthLabel([
+    activeTargetDate.isoDate,
+    ...targetDateCandidates,
+  ]);
+
+  const loggedInUserName = resolveRealPersonName([
+    user?.fullName,
+    user?.full_name,
+    user?.name,
+    user?.username,
+    user?.email,
+  ]);
+
+  // Performed By (Technician name) — auto-resolved from live record or logged-in Technician when filling
+  const performedByDisplayName =
+    resolveRealPersonName([
+      persistedRecord?.submitted_by_user?.full_name,
+      persistedRecord?.performed_by_name,
+      persistedRecord?.filled_by,
+      persistedRecord?.prepared_by,
+      persistedRecord?.preparedBy,
+      persistedRecord?.submittedBy,
+      persistedRecord?.technician_name,
+      persistedRecord?.technicianName,
+      currentSheet?.preparedBy,
+    ]) || (isTechnicianEditable ? loggedInUserName : '');
+
+  // Verified By (Engineer name) — auto-resolved from live review record or logged-in Engineer when reviewing
+  const verifiedByDisplayName =
+    resolveRealPersonName([
+      persistedRecord?.reviewed_by_user?.full_name,
+      persistedRecord?.verified_by_name,
+      typeof persistedRecord?.verified_by === 'string'
+        ? persistedRecord.verified_by
+        : '',
+      typeof persistedRecord?.verifiedBy === 'string'
+        ? persistedRecord.verifiedBy
+        : '',
+      persistedRecord?.reviewedBy,
+      persistedRecord?.reviewed_by,
+      persistedRecord?.engineer_name,
+    ]) || (canPerformEngineerReview ? loggedInUserName : '');
+
+  // Prepared By (Engineer name) — auto-resolved from live API fields or logged-in Engineer
+  const preparedByEngineerName =
+    resolveRealPersonName([
+      persistedRecord?.reviewed_by_user?.full_name,
+      persistedRecord?.created_by_user?.full_name,
+      persistedRecord?.assigned_engineer_user?.full_name,
+      persistedRecord?.engineer_name,
+      persistedRecord?.engineerName,
+      persistedRecord?.reviewedBy,
+      persistedRecord?.reviewed_by,
+    ]) || (isEngineerRole ? loggedInUserName : '');
+
+  // Approved By (Admin name) — auto-resolved from live API approval fields or acting Admin on approval/close
+  const approvedByAdminName =
+    resolveRealPersonName([
+      persistedRecord?.approved_by_user?.full_name,
+      persistedRecord?.closed_by_user?.full_name,
+      persistedRecord?.approved_by,
+      persistedRecord?.approvedBy,
+      persistedRecord?.closedBy,
+      persistedRecord?.closed_by,
+    ]) ||
+    (canPerformAdminApproval || (isAdminRole && currentStatus === 'Closed')
+      ? loggedInUserName
+      : '');
+
+  const performedByCharBoxes = toCharacterBoxCells(
+    performedByDisplayName,
+    CHECKSHEET_DAYS.length
+  );
+  const verifiedByCharBoxes = toCharacterBoxCells(
+    verifiedByDisplayName,
+    CHECKSHEET_DAYS.length
+  );
+
   const remarksKey = currentSheet.recordId || draftSlotKey;
   const engineerRemarksInput =
     remarksByRecord[remarksKey]?.engineerRemarks ?? currentSheet.engineerRemarks ?? '';
@@ -289,6 +517,7 @@ const DailyChecksheet = () => {
 
   const handleToggleCell = (sNo, day) => {
     if (!isTechnicianEditable) return;
+    if (Number(day) !== activeTargetDay) return;
     if (DATA_VALUE_SNO_SET.has(Number(sNo))) return;
     const cellKey = `${sNo}-${day}`;
     updateWorkingSheet((sheet) => {
@@ -306,6 +535,7 @@ const DailyChecksheet = () => {
 
   const handleDataValueChange = (sNo, day, value) => {
     if (!isTechnicianEditable) return;
+    if (Number(day) !== activeTargetDay) return;
     const cellKey = `${sNo}-${day}`;
     updateWorkingSheet((sheet) => ({
       ...sheet,
@@ -316,34 +546,44 @@ const DailyChecksheet = () => {
     }));
   };
 
-  const handleInitialChange = (field, day, value) => {
-    updateWorkingSheet((sheet) => ({
-      ...sheet,
-      [field]: {
-        ...sheet[field],
-        [day]: value.slice(0, 4),
-      },
-    }));
-  };
-
   const handleObservationChange = (rowNum, colKey, value) => {
+    if (isTechnicianRole || !canEditObservations) return;
     const obsKey = `${rowNum}-${colKey}`;
-    updateWorkingSheet((sheet) => ({
-      ...sheet,
-      observations: {
-        ...sheet.observations,
-        [obsKey]: value,
-      },
-    }));
+    setValidationError('');
+    setWorkingEdits((prev) => {
+      const latest = prev[draftSlotKey]
+        ? { ...baseSheet, ...prev[draftSlotKey] }
+        : { ...baseSheet };
+      return {
+        ...prev,
+        [draftSlotKey]: {
+          ...latest,
+          observations: {
+            ...latest.observations,
+            [obsKey]: value,
+          },
+        },
+      };
+    });
   };
 
   const handleRevisionChange = (rowIndex, field, value) => {
-    updateWorkingSheet((sheet) => ({
-      ...sheet,
-      revisions: sheet.revisions.map((rev, idx) =>
-        idx === rowIndex ? { ...rev, [field]: value } : rev
-      ),
-    }));
+    if (!isAdminRole) return;
+    setValidationError('');
+    setWorkingEdits((prev) => {
+      const latest = prev[draftSlotKey]
+        ? { ...baseSheet, ...prev[draftSlotKey] }
+        : { ...baseSheet };
+      return {
+        ...prev,
+        [draftSlotKey]: {
+          ...latest,
+          revisions: latest.revisions.map((rev, idx) =>
+            idx === rowIndex ? { ...rev, [field]: value } : rev
+          ),
+        },
+      };
+    });
   };
 
   const buildSheetSearchParams = (nextRecordId) => {
@@ -465,8 +705,15 @@ const DailyChecksheet = () => {
       await engineerApproveChecksheet(
         currentSheet.recordId,
         engineerRemarksInput,
-        user
+        user,
+        currentSheet.observations
       );
+      setWorkingEdits((prev) => {
+        if (!prev[draftSlotKey]) return prev;
+        const next = { ...prev };
+        delete next[draftSlotKey];
+        return next;
+      });
       notify({
         type: 'success',
         title: 'Checksheet Approved by Engineer',
@@ -489,8 +736,15 @@ const DailyChecksheet = () => {
         currentSheet.recordId,
         'Engineer',
         engineerRemarksInput,
-        user
+        user,
+        currentSheet.observations
       );
+      setWorkingEdits((prev) => {
+        if (!prev[draftSlotKey]) return prev;
+        const next = { ...prev };
+        delete next[draftSlotKey];
+        return next;
+      });
       notify({
         type: 'warning',
         title: 'Inspection Checksheet Rejected by Engineer',
@@ -502,7 +756,7 @@ const DailyChecksheet = () => {
       setValidationError(
         extractInspectionApiError(
           err,
-          'Unable to reject inspection checksheet (backend /api/inspections/{id}/reject endpoint may not be implemented yet).'
+          'Unable to reject inspection checksheet.'
         )
       );
     }
@@ -516,8 +770,16 @@ const DailyChecksheet = () => {
         currentSheet.recordId,
         'Admin',
         adminRemarksInput,
-        user
+        user,
+        currentSheet.observations,
+        currentSheet.revisions
       );
+      setWorkingEdits((prev) => {
+        if (!prev[draftSlotKey]) return prev;
+        const next = { ...prev };
+        delete next[draftSlotKey];
+        return next;
+      });
       notify({
         type: 'warning',
         title: 'Inspection Checksheet Rejected by Admin',
@@ -529,7 +791,7 @@ const DailyChecksheet = () => {
       setValidationError(
         extractInspectionApiError(
           err,
-          'Unable to reject inspection checksheet (backend /api/inspections/{id}/reject endpoint may not be implemented yet).'
+          'Unable to reject inspection checksheet.'
         )
       );
     }
@@ -542,8 +804,16 @@ const DailyChecksheet = () => {
       await adminApproveChecksheet(
         currentSheet.recordId,
         adminRemarksInput,
-        user
+        user,
+        currentSheet.observations,
+        currentSheet.revisions
       );
+      setWorkingEdits((prev) => {
+        if (!prev[draftSlotKey]) return prev;
+        const next = { ...prev };
+        delete next[draftSlotKey];
+        return next;
+      });
       notify({
         type: 'success',
         title: 'Checksheet Approved & Closed',
@@ -792,7 +1062,10 @@ const DailyChecksheet = () => {
                   Machine name : {machineHeaderText}
                 </td>
                 <td className="w-1/2 px-2.5 py-1 font-medium">
-                  Month:-
+                  Month:-{' '}
+                  <span className="font-bold text-[#0f172a]">
+                    {resolvedMonthLabel}
+                  </span>
                 </td>
               </tr>
             </tbody>
@@ -873,14 +1146,26 @@ const DailyChecksheet = () => {
                   Check points (what)
                 </th>
                 <th className="border border-[#1e293b] px-1 py-1">F</th>
-                {CHECKSHEET_DAYS.map((day) => (
-                  <th
-                    key={day}
-                    className="border border-[#1e293b] px-0.5 py-1 tabular-nums"
-                  >
-                    {day}
-                  </th>
-                ))}
+                {CHECKSHEET_DAYS.map((day) => {
+                  const isActiveDayHeader = Number(day) === activeTargetDay;
+                  return (
+                    <th
+                      key={day}
+                      title={
+                        isActiveDayHeader
+                          ? `Active checksheet date: ${activeTargetDate.isoDate}`
+                          : `Locked date column (only Day ${activeTargetDay} is active)`
+                      }
+                      className={`border border-[#1e293b] px-0.5 py-1 tabular-nums ${
+                        isActiveDayHeader
+                          ? 'bg-[#eef4ff] text-[#0c1bd6] font-extrabold'
+                          : 'bg-[#f8fafc] text-[#64748b]'
+                      }`}
+                    >
+                      {day}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -922,6 +1207,10 @@ const DailyChecksheet = () => {
                           </td>
                         )}
                         {CHECKSHEET_DAYS.map((day) => {
+                          const isDayAllowed = Number(day) === activeTargetDay;
+                          const isCellEditable =
+                            isTechnicianEditable && isDayAllowed;
+                          const lockedTitle = `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
                           const isDataValueRow = DATA_VALUE_SNO_SET.has(
                             Number(item.sNo)
                           );
@@ -934,12 +1223,17 @@ const DailyChecksheet = () => {
                               <td
                                 key={day}
                                 className={`border border-[#1e293b] p-0 text-center align-middle ${
-                                  dataVal ? 'bg-[#f8fbff]' : 'bg-white'
+                                  !isDayAllowed
+                                    ? 'bg-[#f1f5f9]'
+                                    : dataVal
+                                      ? 'bg-[#f8fbff]'
+                                      : 'bg-white'
                                 }`}
                               >
                                 <input
                                   type="text"
-                                  readOnly={!isTechnicianEditable}
+                                  disabled={!isDayAllowed || !isTechnicianEditable}
+                                  readOnly={!isCellEditable}
                                   value={dataVal}
                                   onChange={(e) =>
                                     handleDataValueChange(
@@ -950,10 +1244,16 @@ const DailyChecksheet = () => {
                                   }
                                   aria-label={`Row ${item.sNo} Day ${day} reading`}
                                   title={
-                                    dataVal ||
-                                    `Enter reading for item ${item.sNo}, day ${day}`
+                                    !isDayAllowed
+                                      ? lockedTitle
+                                      : dataVal ||
+                                        `Enter reading for item ${item.sNo}, day ${day}`
                                   }
-                                  className="w-full h-7 px-0.5 bg-transparent text-center text-[9.5px] font-semibold text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                                  className={`w-full h-7 px-0.5 bg-transparent text-center text-[9.5px] font-semibold focus:outline-none ${
+                                    !isDayAllowed
+                                      ? 'text-[#64748b] cursor-not-allowed'
+                                      : 'text-[#0f172a] focus:bg-[#eef4ff]'
+                                  }`}
                                 />
                               </td>
                             );
@@ -963,18 +1263,30 @@ const DailyChecksheet = () => {
                           return (
                             <td
                               key={day}
-                              onClick={() => handleToggleCell(item.sNo, day)}
-                              className={`border border-[#1e293b] text-center align-middle transition-colors ${isTechnicianEditable ? 'cursor-pointer' : ''
-                                } ${mark === 'OK'
-                                  ? 'bg-[#f0fdf4]'
-                                  : mark === 'NG'
-                                    ? 'bg-[#fef2f2]'
-                                    : mark === 'NA'
-                                      ? 'bg-[#f8fafc]'
-                                      : isTechnicianEditable
-                                        ? 'hover:bg-[#eef4ff]'
-                                        : ''
-                                }`}
+                              onClick={() =>
+                                isCellEditable && handleToggleCell(item.sNo, day)
+                              }
+                              aria-disabled={!isCellEditable}
+                              title={!isDayAllowed ? lockedTitle : undefined}
+                              className={`border border-[#1e293b] text-center align-middle transition-colors ${
+                                !isDayAllowed
+                                  ? 'bg-[#f1f5f9] text-[#64748b] cursor-not-allowed'
+                                  : isCellEditable
+                                    ? 'cursor-pointer'
+                                    : ''
+                              } ${
+                                !isDayAllowed
+                                  ? ''
+                                  : mark === 'OK'
+                                    ? 'bg-[#f0fdf4]'
+                                    : mark === 'NG'
+                                      ? 'bg-[#fef2f2]'
+                                      : mark === 'NA'
+                                        ? 'bg-[#f8fafc]'
+                                        : isCellEditable
+                                          ? 'hover:bg-[#eef4ff]'
+                                          : ''
+                              }`}
                             >
                               {renderMarkSymbol(mark)}
                             </td>
@@ -986,7 +1298,7 @@ const DailyChecksheet = () => {
                 )
               )}
 
-              {/* Performed by (initial)- Row (Grey Shaded) */}
+              {/* Performed by (initial)- Row (Grey Shaded — Character-by-Character Boxes) */}
               <tr className="bg-[#bfbfbf]">
                 <td className="border border-[#1e293b] px-1 py-2" />
                 <td
@@ -995,26 +1307,24 @@ const DailyChecksheet = () => {
                 >
                   Performed by (initial)-
                 </td>
-                {CHECKSHEET_DAYS.map((day) => (
-                  <td
-                    key={day}
-                    className="border border-[#1e293b] p-0 text-center align-middle"
-                  >
-                    <input
-                      type="text"
-                      readOnly={!isTechnicianEditable}
-                      value={currentSheet.performedBy[day] || ''}
-                      onChange={(e) =>
-                        handleInitialChange('performedBy', day, e.target.value)
-                      }
-                      aria-label={`Performed by day ${day}`}
-                      className="w-full h-7 bg-transparent text-center text-[10px] font-semibold focus:outline-none focus:bg-white/60"
-                    />
-                  </td>
-                ))}
+                {CHECKSHEET_DAYS.map((day, idx) => {
+                  const char = performedByCharBoxes[idx] || '';
+                  return (
+                    <td
+                      key={day}
+                      title={performedByDisplayName || 'Pending Technician'}
+                      aria-label={`Performed by box ${day}`}
+                      className="border border-[#1e293b] p-0 text-center align-middle w-7 h-7"
+                    >
+                      <div className="w-full h-7 flex items-center justify-center text-[11px] font-extrabold text-[#0f172a] uppercase select-none">
+                        {char}
+                      </div>
+                    </td>
+                  );
+                })}
               </tr>
 
-              {/* Verified by (initial)- Row */}
+              {/* Verified by (initial)- Row (Character-by-Character Boxes) */}
               <tr className="bg-white">
                 <td className="border border-[#1e293b] px-1 py-2" />
                 <td
@@ -1023,23 +1333,23 @@ const DailyChecksheet = () => {
                 >
                   Verified by (initial)-
                 </td>
-                {CHECKSHEET_DAYS.map((day) => (
-                  <td
-                    key={day}
-                    className="border border-[#1e293b] p-0 text-center align-middle"
-                  >
-                    <input
-                      type="text"
-                      readOnly={!isTechnicianEditable}
-                      value={currentSheet.verifiedBy[day] || ''}
-                      onChange={(e) =>
-                        handleInitialChange('verifiedBy', day, e.target.value)
+                {CHECKSHEET_DAYS.map((day, idx) => {
+                  const char = verifiedByCharBoxes[idx] || '';
+                  return (
+                    <td
+                      key={day}
+                      title={
+                        verifiedByDisplayName || 'Pending Engineer Verification'
                       }
-                      aria-label={`Verified by day ${day}`}
-                      className="w-full h-7 bg-transparent text-center text-[10px] font-semibold focus:outline-none focus:bg-[#f8fafc]"
-                    />
-                  </td>
-                ))}
+                      aria-label={`Verified by box ${day}`}
+                      className="border border-[#1e293b] p-0 text-center align-middle w-7 h-7"
+                    >
+                      <div className="w-full h-7 flex items-center justify-center text-[11px] font-extrabold text-[#0f172a] uppercase select-none">
+                        {char}
+                      </div>
+                    </td>
+                  );
+                })}
               </tr>
 
               {/* Symbol Legend Row */}
@@ -1108,6 +1418,15 @@ const DailyChecksheet = () => {
             <tbody>
               {OBSERVATION_ROW_NUMBERS.map((leftNum) => {
                 const rightNum = leftNum + 10;
+                const obsInputClass = isTechnicianRole
+                  ? 'w-full h-6 px-1.5 bg-[#f8fafc] text-[#94a3b8] text-[10.5px] cursor-not-allowed'
+                  : 'w-full h-6 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]';
+                const obsCenterInputClass = isTechnicianRole
+                  ? 'w-full h-6 px-1.5 bg-[#f8fafc] text-[#94a3b8] text-center text-[10.5px] cursor-not-allowed'
+                  : 'w-full h-6 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]';
+                const obsTextInputClass = isTechnicianRole
+                  ? 'w-full h-6 px-2 bg-[#f8fafc] text-[#94a3b8] text-[10.5px] cursor-not-allowed'
+                  : 'w-full h-6 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]';
                 return (
                   <tr key={leftNum} className="bg-white">
                     <td className="border border-[#1e293b] px-1 py-1 text-center font-medium">
@@ -1116,38 +1435,41 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0">
                       <input
                         type="text"
-                        readOnly={!isTechnicianEditable}
+                        disabled={isTechnicianRole}
+                        readOnly={!canEditObservations}
                         value={currentSheet.observations[`${leftNum}-date`] || ''}
                         onChange={(e) =>
                           handleObservationChange(leftNum, 'date', e.target.value)
                         }
                         aria-label={`Row ${leftNum} Date`}
-                        className="w-full h-6 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        className={obsInputClass}
                       />
                     </td>
                     <td className="border border-[#1e293b] p-0" />
                     <td className="border border-[#1e293b] p-0">
                       <input
                         type="text"
-                        readOnly={!isTechnicianEditable}
+                        disabled={isTechnicianRole}
+                        readOnly={!canEditObservations}
                         value={currentSheet.observations[`${leftNum}-cpNo`] || ''}
                         onChange={(e) =>
                           handleObservationChange(leftNum, 'cpNo', e.target.value)
                         }
                         aria-label={`Row ${leftNum} CP No`}
-                        className="w-full h-6 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        className={obsCenterInputClass}
                       />
                     </td>
                     <td className="border border-[#1e293b] p-0">
                       <input
                         type="text"
-                        readOnly={!isTechnicianEditable}
+                        disabled={isTechnicianRole}
+                        readOnly={!canEditObservations}
                         value={currentSheet.observations[`${leftNum}-obs`] || ''}
                         onChange={(e) =>
                           handleObservationChange(leftNum, 'obs', e.target.value)
                         }
                         aria-label={`Row ${leftNum} Observation & actions`}
-                        className="w-full h-6 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        className={obsTextInputClass}
                       />
                     </td>
 
@@ -1159,37 +1481,40 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0">
                       <input
                         type="text"
-                        readOnly={!isTechnicianEditable}
+                        disabled={isTechnicianRole}
+                        readOnly={!canEditObservations}
                         value={currentSheet.observations[`${rightNum}-date`] || ''}
                         onChange={(e) =>
                           handleObservationChange(rightNum, 'date', e.target.value)
                         }
                         aria-label={`Row ${rightNum} Date`}
-                        className="w-full h-6 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        className={obsInputClass}
                       />
                     </td>
                     <td className="border border-[#1e293b] p-0">
                       <input
                         type="text"
-                        readOnly={!isTechnicianEditable}
+                        disabled={isTechnicianRole}
+                        readOnly={!canEditObservations}
                         value={currentSheet.observations[`${rightNum}-cpNo`] || ''}
                         onChange={(e) =>
                           handleObservationChange(rightNum, 'cpNo', e.target.value)
                         }
                         aria-label={`Row ${rightNum} CP No`}
-                        className="w-full h-6 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        className={obsCenterInputClass}
                       />
                     </td>
                     <td className="border border-[#1e293b] p-0">
                       <input
                         type="text"
-                        readOnly={!isTechnicianEditable}
+                        disabled={isTechnicianRole}
+                        readOnly={!canEditObservations}
                         value={currentSheet.observations[`${rightNum}-obs`] || ''}
                         onChange={(e) =>
                           handleObservationChange(rightNum, 'obs', e.target.value)
                         }
                         aria-label={`Row ${rightNum} Observation & actions`}
-                        className="w-full h-6 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        className={obsTextInputClass}
                       />
                     </td>
                   </tr>
@@ -1198,112 +1523,61 @@ const DailyChecksheet = () => {
             </tbody>
           </table>
 
-          {/* Bottom Footer Grid: Revision History + PREPARED BY- + APPROVED BY- */}
-          <table className="w-full table-fixed border-collapse text-[11px]">
-            <colgroup>
-              <col className="w-11" />
-              <col className="w-60" />
-              <col className="w-10" />
-              <col className="w-10" />
-              <col className="w-8" />
-              <col className="w-8" />
-              <col className="w-8" />
-              {Array.from({ length: 18 }, (_, i) => (
-                <col key={i} />
-              ))}
-            </colgroup>
-            <tbody>
-              {/* Row 1: Revision History | PREPARED BY- | APPROVED BY- */}
-              <tr className="bg-white">
-                <td
-                  colSpan={7}
-                  className="border border-[#1e293b] py-1 text-center text-sm font-medium"
-                >
-                  Revision History
-                </td>
-                <td
-                  colSpan={9}
-                  className="border border-[#1e293b] px-2 py-1 align-middle font-medium text-xs"
-                >
-                  PREPARED BY-
-                </td>
-                <td
-                  colSpan={9}
-                  className="border border-[#1e293b] px-2 py-1 align-middle font-medium text-xs"
-                >
-                  APPROVED BY-
-                </td>
-              </tr>
-
-              {/* Row 2: S.No. | Description | Revision No | Revision Date + bordered grid on right */}
-              <tr className="bg-white text-center font-medium">
-                <td className="border border-[#1e293b] px-1 py-0.5">S.No.</td>
-                <td className="border border-[#1e293b] px-2 py-0.5">Description</td>
-                <td colSpan={2} className="border border-[#1e293b] px-1 py-0.5">
-                  Revision No
-                </td>
-                <td colSpan={3} className="border border-[#1e293b] px-1 py-0.5">
-                  Revision Date
-                </td>
+          {/* Bottom Footer Grid: Revision History (Admin ONLY) + PREPARED BY- + APPROVED BY- */}
+          {isAdminRole ? (
+            <table className="w-full table-fixed border-collapse text-[11px]">
+              <colgroup>
+                <col className="w-11" />
+                <col className="w-60" />
+                <col className="w-10" />
+                <col className="w-10" />
+                <col className="w-8" />
+                <col className="w-8" />
+                <col className="w-8" />
                 {Array.from({ length: 18 }, (_, i) => (
-                  <td
-                    key={i}
-                    className={`border border-[#e2e8f0] ${i === 0 ? 'border-l-[#1e293b]' : ''
-                      } ${i === 17 ? 'border-r-[#1e293b]' : ''}`}
-                  />
+                  <col key={i} />
                 ))}
-              </tr>
+              </colgroup>
+              <tbody>
+                {/* Row 1: Revision History | PREPARED BY- | APPROVED BY- */}
+                <tr className="bg-white">
+                  <td
+                    colSpan={7}
+                    className="border border-[#1e293b] py-1 text-center text-sm font-medium"
+                  >
+                    Revision History
+                  </td>
+                  <td
+                    colSpan={9}
+                    title={preparedByEngineerName || 'Pending Engineer'}
+                    className="border border-[#1e293b] px-2.5 py-1.5 align-middle font-medium text-xs"
+                  >
+                    PREPARED BY-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {preparedByEngineerName}
+                    </span>
+                  </td>
+                  <td
+                    colSpan={9}
+                    title={approvedByAdminName || 'Pending Admin Approval'}
+                    className="border border-[#1e293b] px-2.5 py-1.5 align-middle font-medium text-xs"
+                  >
+                    APPROVED BY-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {approvedByAdminName}
+                    </span>
+                  </td>
+                </tr>
 
-              {/* Rows 3-6: Editable Revision entries */}
-              {currentSheet.revisions.slice(0, 4).map((rev, idx) => (
-                <tr key={idx} className="h-5 bg-white">
-                  <td className="border border-[#1e293b] p-0">
-                    <input
-                      type="text"
-                      readOnly={!isTechnicianEditable}
-                      value={rev.sNo}
-                      onChange={(e) =>
-                        handleRevisionChange(idx, 'sNo', e.target.value)
-                      }
-                      aria-label={`Revision row ${idx + 1} S.No.`}
-                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                    />
+                {/* Row 2: S.No. | Description | Revision No | Revision Date + bordered grid on right */}
+                <tr className="bg-white text-center font-medium">
+                  <td className="border border-[#1e293b] px-1 py-0.5">S.No.</td>
+                  <td className="border border-[#1e293b] px-2 py-0.5">Description</td>
+                  <td colSpan={2} className="border border-[#1e293b] px-1 py-0.5">
+                    Revision No
                   </td>
-                  <td className="border border-[#1e293b] p-0">
-                    <input
-                      type="text"
-                      readOnly={!isTechnicianEditable}
-                      value={rev.description}
-                      onChange={(e) =>
-                        handleRevisionChange(idx, 'description', e.target.value)
-                      }
-                      aria-label={`Revision row ${idx + 1} Description`}
-                      className="w-full h-5 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                    />
-                  </td>
-                  <td colSpan={2} className="border border-[#1e293b] p-0">
-                    <input
-                      type="text"
-                      readOnly={!isTechnicianEditable}
-                      value={rev.revisionNo}
-                      onChange={(e) =>
-                        handleRevisionChange(idx, 'revisionNo', e.target.value)
-                      }
-                      aria-label={`Revision row ${idx + 1} Revision No`}
-                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                    />
-                  </td>
-                  <td colSpan={3} className="border border-[#1e293b] p-0">
-                    <input
-                      type="text"
-                      readOnly={!isTechnicianEditable}
-                      value={rev.revisionDate}
-                      onChange={(e) =>
-                        handleRevisionChange(idx, 'revisionDate', e.target.value)
-                      }
-                      aria-label={`Revision row ${idx + 1} Revision Date`}
-                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                    />
+                  <td colSpan={3} className="border border-[#1e293b] px-1 py-0.5">
+                    Revision Date
                   </td>
                   {Array.from({ length: 18 }, (_, i) => (
                     <td
@@ -1313,86 +1587,164 @@ const DailyChecksheet = () => {
                     />
                   ))}
                 </tr>
-              ))}
 
-              {/* Row 7: Bottom divided row matching screenshot */}
-              <tr className="h-5 bg-white">
-                <td className="border border-[#1e293b]" />
-                <td className="border border-[#1e293b]" />
-                <td className="border border-[#1e293b]" />
-                <td className="border border-[#1e293b]" />
-                <td className="border border-[#1e293b]" />
-                <td className="border border-[#1e293b]" />
-                <td className="border border-[#1e293b]" />
-                {Array.from({ length: 18 }, (_, i) => (
-                  <td
-                    key={i}
-                    className={`border border-[#e2e8f0] ${i === 0 ? 'border-l-[#1e293b]' : ''
-                      } ${i === 17 ? 'border-r-[#1e293b]' : ''}`}
-                  />
+                {/* Rows 3-6: Editable Revision entries (Admin only) */}
+                {currentSheet.revisions.slice(0, 4).map((rev, idx) => (
+                  <tr key={idx} className="h-5 bg-white">
+                    <td className="border border-[#1e293b] p-0">
+                      <input
+                        type="text"
+                        value={rev.sNo}
+                        onChange={(e) =>
+                          handleRevisionChange(idx, 'sNo', e.target.value)
+                        }
+                        aria-label={`Revision row ${idx + 1} S.No.`}
+                        className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      />
+                    </td>
+                    <td className="border border-[#1e293b] p-0">
+                      <input
+                        type="text"
+                        value={rev.description}
+                        onChange={(e) =>
+                          handleRevisionChange(idx, 'description', e.target.value)
+                        }
+                        aria-label={`Revision row ${idx + 1} Description`}
+                        className="w-full h-5 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      />
+                    </td>
+                    <td colSpan={2} className="border border-[#1e293b] p-0">
+                      <input
+                        type="text"
+                        value={rev.revisionNo}
+                        onChange={(e) =>
+                          handleRevisionChange(idx, 'revisionNo', e.target.value)
+                        }
+                        aria-label={`Revision row ${idx + 1} Revision No`}
+                        className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      />
+                    </td>
+                    <td colSpan={3} className="border border-[#1e293b] p-0">
+                      <input
+                        type="text"
+                        value={rev.revisionDate}
+                        onChange={(e) =>
+                          handleRevisionChange(idx, 'revisionDate', e.target.value)
+                        }
+                        aria-label={`Revision row ${idx + 1} Revision Date`}
+                        className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      />
+                    </td>
+                    {Array.from({ length: 18 }, (_, i) => (
+                      <td
+                        key={i}
+                        className={`border border-[#e2e8f0] ${i === 0 ? 'border-l-[#1e293b]' : ''
+                          } ${i === 17 ? 'border-r-[#1e293b]' : ''}`}
+                      />
+                    ))}
+                  </tr>
                 ))}
-              </tr>
 
-              {/* Row 8: Final 4-column editable blank row with bottom/right outer box border */}
-              <tr className="h-5 bg-white">
-                <td className="border border-[#1e293b] p-0">
-                  <input
-                    type="text"
-                    readOnly={!isTechnicianEditable}
-                    value={currentSheet.revisions[4]?.sNo || ''}
-                    onChange={(e) =>
-                      handleRevisionChange(4, 'sNo', e.target.value)
-                    }
-                    aria-label="Revision row 5 S.No."
-                    className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                  />
-                </td>
-                <td className="border border-[#1e293b] p-0">
-                  <input
-                    type="text"
-                    readOnly={!isTechnicianEditable}
-                    value={currentSheet.revisions[4]?.description || ''}
-                    onChange={(e) =>
-                      handleRevisionChange(4, 'description', e.target.value)
-                    }
-                    aria-label="Revision row 5 Description"
-                    className="w-full h-5 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                  />
-                </td>
-                <td colSpan={2} className="border border-[#1e293b] p-0">
-                  <input
-                    type="text"
-                    readOnly={!isTechnicianEditable}
-                    value={currentSheet.revisions[4]?.revisionNo || ''}
-                    onChange={(e) =>
-                      handleRevisionChange(4, 'revisionNo', e.target.value)
-                    }
-                    aria-label="Revision row 5 Revision No"
-                    className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                  />
-                </td>
-                <td colSpan={3} className="border border-[#1e293b] p-0">
-                  <input
-                    type="text"
-                    readOnly={!isTechnicianEditable}
-                    value={currentSheet.revisions[4]?.revisionDate || ''}
-                    onChange={(e) =>
-                      handleRevisionChange(4, 'revisionDate', e.target.value)
-                    }
-                    aria-label="Revision row 5 Revision Date"
-                    className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                  />
-                </td>
-                {Array.from({ length: 18 }, (_, i) => (
+                {/* Row 7: Bottom divided row */}
+                <tr className="h-5 bg-white">
+                  <td className="border border-[#1e293b]" />
+                  <td className="border border-[#1e293b]" />
+                  <td className="border border-[#1e293b]" />
+                  <td className="border border-[#1e293b]" />
+                  <td className="border border-[#1e293b]" />
+                  <td className="border border-[#1e293b]" />
+                  <td className="border border-[#1e293b]" />
+                  {Array.from({ length: 18 }, (_, i) => (
+                    <td
+                      key={i}
+                      className={`border border-[#e2e8f0] ${i === 0 ? 'border-l-[#1e293b]' : ''
+                        } ${i === 17 ? 'border-r-[#1e293b]' : ''}`}
+                    />
+                  ))}
+                </tr>
+
+                {/* Row 8: Final 4-column editable blank row */}
+                <tr className="h-5 bg-white">
+                  <td className="border border-[#1e293b] p-0">
+                    <input
+                      type="text"
+                      value={currentSheet.revisions[4]?.sNo || ''}
+                      onChange={(e) =>
+                        handleRevisionChange(4, 'sNo', e.target.value)
+                      }
+                      aria-label="Revision row 5 S.No."
+                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                    />
+                  </td>
+                  <td className="border border-[#1e293b] p-0">
+                    <input
+                      type="text"
+                      value={currentSheet.revisions[4]?.description || ''}
+                      onChange={(e) =>
+                        handleRevisionChange(4, 'description', e.target.value)
+                      }
+                      aria-label="Revision row 5 Description"
+                      className="w-full h-5 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                    />
+                  </td>
+                  <td colSpan={2} className="border border-[#1e293b] p-0">
+                    <input
+                      type="text"
+                      value={currentSheet.revisions[4]?.revisionNo || ''}
+                      onChange={(e) =>
+                        handleRevisionChange(4, 'revisionNo', e.target.value)
+                      }
+                      aria-label="Revision row 5 Revision No"
+                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                    />
+                  </td>
+                  <td colSpan={3} className="border border-[#1e293b] p-0">
+                    <input
+                      type="text"
+                      value={currentSheet.revisions[4]?.revisionDate || ''}
+                      onChange={(e) =>
+                        handleRevisionChange(4, 'revisionDate', e.target.value)
+                      }
+                      aria-label="Revision row 5 Revision Date"
+                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                    />
+                  </td>
+                  {Array.from({ length: 18 }, (_, i) => (
+                    <td
+                      key={i}
+                      className={`border border-[#e2e8f0] border-b-[#1e293b] ${i === 0 ? 'border-l-[#1e293b]' : ''
+                        } ${i === 17 ? 'border-r-[#1e293b]' : ''}`}
+                    />
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full table-fixed border-collapse text-[11px]">
+              <tbody>
+                <tr className="bg-white">
                   <td
-                    key={i}
-                    className={`border border-[#e2e8f0] border-b-[#1e293b] ${i === 0 ? 'border-l-[#1e293b]' : ''
-                      } ${i === 17 ? 'border-r-[#1e293b]' : ''}`}
-                  />
-                ))}
-              </tr>
-            </tbody>
-          </table>
+                    title={preparedByEngineerName || 'Pending Engineer'}
+                    className="w-1/2 border border-[#1e293b] px-2.5 py-2 font-medium text-xs"
+                  >
+                    PREPARED BY-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {preparedByEngineerName}
+                    </span>
+                  </td>
+                  <td
+                    title={approvedByAdminName || 'Pending Admin Approval'}
+                    className="w-1/2 border border-[#1e293b] px-2.5 py-2 font-medium text-xs"
+                  >
+                    APPROVED BY-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {approvedByAdminName}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
     </div>

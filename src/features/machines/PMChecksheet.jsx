@@ -20,6 +20,10 @@ import { machineService } from './machineService';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import MaintenanceChecksheetHeader from './MaintenanceChecksheetHeader';
+import {
+  getFillableDateWindow,
+  isIsoDateInFillWindow,
+} from '../maintenance/pmScheduleRecurrence';
 import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
 import {
   PM_CHECKSHEET_META,
@@ -502,11 +506,25 @@ const PMChecksheet = () => {
   // Step 3: Engineer reviews submitted PM checksheet (Pass / Fail)
   const isEngineer = normRole === 'engineer';
 
-  // Assigned Technician can open and fill any editable PM checksheet
+  const activeFrequency = isScheduledPm ? pmRecord.frequency || '' : '';
+
+  // Active fillable date window from scheduled/start date across Quarterly / Half-Yearly / Yearly
+  const pmFillWindow = getFillableDateWindow(pmRecord, activeFrequency);
+  const todayIso = (() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  })();
+  const isWithinFillWindow = isIsoDateInFillWindow(todayIso, pmFillWindow);
+
+  // Assigned Technician can open and fill any editable PM checksheet within its active date window
   const isTechnicianEditable =
     isScheduledPm &&
     isTechnician &&
-    TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status);
+    TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status) &&
+    isWithinFillWindow;
 
   const isEditable = isScheduledPm ? isTechnicianEditable : isTechnician;
 
@@ -514,7 +532,6 @@ const PMChecksheet = () => {
     ? buildSheetFromPmRecord(pmRecord, matchedMachine)
     : standaloneSheet;
 
-  const activeFrequency = isScheduledPm ? pmRecord.frequency || '' : '';
   const visibleRows = getPmChecksheetRowsForFrequency(activeFrequency);
   const areaStartsByRow = buildAreaStartsByRow(visibleRows);
   const hasHrtcRows = visibleRows.some((r) => r.areaGroup === 'hrtc');
@@ -1665,44 +1682,49 @@ const PMChecksheet = () => {
                 </td>
               </tr>
 
-              {/* Revision Header Row */}
-              <tr className="bg-white text-center font-bold text-xs">
-                <td colSpan={2} className="border border-[#1e293b] px-1.5 py-2">
-                  Rev. No.
-                </td>
-                <td colSpan={8} className="border border-[#1e293b] px-2 py-2">
-                  Revision Detail
-                </td>
-                <td colSpan={2} className="border border-[#1e293b] px-2 py-2">
-                  Rev. Date
-                </td>
-                <td colSpan={2} className="border border-[#1e293b] px-2 py-2" />
-              </tr>
+              {/* Revision History (Admin ONLY) */}
+              {isAdmin && (
+                <>
+                  {/* Revision Header Row */}
+                  <tr className="bg-white text-center font-bold text-xs">
+                    <td colSpan={2} className="border border-[#1e293b] px-1.5 py-2">
+                      Rev. No.
+                    </td>
+                    <td colSpan={8} className="border border-[#1e293b] px-2 py-2">
+                      Revision Detail
+                    </td>
+                    <td colSpan={2} className="border border-[#1e293b] px-2 py-2">
+                      Rev. Date
+                    </td>
+                    <td colSpan={2} className="border border-[#1e293b] px-2 py-2" />
+                  </tr>
 
-              {/* Revision History Rows 1-3 */}
-              {PM_REVISION_ROWS.map((rev) => (
-                <tr key={rev.revNo} className="bg-white">
-                  <td
-                    colSpan={2}
-                    className="border border-[#1e293b] px-1.5 py-2 text-center font-medium"
-                  >
-                    {rev.revNo}
-                  </td>
-                  <td
-                    colSpan={8}
-                    className="border border-[#1e293b] px-2.5 py-2 leading-snug"
-                  >
-                    {rev.detail}
-                  </td>
-                  <td
-                    colSpan={2}
-                    className="border border-[#1e293b] px-2 py-2 text-center"
-                  >
-                    {rev.revDate}
-                  </td>
-                  <td colSpan={2} className="border border-[#1e293b] px-2 py-2" />
-                </tr>
-              ))}
+                  {/* Revision History Rows 1-3 */}
+                  {PM_REVISION_ROWS.map((rev) => (
+                    <tr key={rev.revNo} className="bg-white">
+                      <td
+                        colSpan={2}
+                        className="border border-[#1e293b] px-1.5 py-2 text-center font-medium"
+                      >
+                        {rev.revNo}
+                      </td>
+                      <td
+                        colSpan={8}
+                        className="border border-[#1e293b] px-2.5 py-2 leading-snug"
+                      >
+                        {rev.detail}
+                      </td>
+                      <td
+                        colSpan={2}
+                        className="border border-[#1e293b] px-2 py-2 text-center"
+                      >
+                        {rev.revDate}
+                      </td>
+                      <td colSpan={2} className="border border-[#1e293b] px-2 py-2" />
+                    </tr>
+                  ))}
+                </>
+              )}
 
               {/* Checked By / Verified By Footer Row */}
               <tr className="bg-white">

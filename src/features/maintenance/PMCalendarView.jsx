@@ -6,40 +6,22 @@ import {
   Filter,
   Plus,
 } from 'lucide-react';
+import {
+  normalizePmFrequencyKey,
+  projectTaskDatesInMonth,
+} from './pmScheduleRecurrence';
 
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 const CALENDAR_FREQUENCIES = [
   'All',
+  'Daily',
+  'Weekly',
   'Monthly',
   'Quarterly',
   'Half-Yearly',
   'Yearly',
 ];
-
-const EXCLUDED_CALENDAR_FREQUENCIES = new Set(['daily', 'weekly']);
-
-const normalizeFrequencyKey = (value) => {
-  const cleaned = String(value || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+(maintenance|inspection|pm)$/i, '')
-    .replace(/\s+/g, ' ');
-  if (cleaned === 'd' || cleaned === 'daily') return 'daily';
-  if (cleaned === 'w' || cleaned === 'weekly') return 'weekly';
-  if (cleaned === 'm' || cleaned === 'monthly') return 'monthly';
-  if (cleaned === 'q' || cleaned === 'quarterly') return 'quarterly';
-  if (
-    cleaned === 'h' ||
-    cleaned === 'half-yearly' ||
-    cleaned === 'half yearly' ||
-    cleaned === 'halfyearly'
-  ) {
-    return 'half-yearly';
-  }
-  if (cleaned === 'y' || cleaned === 'yearly') return 'yearly';
-  return cleaned;
-};
 
 const getChipStyleForStatus = (status) => {
   const s = String(status || '').trim().toLowerCase();
@@ -145,35 +127,85 @@ const PMCalendarView = ({
     setViewMonth(todayMonth);
   };
 
-  // Filter tasks strictly for the selected month & frequency (excluding Daily & Weekly)
+  // Collect saved occurrences + auto-projected next-cycle occurrences for the selected month
+  // across ALL 6 frequencies (never duplicating already-saved API records)
   const tasksInSelectedMonth = useMemo(() => {
     const targetFreqKey =
-      frequencyFilter === 'All' ? '' : normalizeFrequencyKey(frequencyFilter);
+      frequencyFilter === 'All' ? '' : normalizePmFrequencyKey(frequencyFilter);
 
-    return (pmTasks || []).filter((task) => {
-      const taskFreqKey = normalizeFrequencyKey(task.frequency);
-      if (EXCLUDED_CALENDAR_FREQUENCIES.has(taskFreqKey)) {
-        return false;
-      }
-      const effectiveDate = task.startDate || task.scheduledDate;
-      const parts = parseTaskDateParts(effectiveDate);
-      if (!parts) return false;
-      if (parts.year !== viewYear || parts.monthIndex !== viewMonth) {
-        return false;
-      }
+    const eligibleTasks = (pmTasks || []).filter((task) => {
+      const taskFreqKey = normalizePmFrequencyKey(task.frequency);
       if (targetFreqKey && taskFreqKey !== targetFreqKey) {
         return false;
       }
       return true;
     });
+
+    const actualItems = [];
+    const savedMonthKeys = new Set();
+    const savedExactDateKeys = new Set();
+
+    // Pass 1: Actual saved API records whose scheduled start date falls in this month
+    eligibleTasks.forEach((task) => {
+      const effectiveDate = task.startDate || task.scheduledDate;
+      const parts = parseTaskDateParts(effectiveDate);
+      if (!parts) return;
+      if (parts.year === viewYear && parts.monthIndex === viewMonth) {
+        const freqKey = normalizePmFrequencyKey(task.frequency);
+        const subId = task.subMachineId ?? task.sub_machine_id ?? '';
+        const monthKey = `${String(task.machineId || '').trim()}|${String(subId)}|${freqKey}`;
+        const exactIso = `${parts.year}-${String(parts.monthIndex + 1).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+        savedMonthKeys.add(monthKey);
+        savedExactDateKeys.add(`${monthKey}|${exactIso}`);
+        actualItems.push({
+          ...task,
+          _calendarDay: parts.day,
+          _calendarIsoDate: exactIso,
+          _isProjected: false,
+          _occurrenceKey: `actual-${task.source || 'pm'}-${task.pmId}-${exactIso}`,
+        });
+      }
+    });
+
+    // Pass 2: Projected recurring occurrences in this month
+    // - For Daily & Weekly: deduplicate by exact date (so recurring days/weeks within the same month show cleanly)
+    // - For Monthly/Quarterly/Half-Yearly/Yearly: skip if a saved API record already exists in this month
+    const projectedSeenKeys = new Set();
+    const projectedItems = [];
+
+    eligibleTasks.forEach((task) => {
+      const freqKey = normalizePmFrequencyKey(task.frequency);
+      const subId = task.subMachineId ?? task.sub_machine_id ?? '';
+      const monthKey = `${String(task.machineId || '').trim()}|${String(subId)}|${freqKey}`;
+      const isIntraMonthRecurring = freqKey === 'daily' || freqKey === 'weekly';
+      if (!isIntraMonthRecurring && savedMonthKeys.has(monthKey)) return;
+
+      const projectedDates = projectTaskDatesInMonth(task, viewYear, viewMonth);
+      projectedDates.forEach((occ) => {
+        if (!occ.isProjected) return;
+        const projKey = `${monthKey}|${occ.isoDate}`;
+        if (savedExactDateKeys.has(projKey) || projectedSeenKeys.has(projKey)) {
+          return;
+        }
+        projectedSeenKeys.add(projKey);
+        projectedItems.push({
+          ...task,
+          _calendarDay: occ.day,
+          _calendarIsoDate: occ.isoDate,
+          _isProjected: true,
+          _occurrenceKey: `proj-${task.source || 'pm'}-${task.pmId}-${occ.isoDate}`,
+        });
+      });
+    });
+
+    return [...actualItems, ...projectedItems];
   }, [pmTasks, viewYear, viewMonth, frequencyFilter]);
 
   const tasksByDay = useMemo(() => {
     const map = {};
     tasksInSelectedMonth.forEach((task) => {
-      const parts = parseTaskDateParts(task.startDate || task.scheduledDate);
-      if (!parts) return;
-      const key = parts.day;
+      const key = task._calendarDay;
+      if (!key) return;
       if (!map[key]) map[key] = [];
       map[key].push(task);
     });
@@ -353,7 +385,7 @@ const PMCalendarView = ({
                 return (
                   <div
                     key={cell.key}
-                    className="min-h-[112px] rounded-2xl bg-[#f8fafc]/60 border border-[#f1f5f9]"
+                    className="h-[132px] rounded-2xl bg-[#f8fafc]/60 border border-[#f1f5f9]"
                   />
                 );
               }
@@ -361,13 +393,13 @@ const PMCalendarView = ({
               return (
                 <div
                   key={cell.key}
-                  className={`min-h-[112px] rounded-2xl p-2.5 flex flex-col gap-1.5 transition-colors ${
+                  className={`h-[132px] rounded-2xl p-2.5 flex flex-col gap-1.5 overflow-hidden transition-colors ${
                     cell.isToday
                       ? 'bg-[#f8fbff] border-2 border-[#0c1bd6] shadow-[0_4px_14px_rgba(12,27,214,0.08)]'
                       : 'bg-white border border-[#eef2f7] hover:border-[#cbd5e1]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <div className="flex items-center justify-between gap-1 shrink-0">
                     <span
                       className={`text-xs font-extrabold leading-none ${
                         cell.isToday
@@ -384,7 +416,7 @@ const PMCalendarView = ({
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-1 flex-1 overflow-hidden">
+                  <div className="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
                     {cell.tasks.map((task) => {
                       const style = getChipStyleForStatus(task.status);
                       const label = `${task.machineId || task.pmId}${
@@ -392,13 +424,19 @@ const PMCalendarView = ({
                       } • ${task.frequency || 'PM'}`;
                       return (
                         <button
-                          key={`${task.source || 'pm'}-${task.pmId}`}
+                          key={task._occurrenceKey || `${task.source || 'pm'}-${task.pmId}`}
                           type="button"
                           title={`${task.pmId} — ${task.machineId}${
                             task.machineName ? ` (${task.machineName})` : ''
-                          } | ${task.frequency} Maintenance | Status: ${task.status}`}
+                          } | ${task.frequency} Maintenance | Status: ${task.status}${
+                            task._isProjected
+                              ? ` | Next Cycle Projection (${task._calendarIsoDate})`
+                              : ''
+                          }`}
                           onClick={() => onOpenPmChecksheet(task)}
-                          className={`w-full text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${style.chip}`}
+                          className={`w-full shrink-0 text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                            task._isProjected ? 'border-dashed opacity-90' : ''
+                          } ${style.chip}`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`}

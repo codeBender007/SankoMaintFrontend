@@ -115,6 +115,235 @@ export const normalizeInspectionCheckpoint = (raw) => {
   };
 };
 
+const OBS_ROWS_MARKER = '\n__OBS_ROWS__:';
+const ADMIN_META_MARKER = '\n__ADMIN_META__:';
+
+const parseJsonIfString = (val) => {
+  if (typeof val !== 'string') return val;
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+};
+
+export const extractEngineerRemarksAndEmbeddedObs = (rawRemarks) => {
+  const text = String(rawRemarks || '');
+  const markerIdx = text.indexOf('__OBS_ROWS__:');
+  if (markerIdx === -1) {
+    return { cleanRemarks: text, embeddedRows: [] };
+  }
+  const cleanRemarks = text.slice(0, markerIdx).trim();
+  const jsonPart = text.slice(markerIdx + '__OBS_ROWS__:'.length).trim();
+  const parsed = parseJsonIfString(jsonPart);
+  return {
+    cleanRemarks,
+    embeddedRows: Array.isArray(parsed) ? parsed : [],
+  };
+};
+
+export const serializeFlatObservationsToRows = (obsMap = {}) => {
+  if (!obsMap || typeof obsMap !== 'object') return [];
+  const rows = [];
+  for (let rowNum = 1; rowNum <= 20; rowNum += 1) {
+    const nested = obsMap[rowNum] || obsMap[String(rowNum)];
+    const dateVal = String(
+      obsMap[`${rowNum}-date`] ??
+        nested?.obs_date ??
+        nested?.date ??
+        nested?.entry_date ??
+        ''
+    ).trim();
+    const cpNoVal = String(
+      obsMap[`${rowNum}-cpNo`] ??
+        nested?.cp_no ??
+        nested?.cpNo ??
+        ''
+    ).trim();
+    const obsVal = String(
+      obsMap[`${rowNum}-obs`] ??
+        nested?.observation_and_action ??
+        nested?.observation_and_actions ??
+        nested?.observation ??
+        nested?.action ??
+        ''
+    ).trim();
+
+    if (!dateVal && !cpNoVal && !obsVal) continue;
+    rows.push({
+      row: rowNum,
+      obs_date: dateVal || null,
+      cp_no: cpNoVal || null,
+      observation_and_action: obsVal || '',
+    });
+  }
+  return rows;
+};
+
+export const encodeEngineerRemarksWithObservations = (
+  engineerRemarks,
+  obsMap
+) => {
+  const clean = String(engineerRemarks || '').trim();
+  const rows = serializeFlatObservationsToRows(obsMap);
+  if (rows.length === 0) return clean || null;
+  return `${clean}${OBS_ROWS_MARKER}${JSON.stringify(rows)}`;
+};
+
+export const serializeRevisionHistoryRows = (revisions = []) => {
+  if (!Array.isArray(revisions)) return [];
+  const rows = [];
+  revisions.slice(0, 5).forEach((rev, idx) => {
+    if (!rev || typeof rev !== 'object') return;
+    const sNo = String(rev.sNo ?? rev.s_no ?? '').trim();
+    const description = String(rev.description ?? '').trim();
+    const revisionNo = String(rev.revisionNo ?? rev.revision_no ?? '').trim();
+    const revisionDate = String(
+      rev.revisionDate ?? rev.revision_date ?? ''
+    ).trim();
+    if (!sNo && !description && !revisionNo && !revisionDate) return;
+    rows.push({
+      rowIndex: idx,
+      s_no: sNo,
+      description,
+      revision_no: revisionNo,
+      revision_date: revisionDate,
+    });
+  });
+  return rows;
+};
+
+export const encodeAdminRemarksWithTables = (
+  adminRemarks,
+  obsMap,
+  revisions
+) => {
+  const clean = String(adminRemarks || '').trim();
+  const obsRows = serializeFlatObservationsToRows(obsMap);
+  const revRows = serializeRevisionHistoryRows(revisions);
+  if (obsRows.length === 0 && revRows.length === 0) {
+    return clean || null;
+  }
+  const meta = {};
+  if (obsRows.length > 0) meta.observations = obsRows;
+  if (revRows.length > 0) meta.revisions = revRows;
+  return `${clean}${ADMIN_META_MARKER}${JSON.stringify(meta)}`;
+};
+
+export const extractAdminRemarksAndEmbeddedTables = (rawRemarks) => {
+  const text = String(rawRemarks || '');
+  const markerIdx = text.indexOf('__ADMIN_META__:');
+  if (markerIdx === -1) {
+    return { cleanRemarks: text, embeddedObsRows: [], embeddedRevRows: [] };
+  }
+  const cleanRemarks = text.slice(0, markerIdx).trim();
+  const jsonPart = text.slice(markerIdx + '__ADMIN_META__:'.length).trim();
+  const parsed = parseJsonIfString(jsonPart);
+  return {
+    cleanRemarks,
+    embeddedObsRows: Array.isArray(parsed?.observations)
+      ? parsed.observations
+      : [],
+    embeddedRevRows: Array.isArray(parsed?.revisions) ? parsed.revisions : [],
+  };
+};
+
+const hydrateRevisionHistory = (...sources) => {
+  const base = createInitialRevisions();
+  sources.forEach((source) => {
+    const parsed = parseJsonIfString(source);
+    if (!Array.isArray(parsed)) return;
+    parsed.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const targetIdx = Number.isFinite(Number(item.rowIndex))
+        ? Number(item.rowIndex)
+        : idx;
+      if (targetIdx < 0 || targetIdx >= base.length) return;
+      const sNo = String(item.s_no ?? item.sNo ?? '').trim();
+      const description = String(item.description ?? '').trim();
+      const revisionNo = String(
+        item.revision_no ?? item.revisionNo ?? ''
+      ).trim();
+      const revisionDate = String(
+        item.revision_date ?? item.revisionDate ?? ''
+      ).trim();
+      if (sNo || description || revisionNo || revisionDate) {
+        base[targetIdx] = {
+          sNo: sNo || base[targetIdx].sNo,
+          description: description || base[targetIdx].description,
+          revisionNo: revisionNo || base[targetIdx].revisionNo,
+          revisionDate: revisionDate || base[targetIdx].revisionDate,
+        };
+      }
+    });
+  });
+  return base;
+};
+
+const hydrateObservationsSourceIntoFlatMap = (source, targetMap) => {
+  const parsed = parseJsonIfString(source);
+  if (!parsed || typeof parsed !== 'object') return;
+
+  if (Array.isArray(parsed)) {
+    parsed.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const rowNum = Number(item.row ?? item.row_no ?? item.s_no ?? idx + 1);
+      if (!Number.isFinite(rowNum) || rowNum < 1 || rowNum > 20) return;
+      const dateVal = String(
+        item.obs_date ?? item.date ?? item.entry_date ?? ''
+      ).trim();
+      const cpNoVal = String(item.cp_no ?? item.cpNo ?? '').trim();
+      const obsVal = String(
+        item.observation_and_action ??
+          item.observation_and_actions ??
+          item.observation ??
+          item.action ??
+          ''
+      ).trim();
+      if (dateVal) targetMap[`${rowNum}-date`] = dateVal;
+      if (cpNoVal) targetMap[`${rowNum}-cpNo`] = cpNoVal;
+      if (obsVal) targetMap[`${rowNum}-obs`] = obsVal;
+    });
+    return;
+  }
+
+  Object.entries(parsed).forEach(([key, val]) => {
+    // Flat keys: "1-date", "1-cpNo", "1-obs"
+    const flatMatch = String(key).match(/^(\d+)-(date|cpNo|obs)$/);
+    if (flatMatch) {
+      const textVal = String(val ?? '').trim();
+      if (textVal) targetMap[key] = textVal;
+      return;
+    }
+    // Numbered object entries: { "1": { date, cpNo, observation } }
+    const rowNum = Number(key);
+    if (
+      Number.isFinite(rowNum) &&
+      rowNum >= 1 &&
+      rowNum <= 20 &&
+      val &&
+      typeof val === 'object'
+    ) {
+      const dateVal = String(
+        val.obs_date ?? val.date ?? val.entry_date ?? ''
+      ).trim();
+      const cpNoVal = String(val.cp_no ?? val.cpNo ?? '').trim();
+      const obsVal = String(
+        val.observation_and_action ??
+          val.observation_and_actions ??
+          val.observation ??
+          val.action ??
+          ''
+      ).trim();
+      if (dateVal) targetMap[`${rowNum}-date`] = dateVal;
+      if (cpNoVal) targetMap[`${rowNum}-cpNo`] = cpNoVal;
+      if (obsVal) targetMap[`${rowNum}-obs`] = obsVal;
+    }
+  });
+};
+
 // Normalize DailyPMOut (and legacy InspectionOut) into both Schedule row & Checksheet record shapes
 export const normalizeInspectionRecord = (raw) => {
   if (!raw || typeof raw !== 'object') return null;
@@ -187,32 +416,28 @@ export const normalizeInspectionRecord = (raw) => {
   }
 
   const observations = {};
-  let rawObsData = raw.observations_data ?? raw.observations;
-  if (typeof rawObsData === 'string') {
-    try {
-      rawObsData = JSON.parse(rawObsData);
-    } catch {
-      rawObsData = null;
-    }
-  }
-  if (Array.isArray(rawObsData)) {
-    rawObsData.forEach((obs, idx) => {
-      observations[idx + 1] = {
-        date: obs.obs_date || obs.date || '',
-        cpNo: obs.cp_no || obs.cpNo || '',
-        observation: obs.observation_and_action || obs.observation || '',
-      };
-    });
-  } else if (rawObsData && typeof rawObsData === 'object') {
-    Object.entries(rawObsData).forEach(([key, obs]) => {
-      if (!obs || typeof obs !== 'object') return;
-      observations[key] = {
-        date: obs.obs_date || obs.date || '',
-        cpNo: obs.cp_no || obs.cpNo || '',
-        observation: obs.observation_and_action || obs.observation || '',
-      };
-    });
-  }
+  const { cleanRemarks: cleanEngineerRemarks, embeddedRows } =
+    extractEngineerRemarksAndEmbeddedObs(raw.engineer_remarks);
+  const {
+    cleanRemarks: cleanAdminRemarks,
+    embeddedObsRows: adminEmbeddedObsRows,
+    embeddedRevRows: adminEmbeddedRevRows,
+  } = extractAdminRemarksAndEmbeddedTables(raw.admin_remarks);
+
+  hydrateObservationsSourceIntoFlatMap(raw.observations_data, observations);
+  hydrateObservationsSourceIntoFlatMap(raw.observations, observations);
+  hydrateObservationsSourceIntoFlatMap(raw.observation_rows, observations);
+  hydrateObservationsSourceIntoFlatMap(raw.observation_actions, observations);
+  hydrateObservationsSourceIntoFlatMap(raw.remarks_table, observations);
+  hydrateObservationsSourceIntoFlatMap(embeddedRows, observations);
+  hydrateObservationsSourceIntoFlatMap(adminEmbeddedObsRows, observations);
+
+  const revisions = hydrateRevisionHistory(
+    raw.revision_history,
+    raw.revisions,
+    raw.revision_rows,
+    adminEmbeddedRevRows
+  );
 
   const techName =
     raw.assigned_technician_user?.full_name ||
@@ -224,9 +449,32 @@ export const normalizeInspectionRecord = (raw) => {
     raw.created_by_user?.full_name ||
     '';
   const monthYear = raw.month_year || '';
+  const extractIsoYmd = (val) => {
+    if (!val) return '';
+    const match = String(val)
+      .trim()
+      .match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : '';
+  };
+  const createdAtYmd = extractIsoYmd(raw.created_at);
+  const createdAtMatchesMonth =
+    Boolean(createdAtYmd) && (!monthYear || createdAtYmd.startsWith(monthYear));
+
   const startDate =
-    raw.start_date || (monthYear ? `${monthYear}-01` : '');
-  const endDate = raw.end_date || raw.stop_date || '';
+    extractIsoYmd(raw.start_date) ||
+    extractIsoYmd(raw.startDate) ||
+    extractIsoYmd(raw.scheduled_date) ||
+    extractIsoYmd(raw.scheduledDate) ||
+    extractIsoYmd(raw.date_of_insp) ||
+    extractIsoYmd(rawEntriesData?.startDate) ||
+    extractIsoYmd(rawEntriesData?.start_date) ||
+    (createdAtMatchesMonth ? createdAtYmd : '') ||
+    (monthYear ? `${monthYear}-01` : '');
+  const endDate =
+    extractIsoYmd(raw.end_date) ||
+    extractIsoYmd(raw.stop_date) ||
+    extractIsoYmd(rawEntriesData?.endDate) ||
+    '';
 
   return {
     ...raw,
@@ -280,7 +528,7 @@ export const normalizeInspectionRecord = (raw) => {
     performedBy,
     verifiedBy,
     observations,
-    revisions: createInitialRevisions(),
+    revisions,
     preparedBy: raw.prepared_by || '',
     approvedBy: raw.approved_by || raw.approved_by_user?.full_name || '',
     submittedBy:
@@ -290,8 +538,8 @@ export const normalizeInspectionRecord = (raw) => {
     technicianRemarks: raw.technician_remarks || '',
     reviewedBy: raw.reviewed_by_user?.full_name || '',
     reviewedAt: formatDateTimeShort(raw.reviewed_at),
-    engineerRemarks: raw.engineer_remarks || '',
-    adminRemarks: raw.admin_remarks || '',
+    engineerRemarks: cleanEngineerRemarks,
+    adminRemarks: cleanAdminRemarks,
     rejectionReason: raw.rejection_reason || '',
     closedBy:
       raw.closed_by_user?.full_name || raw.approved_by_user?.full_name || '',
@@ -327,22 +575,20 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
     });
   });
 
-  const observations = [];
-  const obsMap = sheet?.observations || {};
-  Object.values(obsMap).forEach((row) => {
-    const text = String(row?.observation || '').trim();
-    if (!text) return;
-    observations.push({
-      obs_date: row?.date || null,
-      cp_no: row?.cpNo || null,
-      observation_and_action: text,
-    });
-  });
+  const observations = serializeFlatObservationsToRows(sheet?.observations || {});
+
+  const preservedStartDate =
+    sheet?.startDate ||
+    sheet?.start_date ||
+    sheet?.scheduledDueDate ||
+    sheet?.inspectionDate ||
+    null;
 
   return {
     prepared_by: sheet?.preparedBy || actorName || null,
     technician_remarks: sheet?.technicianRemarks || null,
     entries_data: {
+      ...(preservedStartDate ? { startDate: preservedStartDate } : {}),
       marks,
       dataValues,
       performedBy,

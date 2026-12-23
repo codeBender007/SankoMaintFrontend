@@ -11,6 +11,10 @@ import { useAuth } from './AuthContext';
 import {
   inspectionApiService,
   buildInspectionFillPayload,
+  encodeEngineerRemarksWithObservations,
+  encodeAdminRemarksWithTables,
+  serializeFlatObservationsToRows,
+  serializeRevisionHistoryRows,
   extractInspectionApiError,
 } from '../features/machines/inspectionApiService';
 
@@ -391,6 +395,14 @@ export const MachineProvider = ({ children }) => {
           month_year: monthYear,
           ...(startDate ? { start_date: startDate } : {}),
           ...(endDate ? { end_date: endDate } : {}),
+          ...(startDate
+            ? {
+                entries_data: {
+                  startDate,
+                  ...(endDate ? { endDate } : {}),
+                },
+              }
+            : {}),
           frequency: schedulePayload.frequency || 'Daily',
           assigned_technician_id:
             schedulePayload.technicianId ?? schedulePayload.assigned_to ?? null,
@@ -484,7 +496,7 @@ export const MachineProvider = ({ children }) => {
     [refreshInspections]
   );
 
-  // PATCH /api/inspections/{inspection_identifier}/fill (Technician saves draft)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/fill (Technician saves draft)
   const saveChecksheetDraft = useCallback(
     async (draftPayload, actor) => {
       const targetId = draftPayload.recordId || draftPayload.scheduleId || draftPayload.taskId;
@@ -500,13 +512,17 @@ export const MachineProvider = ({ children }) => {
         apiPayload
       );
       if (res.inspection) upsertLocalInspection(res.inspection);
+      const freshDetail = await inspectionApiService
+        .fetchInspectionById(targetId)
+        .catch(() => null);
+      if (freshDetail) upsertLocalInspection(freshDetail);
       await refreshInspections();
-      return res.inspection;
+      return freshDetail || res.inspection;
     },
     [upsertLocalInspection, refreshInspections]
   );
 
-  // PATCH /api/inspections/{inspection_identifier}/submit (Technician submits)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/submit (Technician submits)
   const submitMachineChecksheet = useCallback(
     async (payload, actor) => {
       const targetId = payload.recordId || payload.scheduleId || payload.taskId;
@@ -522,15 +538,19 @@ export const MachineProvider = ({ children }) => {
         apiPayload
       );
       if (res.inspection) upsertLocalInspection(res.inspection);
+      const freshDetail = await inspectionApiService
+        .fetchInspectionById(targetId)
+        .catch(() => null);
+      if (freshDetail) upsertLocalInspection(freshDetail);
       await refreshInspections();
-      return res.inspection;
+      return freshDetail || res.inspection;
     },
     [upsertLocalInspection, refreshInspections]
   );
 
-  // PATCH /api/inspections/{inspection_identifier}/review (Engineer reviews & forwards to Admin)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/review (Engineer reviews & forwards to Admin)
   const engineerApproveChecksheet = useCallback(
-    async (recordId, engineerRemarks, actor) => {
+    async (recordId, engineerRemarks, actor, observationsMap = null) => {
       const actorName = actor?.fullName || actor?.name || 'Engineer';
       const initial = actorName
         .split(/\s+/)
@@ -538,28 +558,71 @@ export const MachineProvider = ({ children }) => {
         .join('')
         .toUpperCase()
         .slice(0, 6);
+      const serializedObsRows = serializeFlatObservationsToRows(observationsMap || {});
+      const encodedRemarks = encodeEngineerRemarksWithObservations(
+        engineerRemarks,
+        observationsMap
+      );
       const res = await inspectionApiService.reviewInspectionChecksheet(
         recordId,
         {
-          engineer_remarks: String(engineerRemarks || '').trim() || null,
+          engineer_remarks: encodedRemarks,
           verified_by_initial: initial || null,
+          ...(serializedObsRows.length > 0
+            ? {
+                observations_data: serializedObsRows,
+                observations: serializedObsRows,
+              }
+            : {}),
         }
       );
       if (res.inspection) upsertLocalInspection(res.inspection);
+      const freshDetail = await inspectionApiService
+        .fetchInspectionById(recordId)
+        .catch(() => null);
+      if (freshDetail) upsertLocalInspection(freshDetail);
       await refreshInspections();
-      return res.inspection;
+      return freshDetail || res.inspection;
     },
     [upsertLocalInspection, refreshInspections]
   );
 
-  // PATCH /api/inspections/{inspection_identifier}/close (with /approve fallback) — Admin final approve/close
+  // PATCH /api/pm/daily/{daily_pm_identifier}/close (with /approve fallback) — Admin final approve/close
   const adminApproveChecksheet = useCallback(
-    async (recordId, adminRemarks, actor) => {
+    async (
+      recordId,
+      adminRemarks,
+      actor,
+      observationsMap = null,
+      revisions = null
+    ) => {
+      const baseAdminRemarks =
+        String(adminRemarks || '').trim() ||
+        'Approved and closed by Admin.';
+      const serializedObsRows = serializeFlatObservationsToRows(
+        observationsMap || {}
+      );
+      const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
+      const encodedAdminRemarks = encodeAdminRemarksWithTables(
+        baseAdminRemarks,
+        observationsMap,
+        revisions
+      );
       const payload = {
         approved_by: actor?.fullName || actor?.name || 'Admin',
-        admin_remarks:
-          String(adminRemarks || '').trim() ||
-          'Approved and closed by Admin.',
+        admin_remarks: encodedAdminRemarks || baseAdminRemarks,
+        ...(serializedObsRows.length > 0
+          ? {
+              observations_data: serializedObsRows,
+              observations: serializedObsRows,
+            }
+          : {}),
+        ...(serializedRevRows.length > 0
+          ? {
+              revision_history: serializedRevRows,
+              revisions: serializedRevRows,
+            }
+          : {}),
       };
       let res;
       try {
@@ -578,15 +641,26 @@ export const MachineProvider = ({ children }) => {
         }
       }
       if (res.inspection) upsertLocalInspection(res.inspection);
+      const freshDetail = await inspectionApiService
+        .fetchInspectionById(recordId)
+        .catch(() => null);
+      if (freshDetail) upsertLocalInspection(freshDetail);
       await refreshInspections();
-      return res.inspection;
+      return freshDetail || res.inspection;
     },
     [upsertLocalInspection, refreshInspections]
   );
 
-  // PATCH /api/inspections/{inspection_identifier}/reject (Engineer or Admin rejects Inspection checksheet)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/reject (Engineer or Admin rejects checksheet)
   const rejectInspectionChecksheet = useCallback(
-    async (recordId, rejectedByRole = 'Engineer', remarks = '', actor = null) => {
+    async (
+      recordId,
+      rejectedByRole = 'Engineer',
+      remarks = '',
+      actor = null,
+      observationsMap = null,
+      revisions = null
+    ) => {
       const isAdminReject =
         String(rejectedByRole || '').trim().toLowerCase() === 'admin';
       const actorName = actor?.fullName || actor?.name || rejectedByRole;
@@ -595,18 +669,51 @@ export const MachineProvider = ({ children }) => {
         (isAdminReject
           ? 'Rejected by Admin. Please re-fill and re-submit.'
           : 'Rejected by Engineer. Please re-fill and re-submit.');
+      const serializedObsRows = serializeFlatObservationsToRows(
+        observationsMap || {}
+      );
+      const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
+      const encodedRemarks = isAdminReject
+        ? encodeAdminRemarksWithTables(
+            trimmedRemarks,
+            observationsMap,
+            revisions
+          )
+        : encodeEngineerRemarksWithObservations(
+            trimmedRemarks,
+            observationsMap
+          );
       const payload = {
-        rejection_reason: trimmedRemarks,
-        remarks: trimmedRemarks,
+        rejection_reason: encodedRemarks || trimmedRemarks,
+        remarks: encodedRemarks || trimmedRemarks,
         ...(isAdminReject
-          ? { admin_remarks: trimmedRemarks, approved_by: actorName }
-          : { engineer_remarks: trimmedRemarks }),
+          ? {
+              admin_remarks: encodedRemarks || trimmedRemarks,
+              approved_by: actorName,
+            }
+          : { engineer_remarks: encodedRemarks || trimmedRemarks }),
+        ...(serializedObsRows.length > 0
+          ? {
+              observations_data: serializedObsRows,
+              observations: serializedObsRows,
+            }
+          : {}),
+        ...(isAdminReject && serializedRevRows.length > 0
+          ? {
+              revision_history: serializedRevRows,
+              revisions: serializedRevRows,
+            }
+          : {}),
       };
       const res = await inspectionApiService.rejectInspectionChecksheet(
         recordId,
         payload
       );
       if (res.inspection) upsertLocalInspection(res.inspection);
+      const freshDetail = await inspectionApiService
+        .fetchInspectionById(recordId)
+        .catch(() => null);
+      if (freshDetail) upsertLocalInspection(freshDetail);
       await refreshInspections();
       return res.inspection;
     },
