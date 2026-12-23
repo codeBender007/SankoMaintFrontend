@@ -12,18 +12,6 @@ import {
   buildPmFillPayloadFromSheet,
   extractPmApiError,
 } from '../features/maintenance/pmApiService';
-import {
-  USE_TEMP_LOCAL_PM_STORAGE,
-  loadTempPmItems,
-  createTempPmRecord,
-  updateTempPmRecord,
-  deleteTempPmRecord,
-  fillTempPmRecord,
-  submitTempPmRecord,
-  reviewTempPmRecord,
-  closeTempPmRecord,
-  rejectTempPmRecord,
-} from '../features/maintenance/pmTempStorage';
 
 const MaintenanceContext = createContext(null);
 
@@ -31,12 +19,16 @@ const toCalendarTasks = (checklists) =>
   checklists.map((c) => ({
     pm_id: c.pm_id,
     pmId: c.pmId,
+    createdAt: c.createdAt || 0,
     machineId: c.machineId,
     machineName: c.machineName,
     line: c.line,
     frequency: c.frequency,
     scheduledDate: c.scheduledDate,
+    startDate: c.startDate || c.scheduledDate || '',
     scheduledTime: c.scheduledTime || '10:00',
+    stopDate: c.stopDate || c.endDate || '',
+    endDate: c.endDate || c.stopDate || '',
     engineer: c.assignedEngineer,
     assignedEngineerId: c.assignedEngineerId || null,
     assignedTechnician: c.assignedTechnician,
@@ -131,9 +123,7 @@ export const MaintenanceProvider = ({ children }) => {
       hasPermission('pm.view_calendar') ||
       hasPermission('pm.view_history'));
 
-  const [pmChecklists, setPmChecklists] = useState(() =>
-    USE_TEMP_LOCAL_PM_STORAGE ? loadTempPmItems() : []
-  );
+  const [pmChecklists, setPmChecklists] = useState([]);
   const [isPmLoading, setIsPmLoading] = useState(false);
   const [pmError, setPmError] = useState('');
 
@@ -165,13 +155,6 @@ export const MaintenanceProvider = ({ children }) => {
         setIsPmLoading(false);
         return [];
       }
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const stored = loadTempPmItems();
-        setPmChecklists(stored);
-        setPmError('');
-        setIsPmLoading(false);
-        return stored;
-      }
       setIsPmLoading(true);
       setPmError('');
       try {
@@ -193,7 +176,7 @@ export const MaintenanceProvider = ({ children }) => {
   );
 
   useEffect(() => {
-    if (!canAccessPm || USE_TEMP_LOCAL_PM_STORAGE) return undefined;
+    if (!canAccessPm) return undefined;
     let active = true;
     const load = async () => {
       setIsPmLoading(true);
@@ -245,16 +228,6 @@ export const MaintenanceProvider = ({ children }) => {
   // GET /api/pm/{pm_identifier}
   const fetchPmById = useCallback(
     async (pmIdentifier) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const stored = loadTempPmItems();
-        setPmChecklists(stored);
-        return (
-          stored.find(
-            (c) =>
-              c.pmId === pmIdentifier || String(c.pm_id) === String(pmIdentifier)
-          ) || null
-        );
-      }
       const record = await pmApiService.fetchPmById(pmIdentifier);
       if (record) upsertLocalPm(record);
       return record;
@@ -265,20 +238,22 @@ export const MaintenanceProvider = ({ children }) => {
   // POST /api/pm
   const addPmTask = useCallback(
     async (newTask) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = createTempPmRecord(newTask);
-        setPmChecklists(pmItems);
-        return {
-          ok: true,
-          checklist: record,
-          message: `${record.pmId} (${record.machineId} • ${record.frequency}) scheduled successfully.`,
-        };
-      }
       try {
+        const startDate = String(
+          newTask.startDate || newTask.scheduledDate || ''
+        ).trim();
+        const endDate = String(
+          newTask.stopDate || newTask.endDate || ''
+        ).trim();
         const payload = {
           machine_id: Number(newTask.machineId) || newTask.machineId,
+          ...(newTask.subMachineId
+            ? { sub_machine_id: Number(newTask.subMachineId) || newTask.subMachineId }
+            : {}),
           model: newTask.model || null,
-          date_of_insp: newTask.scheduledDate,
+          date_of_insp: startDate,
+          start_date: startDate,
+          ...(endDate ? { end_date: endDate } : {}),
           start_time: newTask.scheduledTime || '10:00',
           frequency: newTask.frequency || 'Quarterly',
           assigned_technician_id:
@@ -288,7 +263,7 @@ export const MaintenanceProvider = ({ children }) => {
         };
         const res = await pmApiService.createPm(payload);
         if (res.pm) upsertLocalPm(res.pm);
-        void refreshPmChecklists();
+        await refreshPmChecklists();
         return { ok: true, checklist: res.pm, message: res.message };
       } catch (err) {
         return {
@@ -303,18 +278,16 @@ export const MaintenanceProvider = ({ children }) => {
   // PUT /api/pm/{pm_identifier}
   const updatePmTask = useCallback(
     async (pmId, updates) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = updateTempPmRecord(pmId, updates);
-        setPmChecklists(pmItems);
-        return {
-          ok: true,
-          checklist: record,
-          message: `${pmId} updated successfully.`,
-        };
-      }
       try {
+        const startDate = String(
+          updates.startDate || updates.scheduledDate || ''
+        ).trim();
+        const endDate = String(
+          updates.stopDate || updates.endDate || ''
+        ).trim();
         const payload = {
-          date_of_insp: updates.scheduledDate,
+          ...(startDate ? { date_of_insp: startDate, start_date: startDate } : {}),
+          ...(endDate ? { end_date: endDate } : {}),
           start_time: updates.scheduledTime,
           frequency: updates.frequency,
           assigned_technician_id:
@@ -322,7 +295,7 @@ export const MaintenanceProvider = ({ children }) => {
         };
         const res = await pmApiService.updatePmSchedule(pmId, payload);
         if (res.pm) upsertLocalPm(res.pm);
-        void refreshPmChecklists();
+        await refreshPmChecklists();
         return { ok: true, checklist: res.pm, message: res.message };
       } catch (err) {
         return {
@@ -337,11 +310,6 @@ export const MaintenanceProvider = ({ children }) => {
   // DELETE /api/pm/{pm_identifier}
   const deletePmTask = useCallback(
     async (pmId) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { pmItems } = deleteTempPmRecord(pmId);
-        setPmChecklists(pmItems);
-        return { ok: true, message: `${pmId} deleted successfully.` };
-      }
       try {
         const res = await pmApiService.deletePmSchedule(pmId);
         setPmChecklists((prev) =>
@@ -368,18 +336,9 @@ export const MaintenanceProvider = ({ children }) => {
     );
   }, []);
 
-  // PATCH /api/pm/{pm_identifier}/fill (Save Draft)
+  // PATCH / PUT /api/pm/{pm_identifier}/fill (Save Draft)
   const savePmDraft = useCallback(
     async (pmId, sheet, remarks = '') => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = fillTempPmRecord(pmId, sheet, remarks);
-        setPmChecklists(pmItems);
-        return {
-          ok: true,
-          checklist: record,
-          message: 'PM checksheet draft saved.',
-        };
-      }
       try {
         const payload = buildPmFillPayloadFromSheet(sheet, remarks);
         const res = await pmApiService.fillPmChecksheet(pmId, payload);
@@ -396,34 +355,13 @@ export const MaintenanceProvider = ({ children }) => {
     [upsertLocalPm, refreshPmChecklists]
   );
 
-  // PATCH /api/pm/{pm_identifier}/submit (Technician submits for Engineer Review)
+  // PATCH / PUT / POST /api/pm/{pm_identifier}/submit (Technician submits for Engineer Review)
   const submitPmChecklist = useCallback(
     async (pmId, submittedBy, submissionOverride = null) => {
       const target = pmChecklists.find((c) => c.pmId === pmId);
       const sheet = submissionOverride?.pmSheetData || target?.pmSheetData || {};
       const remarks =
         submissionOverride?.finalRemarks ?? target?.finalRemarks ?? '';
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = submitTempPmRecord(pmId, {
-          sheet,
-          remarks,
-          submittedBy,
-          checklistItems: submissionOverride?.checklistItems || [],
-          hasFailures: Boolean(submissionOverride?.hasFailures),
-        });
-        setPmChecklists(pmItems);
-        const failedCount = (record?.checklistItems || []).filter(
-          (i) => i.result === 'Fail'
-        ).length;
-        return {
-          ok: true,
-          status: record?.status || 'Submitted for Engineer Review',
-          hasFailures: Boolean(record?.hasFailures || failedCount > 0),
-          failedCount,
-          checklist: record,
-          message: 'PM checksheet submitted for Engineer review.',
-        };
-      }
       const payload = buildPmFillPayloadFromSheet(
         {
           ...sheet,
@@ -451,7 +389,7 @@ export const MaintenanceProvider = ({ children }) => {
     [pmChecklists, upsertLocalPm, refreshPmChecklists]
   );
 
-  // PATCH /api/pm/{pm_identifier}/review (Engineer reviews & forwards to Admin)
+  // PATCH / PUT / POST /api/pm/{pm_identifier}/review (Engineer reviews & forwards to Admin)
   const engineerReviewPmChecklist = useCallback(
     async (
       pmId,
@@ -460,20 +398,6 @@ export const MaintenanceProvider = ({ children }) => {
       reviewedBy = '',
       model = ''
     ) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = reviewTempPmRecord(pmId, {
-          reviewedBy: reviewedBy || 'Engineer',
-          engineerRemarks,
-          model,
-        });
-        setPmChecklists(pmItems);
-        return {
-          ok: true,
-          status: record?.status || 'Pending Admin Approval',
-          checklist: record,
-          message: 'PM checksheet reviewed and forwarded to Admin.',
-        };
-      }
       try {
         const reviewPayload = {
           verified_by: reviewedBy || null,
@@ -502,21 +426,9 @@ export const MaintenanceProvider = ({ children }) => {
     [upsertLocalPm, refreshPmChecklists]
   );
 
-  // PATCH /api/pm/{pm_identifier}/close (with /approve fallback) — Admin final approval & closure
+  // PATCH / PUT / POST /api/pm/{pm_identifier}/close (with /approve fallback) — Admin final approval & closure
   const adminApproveClosePmChecklist = useCallback(
     async (pmId, adminRemarks = '', closedBy = '') => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = closeTempPmRecord(pmId, {
-          closedBy: closedBy || 'Admin',
-          adminRemarks,
-        });
-        setPmChecklists(pmItems);
-        return {
-          ok: true,
-          checklist: record,
-          message: 'PM checksheet approved and closed.',
-        };
-      }
       const payload = {
         verified_by: closedBy || null,
         admin_remarks:
@@ -547,22 +459,9 @@ export const MaintenanceProvider = ({ children }) => {
     [upsertLocalPm, refreshPmChecklists]
   );
 
-  // PATCH /api/pm/{pm_identifier}/reject (Engineer or Admin rejects PM checksheet)
+  // PATCH / PUT / POST /api/pm/{pm_identifier}/reject (Engineer or Admin rejects PM checksheet)
   const rejectPmChecklist = useCallback(
     async (pmId, rejectedByRole = 'Engineer', remarks = '', rejectedByName = '') => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, pmItems } = rejectTempPmRecord(pmId, {
-          rejectedByRole,
-          reason: remarks,
-        });
-        setPmChecklists(pmItems);
-        return {
-          ok: true,
-          status: record?.status,
-          checklist: record,
-          message: `PM checksheet rejected by ${rejectedByRole}.`,
-        };
-      }
       const isAdminReject =
         String(rejectedByRole || '').trim().toLowerCase() === 'admin';
       const trimmedRemarks =

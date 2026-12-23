@@ -13,18 +13,6 @@ import {
   buildInspectionFillPayload,
   extractInspectionApiError,
 } from '../features/machines/inspectionApiService';
-import {
-  USE_TEMP_LOCAL_PM_STORAGE,
-  loadTempInspectionItems,
-  createTempInspectionRecord,
-  updateTempInspectionRecord,
-  deleteTempInspectionRecord,
-  fillTempInspectionRecord,
-  submitTempInspectionRecord,
-  reviewTempInspectionRecord,
-  closeTempInspectionRecord,
-  rejectTempInspectionRecord,
-} from '../features/maintenance/pmTempStorage';
 
 const MachineContext = createContext(null);
 
@@ -52,9 +40,7 @@ export const MachineProvider = ({ children }) => {
   const [machinesError, setMachinesError] = useState('');
 
   // Live API-backed Inspection state (zero localStorage, zero mock JSON)
-  const [inspections, setInspections] = useState(() =>
-    USE_TEMP_LOCAL_PM_STORAGE ? loadTempInspectionItems() : []
-  );
+  const [inspections, setInspections] = useState([]);
   const [inspectionCheckpoints, setInspectionCheckpoints] = useState([]);
   const [isInspectionsLoading, setIsInspectionsLoading] = useState(false);
   const [inspectionsError, setInspectionsError] = useState('');
@@ -119,14 +105,6 @@ export const MachineProvider = ({ children }) => {
         setInspectionsError('');
         setIsInspectionsLoading(false);
         return [];
-      }
-
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const stored = loadTempInspectionItems();
-        setInspections(stored);
-        setInspectionsError('');
-        setIsInspectionsLoading(false);
-        return stored;
       }
 
       setIsInspectionsLoading(true);
@@ -206,7 +184,7 @@ export const MachineProvider = ({ children }) => {
   }, [isAuthenticated, canViewMachines]);
 
   useEffect(() => {
-    if (!canAccessInspections || USE_TEMP_LOCAL_PM_STORAGE) {
+    if (!canAccessInspections) {
       return undefined;
     }
 
@@ -379,18 +357,6 @@ export const MachineProvider = ({ children }) => {
   // GET /api/inspections/{inspection_identifier}
   const fetchInspectionById = useCallback(
     async (inspectionIdentifier) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const stored = loadTempInspectionItems();
-        setInspections(stored);
-        return (
-          stored.find(
-            (r) =>
-              r.recordId === inspectionIdentifier ||
-              r.scheduleId === inspectionIdentifier ||
-              String(r.inspection_id) === String(inspectionIdentifier)
-          ) || null
-        );
-      }
       const record = await inspectionApiService.fetchInspectionById(
         inspectionIdentifier
       );
@@ -400,26 +366,31 @@ export const MachineProvider = ({ children }) => {
     [upsertLocalInspection]
   );
 
-  // POST /api/inspections (Admin / Engineer creates inspection schedule)
+  // POST /api/pm/daily (Admin / Engineer creates Daily/Weekly/Monthly PM schedule)
   const addInspectionSchedule = useCallback(
     async (schedulePayload) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } =
-          createTempInspectionRecord(schedulePayload);
-        setInspections(inspectionItems);
-        return {
-          ok: true,
-          schedule: record,
-          message: `${record.scheduleId} (${record.machineId} • ${record.frequency}) scheduled successfully.`,
-        };
-      }
       try {
+        const startDate = String(
+          schedulePayload.startDate || schedulePayload.scheduledDate || ''
+        ).trim();
+        const endDate = String(
+          schedulePayload.stopDate || schedulePayload.endDate || ''
+        ).trim();
         const monthYear = String(
-          schedulePayload.monthYear || schedulePayload.startDate || ''
+          schedulePayload.monthYear || startDate || ''
         ).slice(0, 7);
         const payload = {
           machine_id: Number(schedulePayload.machineId) || schedulePayload.machineId,
+          ...(schedulePayload.subMachineId
+            ? {
+                sub_machine_id:
+                  Number(schedulePayload.subMachineId) ||
+                  schedulePayload.subMachineId,
+              }
+            : {}),
           month_year: monthYear,
+          ...(startDate ? { start_date: startDate } : {}),
+          ...(endDate ? { end_date: endDate } : {}),
           frequency: schedulePayload.frequency || 'Daily',
           assigned_technician_id:
             schedulePayload.technicianId ?? schedulePayload.assigned_to ?? null,
@@ -427,7 +398,7 @@ export const MachineProvider = ({ children }) => {
         };
         const res = await inspectionApiService.createInspection(payload);
         if (res.inspection) upsertLocalInspection(res.inspection);
-        void refreshInspections();
+        await refreshInspections();
         return { ok: true, schedule: res.inspection, message: res.message };
       } catch (err) {
         return {
@@ -442,30 +413,25 @@ export const MachineProvider = ({ children }) => {
     [upsertLocalInspection, refreshInspections]
   );
 
-  // PUT /api/inspections/{inspection_identifier}
+  // PUT /api/pm/daily/{daily_pm_identifier}
   const updateInspectionSchedule = useCallback(
     async (scheduleId, updates) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } = updateTempInspectionRecord(
-          scheduleId,
-          updates
-        );
-        setInspections(inspectionItems);
-        return {
-          ok: true,
-          schedule: record,
-          message: `${scheduleId} updated successfully.`,
-        };
-      }
       try {
-        const monthYear = updates.monthYear || updates.startDate
-          ? String(updates.monthYear || updates.startDate).slice(0, 7)
-          : undefined;
+        const startDate = String(
+          updates.startDate || updates.scheduledDate || ''
+        ).trim();
+        const endDate = String(updates.stopDate || updates.endDate || '').trim();
+        const monthYear =
+          updates.monthYear || startDate
+            ? String(updates.monthYear || startDate).slice(0, 7)
+            : undefined;
         const payload = {
           machine_id: updates.machineId
             ? Number(updates.machineId) || updates.machineId
             : undefined,
           month_year: monthYear,
+          ...(startDate ? { start_date: startDate } : {}),
+          ...(endDate ? { end_date: endDate } : {}),
           frequency: updates.frequency,
           assigned_technician_id:
             updates.technicianId ?? updates.assigned_to ?? null,
@@ -476,7 +442,7 @@ export const MachineProvider = ({ children }) => {
           payload
         );
         if (res.inspection) upsertLocalInspection(res.inspection);
-        void refreshInspections();
+        await refreshInspections();
         return { ok: true, schedule: res.inspection, message: res.message };
       } catch (err) {
         return {
@@ -494,11 +460,6 @@ export const MachineProvider = ({ children }) => {
   // DELETE /api/inspections/{inspection_identifier}
   const deleteInspectionSchedule = useCallback(
     async (scheduleId) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { inspectionItems } = deleteTempInspectionRecord(scheduleId);
-        setInspections(inspectionItems);
-        return { ok: true, message: `${scheduleId} deleted successfully.` };
-      }
       try {
         const res = await inspectionApiService.deleteInspectionSchedule(scheduleId);
         setInspections((prev) =>
@@ -530,15 +491,6 @@ export const MachineProvider = ({ children }) => {
       if (!targetId) {
         throw new Error('No inspection schedule ID found to save draft.');
       }
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } = fillTempInspectionRecord(
-          targetId,
-          draftPayload,
-          actor?.fullName || actor?.name || ''
-        );
-        setInspections(inspectionItems);
-        return record;
-      }
       const apiPayload = buildInspectionFillPayload(
         draftPayload,
         actor?.fullName || actor?.name || ''
@@ -561,15 +513,6 @@ export const MachineProvider = ({ children }) => {
       if (!targetId) {
         throw new Error('No inspection schedule ID found to submit.');
       }
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } = submitTempInspectionRecord(
-          targetId,
-          payload,
-          actor?.fullName || actor?.name || ''
-        );
-        setInspections(inspectionItems);
-        return record;
-      }
       const apiPayload = buildInspectionFillPayload(
         payload,
         actor?.fullName || actor?.name || ''
@@ -589,15 +532,6 @@ export const MachineProvider = ({ children }) => {
   const engineerApproveChecksheet = useCallback(
     async (recordId, engineerRemarks, actor) => {
       const actorName = actor?.fullName || actor?.name || 'Engineer';
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } = reviewTempInspectionRecord(
-          recordId,
-          engineerRemarks,
-          actorName
-        );
-        setInspections(inspectionItems);
-        return record;
-      }
       const initial = actorName
         .split(/\s+/)
         .map((w) => w[0])
@@ -621,15 +555,6 @@ export const MachineProvider = ({ children }) => {
   // PATCH /api/inspections/{inspection_identifier}/close (with /approve fallback) — Admin final approve/close
   const adminApproveChecksheet = useCallback(
     async (recordId, adminRemarks, actor) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } = closeTempInspectionRecord(
-          recordId,
-          adminRemarks,
-          actor?.fullName || actor?.name || 'Admin'
-        );
-        setInspections(inspectionItems);
-        return record;
-      }
       const payload = {
         approved_by: actor?.fullName || actor?.name || 'Admin',
         admin_remarks:
@@ -662,15 +587,6 @@ export const MachineProvider = ({ children }) => {
   // PATCH /api/inspections/{inspection_identifier}/reject (Engineer or Admin rejects Inspection checksheet)
   const rejectInspectionChecksheet = useCallback(
     async (recordId, rejectedByRole = 'Engineer', remarks = '', actor = null) => {
-      if (USE_TEMP_LOCAL_PM_STORAGE) {
-        const { record, inspectionItems } = rejectTempInspectionRecord(
-          recordId,
-          rejectedByRole,
-          remarks
-        );
-        setInspections(inspectionItems);
-        return record;
-      }
       const isAdminReject =
         String(rejectedByRole || '').trim().toLowerCase() === 'admin';
       const actorName = actor?.fullName || actor?.name || rejectedByRole;

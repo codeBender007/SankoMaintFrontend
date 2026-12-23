@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
-  ClipboardCheck,
-  Edit3,
   Loader2,
   Plus,
   RefreshCw,
@@ -51,6 +49,38 @@ const normalizeFrequencyKey = (value) => {
   return cleaned;
 };
 
+const getChipStyleForStatus = (status) => {
+  const s = String(status || '').trim().toLowerCase();
+  if (s === 'closed' || s === 'completed') {
+    return {
+      chip: 'bg-[#e8f8ef] hover:bg-[#d1f2df] text-[#15803d] border-[#bbf7d0]',
+      dot: 'bg-[#16a34a]',
+    };
+  }
+  if (
+    s.includes('fail') ||
+    s.includes('reject') ||
+    s.includes('rework') ||
+    s.includes('admin') ||
+    s === 'engineer approved'
+  ) {
+    return {
+      chip: 'bg-[#feeceb] hover:bg-[#fdd8d5] text-[#b91c1c] border-[#fecaca]',
+      dot: 'bg-[#dc2626]',
+    };
+  }
+  if (s === 'in progress' || s === 'draft' || s.includes('submitted')) {
+    return {
+      chip: 'bg-[#fff4e5] hover:bg-[#ffe8cc] text-[#c2410c] border-[#fed7aa]',
+      dot: 'bg-[#ea580c]',
+    };
+  }
+  return {
+    chip: 'bg-[#eef4ff] hover:bg-[#dce8ff] text-[#0c1bd6] border-[#c7d9ff]',
+    dot: 'bg-[#0c1bd6]',
+  };
+};
+
 const PMScheduleManagerModal = ({
   inline = false,
   isOpen,
@@ -61,7 +91,6 @@ const PMScheduleManagerModal = ({
   onRefresh,
   canSchedulePm,
   onOpenAddPm,
-  onEditPmTask,
   onDeletePmTask,
   onOpenPmChecksheet,
 }) => {
@@ -87,9 +116,11 @@ const PMScheduleManagerModal = ({
           task.pmId,
           task.machineId,
           task.machineName,
-          task.assignedTechnician,
-          task.engineer,
           task.frequency,
+          task.startDate,
+          task.scheduledDate,
+          task.stopDate,
+          task.endDate,
         ]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q));
@@ -97,8 +128,101 @@ const PMScheduleManagerModal = ({
     });
   }, [pmTasks, frequencyFilter, statusFilter, searchQuery]);
 
+  // Group filtered schedules by machine into ONE row per machine (newest-first by latest createdAt)
+  const groupedMachineRows = useMemo(() => {
+    const groupMap = new Map();
+
+    filteredSchedules.forEach((task) => {
+      const machineKey = String(
+        task.machineId || task.machineName || task.pmId || ''
+      )
+        .trim()
+        .toLowerCase();
+      if (!machineKey) return;
+
+      const createdTs = Number(task.createdAt || task.pm_id || task.daily_pm_id || 0) || 0;
+      const freqKey = normalizeFrequencyKey(task.frequency);
+
+      if (!groupMap.has(machineKey)) {
+        groupMap.set(machineKey, {
+          machineKey,
+          machineId: task.machineId || '',
+          machineName: task.machineName || '',
+          line: task.line || '',
+          latestCreatedAt: createdTs,
+          tasks: [],
+          byFrequency: {
+            daily: [],
+            weekly: [],
+            monthly: [],
+            quarterly: [],
+            'half-yearly': [],
+            yearly: [],
+          },
+        });
+      }
+
+      const group = groupMap.get(machineKey);
+      group.tasks.push(task);
+      if (createdTs > group.latestCreatedAt) {
+        group.latestCreatedAt = createdTs;
+      }
+      if (!group.machineName && task.machineName) {
+        group.machineName = task.machineName;
+      }
+      if (!group.line && task.line) {
+        group.line = task.line;
+      }
+      if (group.byFrequency[freqKey]) {
+        group.byFrequency[freqKey].push(task);
+      }
+    });
+
+    return Array.from(groupMap.values())
+      .map((group) => {
+        const sortedTasks = [...group.tasks].sort(
+          (a, b) => (Number(b.createdAt || 0) || 0) - (Number(a.createdAt || 0) || 0)
+        );
+        const startDates = sortedTasks
+          .map((t) => String(t.startDate || t.scheduledDate || '').trim())
+          .filter(Boolean)
+          .sort();
+        const stopDates = sortedTasks
+          .map((t) => String(t.stopDate || t.endDate || '').trim())
+          .filter(Boolean)
+          .sort();
+
+        const startDateDisplay =
+          startDates.length > 0 ? startDates[0] : '-';
+        const stopDateDisplay =
+          stopDates.length > 0 ? stopDates[stopDates.length - 1] : '-';
+
+        const uniqueStatuses = Array.from(
+          new Set(sortedTasks.map((t) => t.status).filter(Boolean))
+        );
+
+        const sortedByFrequency = {};
+        Object.entries(group.byFrequency).forEach(([k, list]) => {
+          sortedByFrequency[k] = [...list].sort(
+            (a, b) => (Number(b.createdAt || 0) || 0) - (Number(a.createdAt || 0) || 0)
+          );
+        });
+
+        return {
+          ...group,
+          tasks: sortedTasks,
+          byFrequency: sortedByFrequency,
+          startDateDisplay,
+          stopDateDisplay,
+          statuses: uniqueStatuses,
+          latestStatus: sortedTasks[0]?.status || 'Scheduled',
+        };
+      })
+      .sort((a, b) => b.latestCreatedAt - a.latestCreatedAt);
+  }, [filteredSchedules]);
+
   const pagination = usePagination(
-    filteredSchedules,
+    groupedMachineRows,
     8,
     `${searchQuery}|${frequencyFilter}|${statusFilter}`
   );
@@ -131,7 +255,7 @@ const PMScheduleManagerModal = ({
           <SearchInput
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by PM ID, Machine, or Assigned Technician..."
+            placeholder="Search by Machine ID, Machine Name, PM ID, or Frequency..."
           />
         </div>
 
@@ -210,109 +334,125 @@ const PMScheduleManagerModal = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
-                <th className="py-3 px-4 whitespace-nowrap">PM ID</th>
                 <th className="py-3 px-4 whitespace-nowrap">Machine</th>
-                <th className="py-3 px-4 whitespace-nowrap">Assigned Technician</th>
-                <th className="py-3 px-4 whitespace-nowrap">Frequency</th>
-                <th className="py-3 px-4 whitespace-nowrap">Scheduled Date &amp; Time</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Daily</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Weekly</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Monthly</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Quarterly</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Half-Yearly</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Yearly</th>
+                <th className="py-3 px-4 whitespace-nowrap">Start Date</th>
+                <th className="py-3 px-4 whitespace-nowrap">Stop Date</th>
                 <th className="py-3 px-4 whitespace-nowrap">Status</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
-              {pagination.paginatedItems.map((task) => {
-                const canEditTask =
-                  canSchedulePm &&
-                  (task.status === 'Scheduled' ||
-                    task.status === 'In Progress' ||
-                    task.status === 'Draft');
-
-                return (
-                  <tr key={task.pmId} className="hover:bg-[#f8fafc] transition-colors">
-                    <td className="py-3 px-4 font-bold text-[#0f172a] whitespace-nowrap">
-                      {task.pmId}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <p className="font-bold text-[#0c1bd6]">{task.machineId}</p>
-                      <p className="text-[11px] text-[#64748b]">{task.machineName}</p>
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <p className="font-semibold text-[#0f172a]">
-                        {task.assignedTechnician &&
-                          task.assignedTechnician !== 'Unassigned'
-                          ? task.assignedTechnician
-                          : 'All Technicians'}
-                      </p>
-                      {task.assignedTechnicianCode && (
-                        <p className="text-[11px] text-[#64748b]">
-                          {task.assignedTechnicianCode}
-                        </p>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <StatusBadge
-                        status={task.frequency}
-                        variant="blue"
-                        className="px-2.5 py-0.5 text-xs"
-                      />
-                    </td>
-                    <td className="py-3 px-4 text-[#475569] font-medium whitespace-nowrap">
-                      {task.scheduledDate}
-                      {task.scheduledTime ? ` • ${task.scheduledTime}` : ''}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <StatusBadge
-                        status={task.status}
-                        variant={CHECKLIST_STATUS_VARIANTS[task.status] || 'blue'}
-                        showDot
-                        className="px-2.5 py-0.5 text-xs"
-                      />
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                      {canEditTask && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!inline) handleClose();
-                              onEditPmTask(task);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
-                          {onDeletePmTask && (
-                            <button
-                              type="button"
-                              onClick={() => onDeletePmTask(task)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Delete</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!inline) handleClose();
-                          onOpenPmChecksheet(task);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
+              {pagination.paginatedItems.map((group) => (
+                <tr key={group.machineKey} className="hover:bg-[#f8fafc] transition-colors align-top">
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <p className="font-bold text-[#0c1bd6]">{group.machineId || '-'}</p>
+                    <p className="text-[11px] text-[#64748b]">{group.machineName}</p>
+                    {group.tasks.length > 1 && (
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[10px] font-bold">
+                        {group.tasks.length} schedules
+                      </span>
+                    )}
+                  </td>
+                  {PM_FREQUENCIES.map((freqCol) => {
+                    const freqKey = normalizeFrequencyKey(freqCol);
+                    const freqTasks = group.byFrequency[freqKey] || [];
+                    return (
+                      <td
+                        key={freqCol}
+                        className="py-3 px-2.5 text-center whitespace-nowrap"
                       >
-                        <ClipboardCheck className="w-3.5 h-3.5" />
-                        <span>Checksheet</span>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+                        {freqTasks.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1.5">
+                            {freqTasks.map((task) => {
+                              const chipStyle = getChipStyleForStatus(task.status);
+                              const canDeleteTask =
+                                canSchedulePm &&
+                                Boolean(onDeletePmTask) &&
+                                (task.status === 'Scheduled' ||
+                                  task.status === 'In Progress' ||
+                                  task.status === 'Draft');
+                              const taskDate =
+                                task.startDate || task.scheduledDate || '';
+                              const taskStop =
+                                task.stopDate || task.endDate || '';
+                              return (
+                                <div
+                                  key={task.pmId}
+                                  className="inline-flex items-center gap-1"
+                                >
+                                  <button
+                                    type="button"
+                                    title={`Open ${freqCol} Maintenance checksheet (${task.pmId} • ${taskDate}${
+                                      taskStop ? ` to ${taskStop}` : ''
+                                    } • ${task.status})`}
+                                    onClick={() => {
+                                      if (!inline) handleClose();
+                                      onOpenPmChecksheet(task);
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${chipStyle.chip}`}
+                                  >
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${chipStyle.dot}`}
+                                    />
+                                    <span>
+                                      {task.pmId}
+                                      {taskDate ? ` • ${taskDate}` : ''}
+                                    </span>
+                                  </button>
+                                  {canDeleteTask && (
+                                    <button
+                                      type="button"
+                                      aria-label={`Delete schedule ${task.pmId}`}
+                                      title={`Delete ${task.pmId}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onDeletePmTask(task);
+                                      }}
+                                      className="p-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-[#cbd5e1] font-bold">-</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="py-3 px-4 text-[#475569] font-medium whitespace-nowrap">
+                    {group.startDateDisplay}
+                  </td>
+                  <td className="py-3 px-4 text-[#475569] font-medium whitespace-nowrap">
+                    {group.stopDateDisplay}
+                  </td>
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <div className="flex flex-col items-start gap-1">
+                      {group.statuses.map((st) => (
+                        <StatusBadge
+                          key={st}
+                          status={st}
+                          variant={CHECKLIST_STATUS_VARIANTS[st] || 'blue'}
+                          showDot
+                          className="px-2.5 py-0.5 text-xs"
+                        />
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
 
-              {isLoading && filteredSchedules.length === 0 && (
+              {isLoading && groupedMachineRows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
+                  <td colSpan={10} className="py-10 text-center text-sm text-[#64748b]">
                     <span className="inline-flex items-center gap-2 font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                       Loading PM schedules from server...
@@ -321,10 +461,10 @@ const PMScheduleManagerModal = ({
                 </tr>
               )}
 
-              {!isLoading && filteredSchedules.length === 0 && (
+              {!isLoading && groupedMachineRows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={10}
                     className="py-10 text-center text-sm text-[#64748b]"
                   >
                     <CalendarClock className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />
@@ -340,7 +480,7 @@ const PMScheduleManagerModal = ({
           </table>
         </div>
 
-        {filteredSchedules.length > 0 && (
+        {groupedMachineRows.length > 0 && (
           <TablePagination
             currentPage={pagination.currentPage}
             totalPages={pagination.totalPages}
@@ -348,7 +488,7 @@ const PMScheduleManagerModal = ({
             startItem={pagination.startItem}
             endItem={pagination.endItem}
             onPageChange={pagination.setCurrentPage}
-            itemLabel="schedules"
+            itemLabel="machines"
           />
         )}
       </div>

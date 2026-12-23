@@ -1,5 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react';
 import sankoLogo from '../../assets/images/login-logo.png';
+import {
+  useMachineCascadeFilters,
+  getMachineSrNo,
+} from '../machines/useMachineCascadeFilters';
 
 const splitDateTimeLocal = (val) => {
   if (!val) return { datePart: '', timePart: '' };
@@ -147,6 +151,33 @@ const BreakdownCallSlip = ({
   const isEngineerStep = mode === 'engineer_update';
   const isProdSignoffStep = mode === 'prod_signoff';
 
+  const initialMatchedMachine = value.machineId
+    ? machines.find((m) => String(m.id) === String(value.machineId)) || null
+    : null;
+
+  const {
+    filter1MainMachine,
+    setFilter1MainMachine,
+    filter2MachineId,
+    setFilter2MachineId,
+    filter3SubMachineId,
+    setFilter3SubMachineId,
+    mainGroupFilterOptions,
+    machinesForFilter1,
+    matchingAuxiliaryMachines,
+    selectedFilter2Machine,
+    isImmSelected,
+    isFilter1Loading,
+    isSubLoading,
+  } = useMachineCascadeFilters({
+    initialMainMachine:
+      initialMatchedMachine?.equipmentType ||
+      initialMatchedMachine?.MainMachine ||
+      '',
+    initialMachineId: value.machineId ? String(value.machineId) : '',
+    enabled: editable.machine,
+  });
+
   const handleFieldChange = (field, nextVal) => {
     if (typeof onChange !== 'function') return;
     onChange({
@@ -155,26 +186,80 @@ const BreakdownCallSlip = ({
     });
   };
 
-  const handleMachineSelect = (selectedMachineId) => {
+  const handleFilter1Change = (nextMainMachine) => {
+    setFilter1MainMachine(nextMainMachine);
+    setFilter2MachineId('');
+    setFilter3SubMachineId('');
     if (typeof onChange !== 'function') return;
-    const matched = machines.find(
-      (m) => String(m.id) === String(selectedMachineId)
-    );
+    onChange({
+      ...value,
+      machineId: '',
+      machineName: '',
+      machineNameNo: '',
+      subMachineId: null,
+      auxiliaryMachineName: '',
+    });
+  };
+
+  const handleFilter2Change = (selectedMachineId) => {
+    setFilter2MachineId(selectedMachineId);
+    setFilter3SubMachineId('');
+    if (typeof onChange !== 'function') return;
+    const matched =
+      machinesForFilter1.find((m) => String(m.id) === String(selectedMachineId)) ||
+      machines.find((m) => String(m.id) === String(selectedMachineId)) ||
+      null;
     if (matched) {
-      const srSuffix = matched.machineSrNo
-        ? ` (SR No: ${matched.machineSrNo})`
-        : '';
+      const srNo = getMachineSrNo(matched);
+      const srSuffix = srNo ? ` (SR No: ${srNo})` : '';
       onChange({
         ...value,
         machineId: matched.id,
         machineName: matched.name,
         machineNameNo: `${matched.id} — ${matched.name}${srSuffix}`,
+        subMachineId: null,
+        auxiliaryMachineName: '',
       });
     } else {
       onChange({
         ...value,
         machineId: selectedMachineId,
+        machineName: '',
         machineNameNo: selectedMachineId,
+        subMachineId: null,
+        auxiliaryMachineName: '',
+      });
+    }
+  };
+
+  const handleFilter3Change = (selectedAuxKey) => {
+    setFilter3SubMachineId(selectedAuxKey);
+    if (typeof onChange !== 'function' || !selectedFilter2Machine) return;
+    const primarySrNo = getMachineSrNo(selectedFilter2Machine);
+    const primarySrSuffix = primarySrNo ? ` (SR No: ${primarySrNo})` : '';
+    const matchedAux =
+      matchingAuxiliaryMachines.find((a) => a.filterKey === selectedAuxKey) ||
+      null;
+
+    if (matchedAux) {
+      onChange({
+        ...value,
+        machineId: selectedFilter2Machine.id,
+        machineName: selectedFilter2Machine.name,
+        machineNameNo: `${selectedFilter2Machine.id} — ${selectedFilter2Machine.name}${primarySrSuffix} / ${matchedAux.name}`,
+        subMachineId: matchedAux.isSubMachine
+          ? (matchedAux.subMachineId ?? matchedAux.id)
+          : null,
+        auxiliaryMachineName: matchedAux.name || '',
+      });
+    } else {
+      onChange({
+        ...value,
+        machineId: selectedFilter2Machine.id,
+        machineName: selectedFilter2Machine.name,
+        machineNameNo: `${selectedFilter2Machine.id} — ${selectedFilter2Machine.name}${primarySrSuffix}`,
+        subMachineId: null,
+        auxiliaryMachineName: '',
       });
     }
   };
@@ -317,25 +402,99 @@ const BreakdownCallSlip = ({
           <label className="px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-black sm:border-r border-black shrink-0 bg-[#f8fafc] print:bg-white">
             MACHINE NAME OR MOULD NAME / No :
           </label>
-          <div className="flex-1 px-2.5 py-1.5 flex items-center gap-2">
+          <div className="flex-1 px-2.5 py-1.5 flex flex-wrap items-center gap-2">
             {editable.machine ? (
-              machines.length > 0 ? (
-                <select
-                  required
-                  value={String(value.machineId || '')}
-                  onChange={(e) => handleMachineSelect(e.target.value)}
-                  className="w-full h-8 px-2 bg-transparent hover:bg-[#f8fafc] focus:bg-[#eef4ff]/60 text-xs font-bold text-black focus:outline-none cursor-pointer"
-                >
-                  <option value="" disabled>
-                    Select Machine
-                  </option>
-                  {machines.map((m) => (
-                    <option key={m.id} value={String(m.id)}>
-                      {m.id} — {m.name}
-                      {m.machineSrNo ? ` (SR No: ${m.machineSrNo})` : ''}
-                    </option>
-                  ))}
-                </select>
+              mainGroupFilterOptions.length > 0 || machines.length > 0 ? (
+                <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-2">
+                  {/* 1st Filter: Select Main Machine */}
+                  <select
+                    required
+                    value={filter1MainMachine}
+                    onChange={(e) => handleFilter1Change(e.target.value)}
+                    aria-label="Main Machine"
+                    className="h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+                  >
+                    <option value="">Select Main Machine</option>
+                    {mainGroupFilterOptions.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* 2nd Filter: Machine in Selected Main Machine Group */}
+                  <select
+                    required
+                    value={filter2MachineId}
+                    onChange={(e) => handleFilter2Change(e.target.value)}
+                    disabled={!filter1MainMachine || isFilter1Loading}
+                    aria-label="Machine"
+                    className="h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {!filter1MainMachine ? (
+                      <option value="">Select Main Machine First</option>
+                    ) : isFilter1Loading ? (
+                      <option value="">Loading machines...</option>
+                    ) : (
+                      <>
+                        <option value="">
+                          {isImmSelected
+                            ? `Select Injection Moulding Machine (${machinesForFilter1.length})`
+                            : `Select Machine (${machinesForFilter1.length})`}
+                        </option>
+                        {machinesForFilter1.map((machine) => {
+                          const srNo = getMachineSrNo(machine);
+                          return (
+                            <option key={machine.id} value={String(machine.id)}>
+                              {machine.name}
+                              {srNo ? ` (SR No: ${srNo})` : ''}
+                            </option>
+                          );
+                        })}
+                      </>
+                    )}
+                  </select>
+
+                  {/* 3rd Filter: Auxiliary Machine matching SR No (Injection Moulding only) */}
+                  <select
+                    value={filter3SubMachineId}
+                    onChange={(e) => handleFilter3Change(e.target.value)}
+                    disabled={
+                      !isImmSelected ||
+                      !selectedFilter2Machine ||
+                      isSubLoading ||
+                      matchingAuxiliaryMachines.length === 0
+                    }
+                    aria-label="Auxiliary Machine"
+                    className="h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {filter1MainMachine && !isImmSelected ? (
+                      <option value="">Not Applicable</option>
+                    ) : !isImmSelected || !selectedFilter2Machine ? (
+                      <option value="">Auxiliary Machine</option>
+                    ) : isSubLoading ? (
+                      <option value="">Loading auxiliary machines...</option>
+                    ) : matchingAuxiliaryMachines.length === 0 ? (
+                      <option value="">No matching auxiliary machines</option>
+                    ) : (
+                      <>
+                        <option value="">
+                          Select Auxiliary Machine (
+                          {matchingAuxiliaryMachines.length} matching SR No:{' '}
+                          {getMachineSrNo(selectedFilter2Machine)})
+                        </option>
+                        {matchingAuxiliaryMachines.map((item) => (
+                          <option key={item.filterKey} value={item.filterKey}>
+                            {item.name}
+                            {item.equipmentType
+                              ? ` — ${item.equipmentType}`
+                              : ''}
+                          </option>
+                        ))}
+                      </>
+                    )}
+                  </select>
+                </div>
               ) : (
                 <span className="text-xs font-semibold text-[#b91c1c] px-2">
                   No machines loaded from server. Please check Machine Status master data.

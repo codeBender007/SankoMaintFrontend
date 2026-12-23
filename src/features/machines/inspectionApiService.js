@@ -115,46 +115,104 @@ export const normalizeInspectionCheckpoint = (raw) => {
   };
 };
 
-// Normalize InspectionOut into both Schedule row & Checksheet record shapes
+// Normalize DailyPMOut (and legacy InspectionOut) into both Schedule row & Checksheet record shapes
 export const normalizeInspectionRecord = (raw) => {
   if (!raw || typeof raw !== 'object') return null;
+  const numericId = raw.daily_pm_id ?? raw.inspection_id ?? null;
   const code =
+    raw.pm_code ||
     raw.inspection_code ||
-    (raw.inspection_id != null ? String(raw.inspection_id) : '');
+    (numericId != null ? String(numericId) : '');
   const rawStatus = String(raw.status || 'OPEN').toUpperCase();
   const uiStatus = INSPECTION_STATUS_TO_UI[rawStatus] || 'Draft';
 
   const marks = {};
   const performedBy = {};
   const verifiedBy = {};
+  let dataValues = {};
 
-  const entries = Array.isArray(raw.daily_entries) ? raw.daily_entries : [];
+  let rawEntriesData = raw.entries_data;
+  if (typeof rawEntriesData === 'string') {
+    try {
+      rawEntriesData = JSON.parse(rawEntriesData);
+    } catch {
+      rawEntriesData = null;
+    }
+  }
+
+  if (rawEntriesData && typeof rawEntriesData === 'object' && !Array.isArray(rawEntriesData)) {
+    if (rawEntriesData.marks && typeof rawEntriesData.marks === 'object') {
+      Object.assign(marks, rawEntriesData.marks);
+    }
+    if (rawEntriesData.performedBy && typeof rawEntriesData.performedBy === 'object') {
+      Object.assign(performedBy, rawEntriesData.performedBy);
+    }
+    if (rawEntriesData.verifiedBy && typeof rawEntriesData.verifiedBy === 'object') {
+      Object.assign(verifiedBy, rawEntriesData.verifiedBy);
+    }
+    if (rawEntriesData.dataValues && typeof rawEntriesData.dataValues === 'object') {
+      dataValues = { ...rawEntriesData.dataValues };
+    }
+  }
+
+  const entries = Array.isArray(raw.daily_entries)
+    ? raw.daily_entries
+    : Array.isArray(rawEntriesData)
+      ? rawEntriesData
+      : Array.isArray(rawEntriesData?.daily_entries)
+        ? rawEntriesData.daily_entries
+        : [];
   entries.forEach((entry) => {
     const sNo = entry.s_no ?? entry.checkpoint_id;
     const day = entry.day_of_month;
     if (sNo != null && day != null) {
       const mark = ENTRY_STATUS_TO_MARK[String(entry.status || '').toUpperCase()] ?? '';
-      if (mark) {
+      if (mark && !marks[`${sNo}-${day}`]) {
         marks[`${sNo}-${day}`] = mark;
       }
-      if (entry.performed_by_initial) {
+      if (entry.performed_by_initial && !performedBy[day]) {
         performedBy[day] = entry.performed_by_initial;
       }
-      if (entry.verified_by_initial) {
+      if (entry.verified_by_initial && !verifiedBy[day]) {
         verifiedBy[day] = entry.verified_by_initial;
       }
     }
   });
 
+  if (raw.data_values && typeof raw.data_values === 'object') {
+    dataValues = { ...dataValues, ...raw.data_values };
+  }
+  if (raw.dataValues && typeof raw.dataValues === 'object') {
+    dataValues = { ...dataValues, ...raw.dataValues };
+  }
+
   const observations = {};
-  const rawObs = Array.isArray(raw.observations) ? raw.observations : [];
-  rawObs.forEach((obs, idx) => {
-    observations[idx + 1] = {
-      date: obs.obs_date || '',
-      cpNo: obs.cp_no || '',
-      observation: obs.observation_and_action || '',
-    };
-  });
+  let rawObsData = raw.observations_data ?? raw.observations;
+  if (typeof rawObsData === 'string') {
+    try {
+      rawObsData = JSON.parse(rawObsData);
+    } catch {
+      rawObsData = null;
+    }
+  }
+  if (Array.isArray(rawObsData)) {
+    rawObsData.forEach((obs, idx) => {
+      observations[idx + 1] = {
+        date: obs.obs_date || obs.date || '',
+        cpNo: obs.cp_no || obs.cpNo || '',
+        observation: obs.observation_and_action || obs.observation || '',
+      };
+    });
+  } else if (rawObsData && typeof rawObsData === 'object') {
+    Object.entries(rawObsData).forEach(([key, obs]) => {
+      if (!obs || typeof obs !== 'object') return;
+      observations[key] = {
+        date: obs.obs_date || obs.date || '',
+        cpNo: obs.cp_no || obs.cpNo || '',
+        observation: obs.observation_and_action || obs.observation || '',
+      };
+    });
+  }
 
   const techName =
     raw.assigned_technician_user?.full_name ||
@@ -166,11 +224,18 @@ export const normalizeInspectionRecord = (raw) => {
     raw.created_by_user?.full_name ||
     '';
   const monthYear = raw.month_year || '';
-  const startDate = monthYear ? `${monthYear}-01` : '';
+  const startDate =
+    raw.start_date || (monthYear ? `${monthYear}-01` : '');
+  const endDate = raw.end_date || raw.stop_date || '';
 
   return {
     ...raw,
-    inspection_id: raw.inspection_id ?? null,
+    daily_pm_id: numericId,
+    pm_code: code,
+    inspection_id: numericId,
+    createdAt: raw.created_at
+      ? new Date(raw.created_at).getTime() || Number(numericId) || 0
+      : Number(numericId) || 0,
     inspection_code: code,
     // Schedule shape fields
     scheduleId: code,
@@ -185,7 +250,8 @@ export const normalizeInspectionRecord = (raw) => {
     inspectionDate: startDate,
     scheduledDueDate: startDate,
     startDate,
-    endDate: '',
+    stopDate: endDate,
+    endDate,
     frequency: raw.frequency || 'Daily',
     isActive: rawStatus !== 'CLOSED',
     // Assignment fields
@@ -210,6 +276,7 @@ export const normalizeInspectionRecord = (raw) => {
           : ''),
     statusDisplay: raw.status_display || uiStatus,
     marks,
+    dataValues,
     performedBy,
     verifiedBy,
     observations,
@@ -232,10 +299,11 @@ export const normalizeInspectionRecord = (raw) => {
   };
 };
 
-// Convert DailyChecksheet working sheet into InspectionFillSubmitRequest payload
+// Convert DailyChecksheet working sheet into DailyPMFillSubmitRequest payload
 export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
   const daily_entries = [];
   const marks = sheet?.marks || {};
+  const dataValues = sheet?.dataValues || {};
   const performedBy = sheet?.performedBy || {};
   const verifiedBy = sheet?.verifiedBy || {};
 
@@ -274,16 +342,22 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
   return {
     prepared_by: sheet?.preparedBy || actorName || null,
     technician_remarks: sheet?.technicianRemarks || null,
-    daily_entries,
-    observations,
+    entries_data: {
+      marks,
+      dataValues,
+      performedBy,
+      verifiedBy,
+      daily_entries,
+    },
+    observations_data: observations,
   };
 };
 
 export const inspectionApiService = {
-  // GET /api/inspections/checkpoints
+  // GET /api/pm/daily/checkpoints
   async fetchCheckpoints(params = {}) {
     const qs = buildQueryString(params);
-    const data = await apiClient.get(`/api/inspections/checkpoints${qs}`);
+    const data = await apiClient.get(`/api/pm/daily/checkpoints${qs}`);
     const rawList = Array.isArray(data?.checkpoints)
       ? data.checkpoints
       : Array.isArray(data)
@@ -292,7 +366,7 @@ export const inspectionApiService = {
     return rawList.map(normalizeInspectionCheckpoint).filter(Boolean);
   },
 
-  // GET /api/inspections (backend caps page_size at le=200; auto-paginate when total_pages > 1)
+  // GET /api/pm/daily (backend caps page_size at le=200; auto-paginate when total_pages > 1)
   async fetchInspections(params = {}) {
     const requestedPageSize = Math.min(
       Math.max(Number(params?.page_size ?? 200) || 200, 1),
@@ -315,14 +389,14 @@ export const inspectionApiService = {
     };
 
     const qs = buildQueryString(queryBase);
-    const firstData = await apiClient.get(`/api/inspections${qs}`);
+    const firstData = await apiClient.get(`/api/pm/daily${qs}`);
     const collected = [...unwrapItems(firstData)];
     const totalPages = Math.min(Number(firstData?.total_pages ?? 1) || 1, 20);
 
     if (!params?.page && totalPages > 1) {
       for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
         const nextQs = buildQueryString({ ...queryBase, page: nextPage });
-        const nextData = await apiClient.get(`/api/inspections${nextQs}`);
+        const nextData = await apiClient.get(`/api/pm/daily${nextQs}`);
         const nextItems = unwrapItems(nextData);
         if (nextItems.length > 0) {
           collected.push(...nextItems);
@@ -340,108 +414,127 @@ export const inspectionApiService = {
     };
   },
 
-  // GET /api/inspections/{inspection_identifier}
+  // GET /api/pm/daily/{daily_pm_identifier}
   async fetchInspectionById(inspectionIdentifier) {
     const data = await apiClient.get(
-      `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}`
+      `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}`
     );
-    return normalizeInspectionRecord(data?.inspection ?? data);
+    return normalizeInspectionRecord(data?.daily_pm ?? data?.inspection ?? data);
   },
 
-  // POST /api/inspections
+  // POST /api/pm/daily
   async createInspection(payload) {
-    const data = await apiClient.post('/api/inspections', payload);
+    const data = await apiClient.post('/api/pm/daily', payload);
     return {
-      message: data?.message || 'Inspection schedule created successfully.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+      message: data?.message || 'Daily PM schedule created successfully.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // PUT /api/inspections/{inspection_identifier}
+  // PUT /api/pm/daily/{daily_pm_identifier}
   async updateInspectionSchedule(inspectionIdentifier, payload) {
     const data = await apiClient.put(
-      `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}`,
+      `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}`,
       payload
     );
     return {
-      message: data?.message || 'Inspection schedule updated successfully.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+      message: data?.message || 'Daily PM schedule updated successfully.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // DELETE /api/inspections/{inspection_identifier}
+  // DELETE /api/pm/daily/{daily_pm_identifier}
   async deleteInspectionSchedule(inspectionIdentifier) {
     const data = await apiClient.delete(
-      `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}`
+      `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}`
     );
     return {
-      message: data?.message || 'Inspection schedule deleted successfully.',
-      deletedInspectionId: data?.deleted_inspection_id ?? null,
+      message: data?.message || 'Daily PM schedule deleted successfully.',
+      deletedInspectionId:
+        data?.deleted_daily_pm_id ?? data?.deleted_inspection_id ?? null,
       deletedInspectionCode:
-        data?.deleted_inspection_code ?? String(inspectionIdentifier),
+        data?.deleted_pm_code ??
+        data?.deleted_inspection_code ??
+        String(inspectionIdentifier),
     };
   },
 
-  // PATCH /api/inspections/{inspection_identifier}/fill (PUT fallback)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/fill (PUT fallback)
   async fillInspectionChecksheet(inspectionIdentifier, payload) {
-    const endpoint = `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}/fill`;
+    const endpoint = `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}/fill`;
     const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put']);
     return {
-      message: data?.message || 'Inspection checksheet draft saved.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+      message: data?.message || 'Daily PM checksheet draft saved.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // PATCH /api/inspections/{inspection_identifier}/submit (PUT / POST fallback)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/submit (PUT / POST fallback)
   async submitInspectionChecksheet(inspectionIdentifier, payload) {
-    const endpoint = `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}/submit`;
+    const endpoint = `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}/submit`;
     const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
     return {
       message:
-        data?.message || 'Inspection checksheet submitted for Engineer review.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+        data?.message || 'Daily PM checksheet submitted for Engineer review.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // PATCH /api/inspections/{inspection_identifier}/review (PUT / POST fallback)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/review (PUT / POST fallback)
   async reviewInspectionChecksheet(inspectionIdentifier, payload = {}) {
-    const endpoint = `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}/review`;
+    const endpoint = `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}/review`;
     const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
     return {
       message:
         data?.message ||
-        'Inspection checksheet reviewed and forwarded to Admin.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+        'Daily PM checksheet reviewed and forwarded to Admin.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // PATCH /api/inspections/{inspection_identifier}/close (PUT / POST fallback)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/close (PUT / POST fallback)
   async closeInspectionChecksheet(inspectionIdentifier, payload = {}) {
-    const endpoint = `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}/close`;
+    const endpoint = `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}/close`;
     const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
     return {
-      message: data?.message || 'Inspection checksheet approved and closed.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+      message: data?.message || 'Daily PM checksheet approved and closed.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // PATCH /api/inspections/{inspection_identifier}/approve (PUT / POST fallback)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/approve (PUT / POST fallback)
   async approveInspectionChecksheet(inspectionIdentifier, payload = {}) {
-    const endpoint = `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}/approve`;
+    const endpoint = `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}/approve`;
     const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
     return {
-      message: data?.message || 'Inspection checksheet approved and closed.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+      message: data?.message || 'Daily PM checksheet approved and closed.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 
-  // PATCH /api/inspections/{inspection_identifier}/reject (PUT / POST fallback)
+  // PATCH /api/pm/daily/{daily_pm_identifier}/reject (PUT / POST fallback)
   async rejectInspectionChecksheet(inspectionIdentifier, payload = {}) {
-    const endpoint = `/api/inspections/${encodeURIComponent(String(inspectionIdentifier))}/reject`;
+    const endpoint = `/api/pm/daily/${encodeURIComponent(String(inspectionIdentifier))}/reject`;
     const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
     return {
-      message: data?.message || 'Inspection checksheet rejected.',
-      inspection: normalizeInspectionRecord(data?.inspection ?? data),
+      message: data?.message || 'Daily PM checksheet rejected.',
+      inspection: normalizeInspectionRecord(
+        data?.daily_pm ?? data?.inspection ?? data
+      ),
     };
   },
 };

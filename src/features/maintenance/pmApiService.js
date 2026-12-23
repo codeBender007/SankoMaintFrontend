@@ -304,13 +304,26 @@ export const normalizePmRecord = (raw) => {
     pm_id: raw.pm_id ?? null,
     pm_code: raw.pm_code ?? pmId,
     pmId,
+    createdAt: raw.created_at
+      ? new Date(raw.created_at).getTime() || Number(raw.pm_id) || 0
+      : Number(raw.pm_id) || 0,
     machineId: raw.machine_id != null ? String(raw.machine_id) : '',
     machineName: raw.machine_name || '',
     line: raw.main_machine || 'Production Line',
-    model: raw.model || '',
+    model:
+      raw.model ||
+      raw.machine_model ||
+      raw.model_no ||
+      raw.model_name ||
+      raw.machine?.model ||
+      raw.machine?.Model ||
+      '',
     frequency,
     frequencyCode: raw.frequency || 'Q',
-    scheduledDate: raw.date_of_insp || '',
+    scheduledDate: raw.start_date || raw.date_of_insp || '',
+    startDate: raw.start_date || raw.date_of_insp || '',
+    stopDate: raw.end_date || raw.stop_date || '',
+    endDate: raw.end_date || raw.stop_date || '',
     scheduledTime: raw.start_time || '10:00',
     pmSchedule: `${raw.date_of_insp || ''}${raw.start_time ? ` • ${raw.start_time}` : ''}`,
     inspectionDate: raw.date_of_insp || '',

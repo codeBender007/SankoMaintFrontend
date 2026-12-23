@@ -10,6 +10,10 @@ import StatusBadge from '../../components/common/StatusBadge';
 import PMScheduleManagerModal from './PMScheduleManagerModal';
 import PMCalendarView from './PMCalendarView';
 import { formatIsoDate } from '../machines/checksheetService';
+import {
+  useMachineCascadeFilters,
+  getMachineSrNo,
+} from '../machines/useMachineCascadeFilters';
 import { CHECKLIST_STATUS_VARIANTS } from './pmChecklistData';
 
 const INSPECTION_FREQUENCY_OPTIONS = ['Daily', 'Weekly', 'Monthly'];
@@ -24,8 +28,10 @@ const TECHNICIANS_POOL_LABEL = 'All Technicians';
 
 const buildInitialPmForm = (defaultMachineId = '') => ({
   scheduledDate: formatIsoDate(new Date()),
+  stopDate: '',
   scheduledTime: '10:00',
   machineId: defaultMachineId,
+  subMachineId: null,
   frequency: 'Quarterly',
   notes: '',
 });
@@ -126,11 +132,19 @@ const PMCalendar = () => {
         line: sched.line || 'Production Line',
         frequency: sched.frequency || 'Daily',
         scheduledDate:
+          sched.startDate ||
           linkedTask?.scheduledDueDate ||
           sched.scheduledDueDate ||
-          sched.startDate ||
           sched.monthYear ||
           '',
+        startDate:
+          sched.startDate ||
+          linkedTask?.scheduledDueDate ||
+          sched.scheduledDueDate ||
+          sched.monthYear ||
+          '',
+        stopDate: sched.stopDate || sched.endDate || '',
+        endDate: sched.endDate || sched.stopDate || '',
         scheduledTime: '',
         engineer: sched.engineerName || 'Engineer',
         assignedTechnician:
@@ -160,8 +174,8 @@ const PMCalendar = () => {
     }
   };
 
-  // Active view tab: 'table' (default) | 'calendar'
-  const [activeViewTab, setActiveViewTab] = useState('table');
+  // Active view tab: 'calendar' (default first) | 'table'
+  const [activeViewTab, setActiveViewTab] = useState('calendar');
 
   // Modals for Create / Edit forms only (list is rendered inline)
   const [isAddPmOpen, setIsAddPmOpen] = useState(false);
@@ -172,15 +186,92 @@ const PMCalendar = () => {
   const [formData, setFormData] = useState(() => buildInitialPmForm());
   const [editFormData, setEditFormData] = useState({
     scheduledDate: '',
+    stopDate: '',
     scheduledTime: '10:00',
     frequency: 'Quarterly',
     notes: '',
   });
 
+  // Shared 3-level cascading machine selection filters (same live APIs as Machine Status)
+  const {
+    filter1MainMachine,
+    setFilter1MainMachine,
+    filter2MachineId,
+    setFilter2MachineId,
+    filter3SubMachineId,
+    setFilter3SubMachineId,
+    mainGroupFilterOptions,
+    machinesForFilter1,
+    matchingAuxiliaryMachines,
+    selectedFilter2Machine,
+    selectedFilter3Item,
+    isImmSelected,
+    isFilter1Loading,
+    isSubLoading,
+  } = useMachineCascadeFilters({ enabled: canManagePmSchedules });
+
+  const handleCascadeFilter1Change = (nextMainMachine) => {
+    setFilter1MainMachine(nextMainMachine);
+    setFilter2MachineId('');
+    setFilter3SubMachineId('');
+    setFormData((prev) => ({
+      ...prev,
+      machineId: '',
+      subMachineId: null,
+    }));
+  };
+
+  const handleCascadeFilter2Change = (nextMachineId) => {
+    setFilter2MachineId(nextMachineId);
+    setFilter3SubMachineId('');
+    setFormData((prev) => ({
+      ...prev,
+      machineId: nextMachineId,
+      subMachineId: null,
+    }));
+  };
+
+  const handleCascadeFilter3Change = (nextAuxKey) => {
+    setFilter3SubMachineId(nextAuxKey);
+    if (!nextAuxKey) {
+      setFormData((prev) => ({
+        ...prev,
+        machineId: selectedFilter2Machine
+          ? String(selectedFilter2Machine.id)
+          : filter2MachineId,
+        subMachineId: null,
+      }));
+      return;
+    }
+
+    const matchedAux =
+      matchingAuxiliaryMachines.find((a) => a.filterKey === nextAuxKey) || null;
+    if (matchedAux) {
+      if (matchedAux.isSubMachine) {
+        setFormData((prev) => ({
+          ...prev,
+          machineId: selectedFilter2Machine
+            ? String(selectedFilter2Machine.id)
+            : filter2MachineId,
+          subMachineId: matchedAux.subMachineId ?? matchedAux.id ?? null,
+        }));
+      } else {
+        setFormData((prev) => ({
+          ...prev,
+          machineId: String(matchedAux.id),
+          subMachineId: null,
+        }));
+      }
+    }
+  };
+
   const handleOpenAddPm = () => {
     if (!canManagePmSchedules) return;
     setScheduleError('');
-    setFormData(buildInitialPmForm(machineOptions[0]?.id || ''));
+    setFilter1MainMachine('');
+    setFilter2MachineId('');
+    setFilter3SubMachineId('');
+    setFormData(buildInitialPmForm(''));
     setIsAddPmOpen(true);
   };
 
@@ -190,6 +281,7 @@ const PMCalendar = () => {
     setEditingPmTask(task);
     setEditFormData({
       scheduledDate: task.scheduledDate || formatIsoDate(new Date()),
+      stopDate: task.stopDate || task.endDate || '',
       scheduledTime: task.scheduledTime || '10:00',
       frequency: PM_FREQUENCY_OPTIONS.includes(task.frequency)
         ? task.frequency
@@ -202,8 +294,16 @@ const PMCalendar = () => {
     e.preventDefault();
     if (isSubmittingPmRef.current) return;
     if (!canManagePmSchedules) return;
-    if (!formData.scheduledDate || !formData.machineId) {
-      setScheduleError('Please select Scheduled Date and Machine.');
+    if (!formData.scheduledDate) {
+      setScheduleError('Please select a Start Date.');
+      return;
+    }
+    if (!filter1MainMachine || !filter2MachineId || !formData.machineId) {
+      setScheduleError('Please select Machine Name and the specific Machine.');
+      return;
+    }
+    if (formData.stopDate && formData.stopDate < formData.scheduledDate) {
+      setScheduleError('Stop Date cannot be earlier than Start Date.');
       return;
     }
     if (!PM_FREQUENCY_OPTIONS.includes(formData.frequency)) {
@@ -213,13 +313,31 @@ const PMCalendar = () => {
       return;
     }
 
-    const selectedMachine =
-      machineOptions.find((m) => String(m.id) === String(formData.machineId)) ||
-      machineOptions[0];
-    if (!selectedMachine) {
-      setScheduleError('No machine available from server.');
+    const primaryMachine =
+      (selectedFilter3Item && !selectedFilter3Item.isSubMachine
+        ? selectedFilter3Item
+        : selectedFilter2Machine) ||
+      machineOptions.find((m) => String(m.id) === String(formData.machineId));
+    if (!primaryMachine) {
+      setScheduleError('Selected machine could not be resolved from server.');
       return;
     }
+
+    const selectedMachine = {
+      id: String(primaryMachine.id ?? formData.machineId),
+      name:
+        primaryMachine.name ||
+        primaryMachine.MachineName ||
+        String(formData.machineId),
+      model: primaryMachine.model || primaryMachine.Model || '',
+      line:
+        primaryMachine.line ||
+        primaryMachine.equipmentType ||
+        primaryMachine.MainMachine ||
+        filter1MainMachine ||
+        'Production Line',
+      subMachineId: formData.subMachineId ?? null,
+    };
 
     isSubmittingPmRef.current = true;
     setIsSubmittingPm(true);
@@ -231,9 +349,12 @@ const PMCalendar = () => {
       if (isInspectionFrequency(formData.frequency)) {
         const result = await addInspectionSchedule({
           machineId: selectedMachine.id,
+          subMachineId: selectedMachine.subMachineId,
           machineName: selectedMachine.name,
           frequency: formData.frequency,
           startDate: formData.scheduledDate,
+          stopDate: formData.stopDate || '',
+          endDate: formData.stopDate || '',
           monthYear: String(formData.scheduledDate).slice(0, 7),
           assigned_to: null,
           technicianId: null,
@@ -257,7 +378,10 @@ const PMCalendar = () => {
           result.schedule?.recordId ||
           'PM Schedule';
         setScheduleError('');
-        setFormData(buildInitialPmForm(machineOptions[0]?.id || ''));
+        setFilter1MainMachine('');
+        setFilter2MachineId('');
+        setFilter3SubMachineId('');
+        setFormData(buildInitialPmForm(''));
         setIsAddPmOpen(false);
         notify({
           type: 'success',
@@ -273,11 +397,14 @@ const PMCalendar = () => {
 
       const newTask = {
         machineId: selectedMachine.id,
+        subMachineId: selectedMachine.subMachineId,
         machineName: selectedMachine.name,
         model: selectedMachine.model || '',
         line: selectedMachine.line,
         frequency: formData.frequency,
         scheduledDate: formData.scheduledDate,
+        stopDate: formData.stopDate || '',
+        endDate: formData.stopDate || '',
         scheduledTime: formData.scheduledTime || '10:00',
         assigned_to: null,
         engineer: schedulerName,
@@ -303,7 +430,10 @@ const PMCalendar = () => {
 
       const createdId = result.checklist?.pmId || 'PM Schedule';
       setScheduleError('');
-      setFormData(buildInitialPmForm(machineOptions[0]?.id || ''));
+      setFilter1MainMachine('');
+      setFilter2MachineId('');
+      setFilter3SubMachineId('');
+      setFormData(buildInitialPmForm(''));
       setIsAddPmOpen(false);
       notify({
         type: 'success',
@@ -330,6 +460,14 @@ const PMCalendar = () => {
       );
       return;
     }
+    if (
+      editFormData.stopDate &&
+      editFormData.scheduledDate &&
+      editFormData.stopDate < editFormData.scheduledDate
+    ) {
+      setScheduleError('Stop Date cannot be earlier than Start Date.');
+      return;
+    }
 
     isSubmittingPmRef.current = true;
     setIsSubmittingPm(true);
@@ -341,6 +479,8 @@ const PMCalendar = () => {
         ? await updateInspectionSchedule(editingPmTask.pmId, {
           machineId: editingPmTask.machineId,
           startDate: editFormData.scheduledDate,
+          stopDate: editFormData.stopDate || '',
+          endDate: editFormData.stopDate || '',
           monthYear: String(editFormData.scheduledDate).slice(0, 7),
           frequency: editFormData.frequency,
           assigned_to: null,
@@ -348,6 +488,8 @@ const PMCalendar = () => {
         })
         : await updatePmTask(editingPmTask.pmId, {
           scheduledDate: editFormData.scheduledDate,
+          stopDate: editFormData.stopDate || '',
+          endDate: editFormData.stopDate || '',
           scheduledTime: editFormData.scheduledTime,
           frequency: editFormData.frequency,
           assigned_to: null,
@@ -443,21 +585,10 @@ const PMCalendar = () => {
 
   return (
     <div className="space-y-5">
-      {/* Table View / Calendar View Tab Switcher */}
+      {/* Calendar View / Table View Tab Switcher (Calendar first, then Table) */}
       {canViewPm && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveViewTab('table')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'table'
-                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
-                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
-                }`}
-            >
-              <Table2 className="w-4 h-4" />
-              <span>Table View</span>
-            </button>
             <button
               type="button"
               onClick={() => setActiveViewTab('calendar')}
@@ -469,11 +600,32 @@ const PMCalendar = () => {
               <CalendarDays className="w-4 h-4" />
               <span>Calendar View</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveViewTab('table')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'table'
+                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
+                }`}
+            >
+              <Table2 className="w-4 h-4" />
+              <span>Table View</span>
+            </button>
           </div>
         </div>
       )}
 
-      {/* Tab 1: Table View (existing PM Schedule table unchanged) */}
+      {/* Tab 1: Calendar View */}
+      {canViewPm && activeViewTab === 'calendar' && (
+        <PMCalendarView
+          pmTasks={roleScopedPmTasks}
+          canSchedulePm={canManagePmSchedules}
+          onOpenAddPm={handleOpenAddPm}
+          onOpenPmChecksheet={handleOpenChecksheet}
+        />
+      )}
+
+      {/* Tab 2: Table View */}
       {canViewPm && activeViewTab === 'table' && (
         <PMScheduleManagerModal
           inline
@@ -485,16 +637,6 @@ const PMCalendar = () => {
           onOpenAddPm={handleOpenAddPm}
           onEditPmTask={handleOpenEditPm}
           onDeletePmTask={handleDeletePmTask}
-          onOpenPmChecksheet={handleOpenChecksheet}
-        />
-      )}
-
-      {/* Tab 2: Calendar View */}
-      {canViewPm && activeViewTab === 'calendar' && (
-        <PMCalendarView
-          pmTasks={roleScopedPmTasks}
-          canSchedulePm={canManagePmSchedules}
-          onOpenAddPm={handleOpenAddPm}
           onOpenPmChecksheet={handleOpenChecksheet}
         />
       )}
@@ -515,19 +657,42 @@ const PMCalendar = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-                Scheduled Date *
+                Start Date *
               </label>
               <input
                 type="date"
                 required
                 value={formData.scheduledDate}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  setFormData((prev) => ({
+                    ...prev,
+                    scheduledDate: nextStart,
+                    stopDate:
+                      prev.stopDate && nextStart && prev.stopDate < nextStart
+                        ? ''
+                        : prev.stopDate,
+                  }));
+                }}
+                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
+                Stop Date (Optional)
+              </label>
+              <input
+                type="date"
+                min={formData.scheduledDate || undefined}
+                value={formData.stopDate}
                 onChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,
-                    scheduledDate: e.target.value,
+                    stopDate: e.target.value,
                   }))
                 }
                 className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6]"
@@ -553,63 +718,115 @@ const PMCalendar = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-                Machine *
-              </label>
+          {/* 3 Cascading Machine Selection Filters (matching Machine Status) */}
+          <div className="space-y-2">
+            <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
+              Machine Selection *
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* 1st Filter: Select Machine Name (Main Machine group) */}
               <select
                 required
-                value={formData.machineId}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, machineId: e.target.value }))
-                }
+                aria-label="Select Machine Name"
+                value={filter1MainMachine}
+                onChange={(e) => handleCascadeFilter1Change(e.target.value)}
                 className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
               >
-                {machineOptions.length === 0 && (
-                  <option value="">No machines loaded from server</option>
-                )}
-                {machineOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id} — {m.name} ({m.line})
+                <option value="">Select Machine Name</option>
+                {mainGroupFilterOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
                   </option>
                 ))}
               </select>
-            </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-                PM Frequency *
-              </label>
+              {/* 2nd Filter: Machine within selected Main Machine */}
               <select
-                value={formData.frequency}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, frequency: e.target.value }))
-                }
-                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+                required
+                aria-label="Select Machine"
+                value={filter2MachineId}
+                onChange={(e) => handleCascadeFilter2Change(e.target.value)}
+                disabled={!filter1MainMachine || isFilter1Loading}
+                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {PM_FREQUENCY_OPTIONS.map((freq) => (
-                  <option key={freq} value={freq}>
-                    {freq}
-                  </option>
-                ))}
+                {!filter1MainMachine ? (
+                  <option value="">Select Machine Name First</option>
+                ) : isFilter1Loading ? (
+                  <option value="">Loading machines...</option>
+                ) : (
+                  <>
+                    <option value="">
+                      Select {filter1MainMachine} ({machinesForFilter1.length})
+                    </option>
+                    {machinesForFilter1.map((m) => {
+                      const srNo = getMachineSrNo(m);
+                      return (
+                        <option key={m.id} value={String(m.id)}>
+                          {m.name}
+                          {srNo ? ` (SR No: ${srNo})` : ''}
+                        </option>
+                      );
+                    })}
+                  </>
+                )}
+              </select>
+
+              {/* 3rd Filter: Auxiliary Machine matching SR No (Injection Moulding only) */}
+              <select
+                aria-label="Auxiliary Machine"
+                value={filter3SubMachineId}
+                onChange={(e) => handleCascadeFilter3Change(e.target.value)}
+                disabled={
+                  !isImmSelected ||
+                  !selectedFilter2Machine ||
+                  isSubLoading ||
+                  matchingAuxiliaryMachines.length === 0
+                }
+                className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {filter1MainMachine && !isImmSelected ? (
+                  <option value="">Not Applicable</option>
+                ) : !isImmSelected || !selectedFilter2Machine ? (
+                  <option value="">Auxiliary Machine</option>
+                ) : isSubLoading ? (
+                  <option value="">Loading auxiliary machines...</option>
+                ) : matchingAuxiliaryMachines.length === 0 ? (
+                  <option value="">No matching auxiliary machines</option>
+                ) : (
+                  <>
+                    <option value="">
+                      Select Auxiliary Machine ({matchingAuxiliaryMachines.length}{' '}
+                      matching SR No: {getMachineSrNo(selectedFilter2Machine)})
+                    </option>
+                    {matchingAuxiliaryMachines.map((item) => (
+                      <option key={item.filterKey} value={item.filterKey}>
+                        {item.name}
+                        {item.subCategory ? ` — ${item.subCategory}` : ''}
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
           </div>
 
           <div>
             <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-              Maintenance Notes (Optional)
+              PM Frequency *
             </label>
-            <textarea
-              rows={2}
-              value={formData.notes}
+            <select
+              value={formData.frequency}
               onChange={(e) =>
-                setFormData((prev) => ({ ...prev, notes: e.target.value }))
+                setFormData((prev) => ({ ...prev, frequency: e.target.value }))
               }
-              placeholder="Enter inspection scope, mold prep, or special instructions..."
-              className="w-full p-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-medium text-[#0f172a] placeholder-[#94a3b8] focus:outline-none focus:border-[#0c1bd6] resize-none"
-            />
+              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+            >
+              {PM_FREQUENCY_OPTIONS.map((freq) => (
+                <option key={freq} value={freq}>
+                  {freq}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">
@@ -664,19 +881,41 @@ const PMCalendar = () => {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block font-bold text-[#334155] mb-1.5">
-                  Scheduled Date *
+                  Start Date *
                 </label>
                 <input
                   type="date"
                   required
                   value={editFormData.scheduledDate}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setEditFormData((prev) => ({
+                      ...prev,
+                      scheduledDate: nextStart,
+                      stopDate:
+                        prev.stopDate && nextStart && prev.stopDate < nextStart
+                          ? ''
+                          : prev.stopDate,
+                    }));
+                  }}
+                  className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[#334155] mb-1.5">
+                  Stop Date (Optional)
+                </label>
+                <input
+                  type="date"
+                  min={editFormData.scheduledDate || undefined}
+                  value={editFormData.stopDate}
                   onChange={(e) =>
                     setEditFormData((prev) => ({
                       ...prev,
-                      scheduledDate: e.target.value,
+                      stopDate: e.target.value,
                     }))
                   }
                   className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a]"

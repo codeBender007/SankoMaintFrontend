@@ -11,13 +11,13 @@ const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 const CALENDAR_FREQUENCIES = [
   'All',
-  'Daily',
-  'Weekly',
   'Monthly',
   'Quarterly',
   'Half-Yearly',
   'Yearly',
 ];
+
+const EXCLUDED_CALENDAR_FREQUENCIES = new Set(['daily', 'weekly']);
 
 const normalizeFrequencyKey = (value) => {
   const cleaned = String(value || '')
@@ -145,21 +145,23 @@ const PMCalendarView = ({
     setViewMonth(todayMonth);
   };
 
-  // Filter tasks strictly for the selected month & frequency
+  // Filter tasks strictly for the selected month & frequency (excluding Daily & Weekly)
   const tasksInSelectedMonth = useMemo(() => {
     const targetFreqKey =
       frequencyFilter === 'All' ? '' : normalizeFrequencyKey(frequencyFilter);
 
     return (pmTasks || []).filter((task) => {
-      const parts = parseTaskDateParts(task.scheduledDate);
+      const taskFreqKey = normalizeFrequencyKey(task.frequency);
+      if (EXCLUDED_CALENDAR_FREQUENCIES.has(taskFreqKey)) {
+        return false;
+      }
+      const effectiveDate = task.startDate || task.scheduledDate;
+      const parts = parseTaskDateParts(effectiveDate);
       if (!parts) return false;
       if (parts.year !== viewYear || parts.monthIndex !== viewMonth) {
         return false;
       }
-      if (
-        targetFreqKey &&
-        normalizeFrequencyKey(task.frequency) !== targetFreqKey
-      ) {
+      if (targetFreqKey && taskFreqKey !== targetFreqKey) {
         return false;
       }
       return true;
@@ -169,7 +171,7 @@ const PMCalendarView = ({
   const tasksByDay = useMemo(() => {
     const map = {};
     tasksInSelectedMonth.forEach((task) => {
-      const parts = parseTaskDateParts(task.scheduledDate);
+      const parts = parseTaskDateParts(task.startDate || task.scheduledDate);
       if (!parts) return;
       const key = parts.day;
       if (!map[key]) map[key] = [];
