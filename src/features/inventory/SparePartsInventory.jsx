@@ -26,9 +26,9 @@ import TablePagination from '../../components/common/TablePagination';
 import { usePagination } from '../../hooks/usePagination';
 import { extractSparePartApiError } from './inventoryService';
 import {
-  exportStockHistoryExcel,
-  exportStockHistoryPdf,
-} from './stockHistoryExport';
+  exportSparePartsExcel,
+  exportSparePartsPdf,
+} from './sparePartsExport';
 import {
   SPARE_PART_STATUSES,
   SPARE_PART_CATEGORIES,
@@ -158,6 +158,8 @@ const SparePartsInventory = () => {
 
   // Add / Edit / Delete Spare Part Modals
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState('');
+  const [exportError, setExportError] = useState('');
   const [isEditMode, setIsEditMode] = useState(false);
   const [isSavingPart, setIsSavingPart] = useState(false);
   const [partFormError, setPartFormError] = useState('');
@@ -450,10 +452,43 @@ const SparePartsInventory = () => {
     setSearchQuery('');
     setStatusFilter('All Status');
     setCategoryFilter('All Categories');
+    setExportError('');
     if (searchParams.get('reorder')) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('reorder');
       setSearchParams(nextParams, { replace: true });
+    }
+  };
+
+  const handleExportSpareParts = (format) => {
+    if (exportingFormat) return;
+    if (filteredParts.length === 0) {
+      setExportError('No spare parts available to export for the current filters.');
+      return;
+    }
+    setExportError('');
+    setExportingFormat(format);
+    try {
+      if (format === 'pdf') {
+        exportSparePartsPdf({
+          parts: filteredParts,
+          filters: {
+            searchQuery,
+            categoryFilter,
+            statusFilter,
+            showReorderOnly,
+          },
+        });
+      } else {
+        exportSparePartsExcel({ parts: filteredParts });
+      }
+    } catch (err) {
+      setExportError(
+        err?.message ||
+          `Failed to export Spare Parts List as ${format.toUpperCase()}.`
+      );
+    } finally {
+      setExportingFormat('');
     }
   };
 
@@ -952,7 +987,24 @@ const SparePartsInventory = () => {
 
           {/* Spare Parts List Table (11 Data Columns + Actions, 2-Row Spreadsheet Header) */}
           <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden">
-            <div className="p-6 border-b border-[#f1f5f9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {exportError && (
+              <div className="mx-6 mt-5 p-3 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-xs font-semibold flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  {exportError}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setExportError('')}
+                  className="text-[#b91c1c] hover:text-[#7f1d1d] cursor-pointer"
+                  aria-label="Dismiss export error"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            <div className="p-6 border-b border-[#f1f5f9] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-extrabold text-[#0f172a]">
                   Spare Parts List
@@ -961,9 +1013,63 @@ const SparePartsInventory = () => {
                   Live inventory thresholds (Min A / Max B / Available C), auto-derived category, and stock status
                 </p>
               </div>
-              <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold self-start sm:self-auto">
-                {filteredParts.length} Parts Listed
-              </span>
+              <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+                <button
+                  type="button"
+                  disabled={
+                    isSparePartsLoading ||
+                    Boolean(exportingFormat) ||
+                    filteredParts.length === 0
+                  }
+                  title={
+                    filteredParts.length === 0
+                      ? 'No spare parts available to export'
+                      : 'Download filtered Spare Parts List as PDF'
+                  }
+                  onClick={() => handleExportSpareParts('pdf')}
+                  className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#fef2f2] border border-[#d6deeb] hover:border-[#fecaca] text-[#334155] hover:text-[#b91c1c] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {exportingFormat === 'pdf' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileText className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {exportingFormat === 'pdf' ? 'Exporting...' : 'Download PDF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={
+                    isSparePartsLoading ||
+                    Boolean(exportingFormat) ||
+                    filteredParts.length === 0
+                  }
+                  title={
+                    filteredParts.length === 0
+                      ? 'No spare parts available to export'
+                      : 'Download filtered Spare Parts List as Excel (.xlsx)'
+                  }
+                  onClick={() => handleExportSpareParts('excel')}
+                  className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#f0fdf4] border border-[#d6deeb] hover:border-[#bbf7d0] text-[#334155] hover:text-[#15803d] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {exportingFormat === 'excel' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {exportingFormat === 'excel'
+                      ? 'Exporting...'
+                      : 'Download Excel'}
+                  </span>
+                </button>
+
+                <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold">
+                  {filteredParts.length} Parts Listed
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1261,54 +1367,6 @@ const SparePartsInventory = () => {
                   <span>Clear</span>
                 </button>
               )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={
-                  isTransactionsLoading || visibleTransactions.length === 0
-                }
-                title={
-                  visibleTransactions.length === 0
-                    ? 'No stock history rows available to export'
-                    : 'Download filtered Stock History as PDF'
-                }
-                onClick={() =>
-                  exportStockHistoryPdf({
-                    transactions: visibleTransactions,
-                    getCleanPartName: getStockHistoryPartName,
-                    fromDate: txnFromDate,
-                    toDate: txnToDate,
-                  })
-                }
-                className="h-10 px-3.5 rounded-xl bg-white hover:bg-[#fef2f2] border border-[#d6deeb] hover:border-[#fecaca] text-[#334155] hover:text-[#b91c1c] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Download PDF</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={
-                  isTransactionsLoading || visibleTransactions.length === 0
-                }
-                title={
-                  visibleTransactions.length === 0
-                    ? 'No stock history rows available to export'
-                    : 'Download filtered Stock History as Excel (.xlsx)'
-                }
-                onClick={() =>
-                  exportStockHistoryExcel({
-                    transactions: visibleTransactions,
-                    getCleanPartName: getStockHistoryPartName,
-                  })
-                }
-                className="h-10 px-3.5 rounded-xl bg-white hover:bg-[#f0fdf4] border border-[#d6deeb] hover:border-[#bbf7d0] text-[#334155] hover:text-[#15803d] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Download Excel</span>
-              </button>
             </div>
           </div>
 

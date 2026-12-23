@@ -1,5 +1,4 @@
 import { loadFromStorage, saveToStorage } from '../../utils/storage';
-import { REVISION_HISTORY_ROWS } from './checksheetData';
 
 export const MACHINE_CHECKSHEETS_STORAGE_KEY = 'sanko_gosei_machine_checksheets_v3';
 
@@ -80,10 +79,13 @@ export const getMachineChecksheetPermissions = (hasPermission, activeRole = '') 
   };
 };
 
-export const createInitialRevisions = () => [
-  ...REVISION_HISTORY_ROWS.map((r) => ({ ...r })),
-  { sNo: '', description: '', revisionNo: '', revisionDate: '' },
-];
+export const createInitialRevisions = () =>
+  Array.from({ length: 5 }, () => ({
+    sNo: '',
+    description: '',
+    revisionNo: '',
+    revisionDate: '',
+  }));
 
 export const formatDisplayTimestamp = (date = new Date()) =>
   date.toLocaleString('en-GB', {

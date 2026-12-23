@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Calendar,
   Printer,
   RotateCcw,
   Lock,
@@ -35,7 +36,6 @@ import {
   PM_HEATER_SSR_RIGHT,
   PM_AREA_LABELS,
   PM_CHECKSHEET_ROWS,
-  PM_REVISION_ROWS,
   getPmChecksheetRowsForFrequency,
 } from './pmChecksheetData';
 
@@ -382,6 +382,54 @@ const buildAreaStartsByRow = (rows) => {
   return starts;
 };
 
+const normalizeRevDateToIso = (val) => {
+  const trimmed = String(val || '').trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const dmy = trimmed.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  return '';
+};
+
+const IconOnlyRevDateCell = ({ value, onChange, ariaLabel }) => {
+  const inputRef = useRef(null);
+  const isoValue = normalizeRevDateToIso(value);
+
+  const handleOpenPicker = () => {
+    if (!inputRef.current) return;
+    try {
+      if (typeof inputRef.current.showPicker === 'function') {
+        inputRef.current.showPicker();
+      } else {
+        inputRef.current.focus();
+      }
+    } catch {
+      inputRef.current.focus();
+    }
+  };
+
+  return (
+    <div
+      onClick={handleOpenPicker}
+      title={value || 'Select revision date'}
+      className="relative w-full h-8 px-2 flex items-center justify-center gap-1.5 whitespace-nowrap select-none bg-transparent hover:bg-[#eef4ff] text-[#0f172a] cursor-pointer"
+    >
+      <Calendar className="w-3.5 h-3.5 text-[#475569] shrink-0" />
+      {value && (
+        <span className="text-[11px] font-medium tabular-nums">{value}</span>
+      )}
+      <input
+        ref={inputRef}
+        type="date"
+        value={isoValue}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={ariaLabel}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      />
+    </div>
+  );
+};
+
 const PMChecksheet = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -597,7 +645,11 @@ const PMChecksheet = () => {
         .filter((r) => r.revNo || r.detail || r.revDate);
       if (normalized.length > 0) return normalized;
     }
-    return PM_REVISION_ROWS;
+    return [
+      { revNo: '', detail: '', revDate: '' },
+      { revNo: '', detail: '', revDate: '' },
+      { revNo: '', detail: '', revDate: '' },
+    ];
   })();
 
   const revSlotKey = pmRecord?.pmId || 'standalone';
@@ -1848,15 +1900,12 @@ const PMChecksheet = () => {
                   />
                 </td>
                 <td className="border-r border-b border-[#1e293b] p-0 text-center">
-                  <input
-                    type="text"
+                  <IconOnlyRevDateCell
                     value={rev.revDate}
-                    onChange={(e) =>
-                      handleRevisionFieldChange(idx, 'revDate', e.target.value)
+                    onChange={(val) =>
+                      handleRevisionFieldChange(idx, 'revDate', val)
                     }
-                    aria-label={`Revision row ${idx + 1} Rev. Date`}
-                    placeholder="DD.MM.YYYY"
-                    className="w-full h-8 px-2 bg-transparent text-center text-[11px] text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                    ariaLabel={`Revision row ${idx + 1} Rev. Date`}
                   />
                 </td>
                 <td className="border-b border-[#1e293b] px-2 py-1 text-right">

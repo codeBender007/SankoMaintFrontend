@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { Calendar, CheckCircle2, XCircle } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
@@ -24,6 +24,64 @@ import { isSameTechnician } from './inspectionScheduleService';
 
 const MARK_SEQUENCE = ['', 'OK', 'NG', 'NA'];
 const DATA_VALUE_SNO_SET = new Set([5, 6, 10, 11, 12]);
+
+const IconOnlyDateCell = ({ value, disabled, readOnly, onChange, ariaLabel }) => {
+  const inputRef = useRef(null);
+  const isInteractive = !disabled && !readOnly;
+  const isoValue = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim())
+    ? String(value).trim()
+    : '';
+
+  const handleOpenPicker = () => {
+    if (!isInteractive || !inputRef.current) return;
+    try {
+      if (typeof inputRef.current.showPicker === 'function') {
+        inputRef.current.showPicker();
+      } else {
+        inputRef.current.focus();
+      }
+    } catch {
+      inputRef.current.focus();
+    }
+  };
+
+  return (
+    <div
+      onClick={handleOpenPicker}
+      title={value || (isInteractive ? 'Select date' : '')}
+      className={`relative min-w-[38px] h-7 px-1.5 flex items-center justify-center gap-1 whitespace-nowrap select-none ${
+        disabled
+          ? 'bg-[#f8fafc] text-[#94a3b8] cursor-not-allowed'
+          : isInteractive
+            ? 'bg-transparent hover:bg-[#eef4ff] text-[#0f172a] cursor-pointer'
+            : 'bg-transparent text-[#0f172a]'
+      }`}
+    >
+      <Calendar
+        className={`w-3.5 h-3.5 shrink-0 ${
+          disabled ? 'text-[#94a3b8]' : 'text-[#475569]'
+        }`}
+      />
+      {value && (
+        <span className="text-[10.5px] font-semibold tabular-nums">
+          {value}
+        </span>
+      )}
+      <input
+        ref={inputRef}
+        type="date"
+        disabled={disabled}
+        readOnly={readOnly}
+        value={isoValue}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={ariaLabel}
+        className={`absolute inset-0 w-full h-full opacity-0 ${
+          isInteractive ? 'cursor-pointer' : 'pointer-events-none'
+        }`}
+      />
+    </div>
+  );
+};
 const PLACEHOLDER_PERSON_NAMES = new Set([
   'all technicians',
   'unassigned',
@@ -1130,7 +1188,7 @@ const DailyChecksheet = () => {
           </table>
 
           {/* Table 2: Daily / Weekly / Monthly Check Grid (Days 1 - 31) */}
-          <table className="w-full table-fixed border-collapse border-x border-b border-[#1e293b] text-[10.5px]">
+          <table className="w-full table-auto border-collapse border-x border-b border-[#1e293b] text-[10.5px]">
             <colgroup>
               <col className="w-9" />
               <col className="w-60" />
@@ -1234,6 +1292,7 @@ const DailyChecksheet = () => {
                                   type="text"
                                   disabled={!isDayAllowed || !isTechnicianEditable}
                                   readOnly={!isCellEditable}
+                                  size={Math.max(3, String(dataVal || '').length + 1)}
                                   value={dataVal}
                                   onChange={(e) =>
                                     handleDataValueChange(
@@ -1249,7 +1308,7 @@ const DailyChecksheet = () => {
                                       : dataVal ||
                                         `Enter reading for item ${item.sNo}, day ${day}`
                                   }
-                                  className={`w-full h-7 px-0.5 bg-transparent text-center text-[9.5px] font-semibold focus:outline-none ${
+                                  className={`min-w-[28px] w-full h-7 px-1 bg-transparent text-center text-[9.5px] font-semibold focus:outline-none ${
                                     !isDayAllowed
                                       ? 'text-[#64748b] cursor-not-allowed'
                                       : 'text-[#0f172a] focus:bg-[#eef4ff]'
@@ -1387,71 +1446,61 @@ const DailyChecksheet = () => {
             </tbody>
           </table>
 
-          {/* Table 3: Observation & Actions Log (1-10 Left, 11-20 Right) */}
-          <table className="w-full table-fixed border-collapse border-x border-b border-[#1e293b] text-[11px]">
-            <colgroup>
-              <col className="w-9" />
-              <col className="w-28" />
-              <col className="w-8" />
-              <col className="w-16" />
-              <col />
-              <col className="w-8" />
-              <col className="w-9" />
-              <col className="w-28" />
-              <col className="w-16" />
-              <col />
-            </colgroup>
+          {/* Table 3: Observation & Actions Log (1-10 Left, 11-20 Right — Dynamic Expanding Cells) */}
+          <table className="w-full table-auto border-collapse border-x border-b border-[#1e293b] text-[11px]">
             <thead>
               <tr className="bg-white text-center font-medium">
-                <th className="border border-[#1e293b] py-1">#</th>
-                <th className="border border-[#1e293b] py-1">Date</th>
-                <th className="border border-[#1e293b] py-1" />
-                <th className="border border-[#1e293b] py-1">CP No</th>
-                <th className="border border-[#1e293b] py-1">Observation &amp; actions</th>
-                <th className="border border-[#1e293b] py-1" />
-                <th className="border border-[#1e293b] py-1">#</th>
-                <th className="border border-[#1e293b] py-1">Date</th>
-                <th className="border border-[#1e293b] py-1">CP No</th>
-                <th className="border border-[#1e293b] py-1">Observation &amp; actions</th>
+                <th className="border border-[#1e293b] py-1 px-2 whitespace-nowrap">#</th>
+                <th className="border border-[#1e293b] py-1 px-2 whitespace-nowrap">Date</th>
+                <th className="border border-[#1e293b] py-1 w-6" />
+                <th className="border border-[#1e293b] py-1 px-2 whitespace-nowrap">CP No</th>
+                <th className="border border-[#1e293b] py-1 px-3 whitespace-nowrap">Observation &amp; actions</th>
+                <th className="border border-[#1e293b] py-1 w-6" />
+                <th className="border border-[#1e293b] py-1 px-2 whitespace-nowrap">#</th>
+                <th className="border border-[#1e293b] py-1 px-2 whitespace-nowrap">Date</th>
+                <th className="border border-[#1e293b] py-1 px-2 whitespace-nowrap">CP No</th>
+                <th className="border border-[#1e293b] py-1 px-3 whitespace-nowrap">Observation &amp; actions</th>
               </tr>
             </thead>
             <tbody>
               {OBSERVATION_ROW_NUMBERS.map((leftNum) => {
                 const rightNum = leftNum + 10;
-                const obsInputClass = isTechnicianRole
-                  ? 'w-full h-6 px-1.5 bg-[#f8fafc] text-[#94a3b8] text-[10.5px] cursor-not-allowed'
-                  : 'w-full h-6 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]';
+                const leftDate = currentSheet.observations[`${leftNum}-date`] || '';
+                const leftCpNo = currentSheet.observations[`${leftNum}-cpNo`] || '';
+                const leftObs = currentSheet.observations[`${leftNum}-obs`] || '';
+                const rightDate = currentSheet.observations[`${rightNum}-date`] || '';
+                const rightCpNo = currentSheet.observations[`${rightNum}-cpNo`] || '';
+                const rightObs = currentSheet.observations[`${rightNum}-obs`] || '';
                 const obsCenterInputClass = isTechnicianRole
-                  ? 'w-full h-6 px-1.5 bg-[#f8fafc] text-[#94a3b8] text-center text-[10.5px] cursor-not-allowed'
-                  : 'w-full h-6 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]';
+                  ? 'min-w-[56px] w-full h-7 px-1.5 bg-[#f8fafc] text-[#94a3b8] text-center text-[10.5px] cursor-not-allowed'
+                  : 'min-w-[56px] w-full h-7 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#eef4ff]';
                 const obsTextInputClass = isTechnicianRole
-                  ? 'w-full h-6 px-2 bg-[#f8fafc] text-[#94a3b8] text-[10.5px] cursor-not-allowed'
-                  : 'w-full h-6 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]';
+                  ? 'min-w-[180px] w-full h-7 px-2 bg-[#f8fafc] text-[#94a3b8] text-[10.5px] cursor-not-allowed'
+                  : 'min-w-[180px] w-full h-7 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#eef4ff]';
                 return (
                   <tr key={leftNum} className="bg-white">
-                    <td className="border border-[#1e293b] px-1 py-1 text-center font-medium">
+                    <td className="border border-[#1e293b] px-2 py-1 text-center font-medium whitespace-nowrap">
                       {leftNum}
                     </td>
-                    <td className="border border-[#1e293b] p-0">
-                      <input
-                        type="text"
+                    <td className="border border-[#1e293b] p-0 whitespace-nowrap">
+                      <IconOnlyDateCell
+                        value={leftDate}
                         disabled={isTechnicianRole}
                         readOnly={!canEditObservations}
-                        value={currentSheet.observations[`${leftNum}-date`] || ''}
-                        onChange={(e) =>
-                          handleObservationChange(leftNum, 'date', e.target.value)
+                        onChange={(val) =>
+                          handleObservationChange(leftNum, 'date', val)
                         }
-                        aria-label={`Row ${leftNum} Date`}
-                        className={obsInputClass}
+                        ariaLabel={`Row ${leftNum} Date`}
                       />
                     </td>
                     <td className="border border-[#1e293b] p-0" />
-                    <td className="border border-[#1e293b] p-0">
+                    <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
                         disabled={isTechnicianRole}
                         readOnly={!canEditObservations}
-                        value={currentSheet.observations[`${leftNum}-cpNo`] || ''}
+                        size={Math.max(6, leftCpNo.length + 2)}
+                        value={leftCpNo}
                         onChange={(e) =>
                           handleObservationChange(leftNum, 'cpNo', e.target.value)
                         }
@@ -1459,12 +1508,13 @@ const DailyChecksheet = () => {
                         className={obsCenterInputClass}
                       />
                     </td>
-                    <td className="border border-[#1e293b] p-0">
+                    <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
                         disabled={isTechnicianRole}
                         readOnly={!canEditObservations}
-                        value={currentSheet.observations[`${leftNum}-obs`] || ''}
+                        size={Math.max(22, leftObs.length + 2)}
+                        value={leftObs}
                         onChange={(e) =>
                           handleObservationChange(leftNum, 'obs', e.target.value)
                         }
@@ -1475,28 +1525,27 @@ const DailyChecksheet = () => {
 
                     <td className="border border-[#1e293b] p-0" />
 
-                    <td className="border border-[#1e293b] px-1 py-1 text-center font-medium">
+                    <td className="border border-[#1e293b] px-2 py-1 text-center font-medium whitespace-nowrap">
                       {rightNum}
                     </td>
-                    <td className="border border-[#1e293b] p-0">
-                      <input
-                        type="text"
+                    <td className="border border-[#1e293b] p-0 whitespace-nowrap">
+                      <IconOnlyDateCell
+                        value={rightDate}
                         disabled={isTechnicianRole}
                         readOnly={!canEditObservations}
-                        value={currentSheet.observations[`${rightNum}-date`] || ''}
-                        onChange={(e) =>
-                          handleObservationChange(rightNum, 'date', e.target.value)
+                        onChange={(val) =>
+                          handleObservationChange(rightNum, 'date', val)
                         }
-                        aria-label={`Row ${rightNum} Date`}
-                        className={obsInputClass}
+                        ariaLabel={`Row ${rightNum} Date`}
                       />
                     </td>
-                    <td className="border border-[#1e293b] p-0">
+                    <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
                         disabled={isTechnicianRole}
                         readOnly={!canEditObservations}
-                        value={currentSheet.observations[`${rightNum}-cpNo`] || ''}
+                        size={Math.max(6, rightCpNo.length + 2)}
+                        value={rightCpNo}
                         onChange={(e) =>
                           handleObservationChange(rightNum, 'cpNo', e.target.value)
                         }
@@ -1504,12 +1553,13 @@ const DailyChecksheet = () => {
                         className={obsCenterInputClass}
                       />
                     </td>
-                    <td className="border border-[#1e293b] p-0">
+                    <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
                         disabled={isTechnicianRole}
                         readOnly={!canEditObservations}
-                        value={currentSheet.observations[`${rightNum}-obs`] || ''}
+                        size={Math.max(22, rightObs.length + 2)}
+                        value={rightObs}
                         onChange={(e) =>
                           handleObservationChange(rightNum, 'obs', e.target.value)
                         }
@@ -1525,7 +1575,7 @@ const DailyChecksheet = () => {
 
           {/* Bottom Footer Grid: Revision History (Admin ONLY) + PREPARED BY- + APPROVED BY- */}
           {isAdminRole ? (
-            <table className="w-full table-fixed border-collapse text-[11px]">
+            <table className="w-full table-auto border-collapse text-[11px]">
               <colgroup>
                 <col className="w-11" />
                 <col className="w-60" />
