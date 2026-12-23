@@ -10,6 +10,8 @@ import { useAuth } from './AuthContext';
 import {
   pmApiService,
   buildPmFillPayloadFromSheet,
+  encodeTextWithPmRevisions,
+  serializePmRevisionDetails,
   extractPmApiError,
 } from '../features/maintenance/pmApiService';
 
@@ -343,8 +345,10 @@ export const MaintenanceProvider = ({ children }) => {
         const payload = buildPmFillPayloadFromSheet(sheet, remarks);
         const res = await pmApiService.fillPmChecksheet(pmId, payload);
         if (res.pm) upsertLocalPm(res.pm);
+        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
+        if (fresh) upsertLocalPm(fresh);
         await refreshPmChecklists();
-        return { ok: true, checklist: res.pm, message: res.message };
+        return { ok: true, checklist: fresh || res.pm, message: res.message };
       } catch (err) {
         return {
           ok: false,
@@ -372,8 +376,10 @@ export const MaintenanceProvider = ({ children }) => {
 
       const res = await pmApiService.submitPmChecksheet(pmId, payload);
       if (res.pm) upsertLocalPm(res.pm);
+      const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
+      if (fresh) upsertLocalPm(fresh);
       await refreshPmChecklists();
-      const updated = res.pm;
+      const updated = fresh || res.pm;
       const failedCount = (updated?.checklistItems || []).filter(
         (i) => i.result === 'Fail'
       ).length;
@@ -396,24 +402,38 @@ export const MaintenanceProvider = ({ children }) => {
       _decision,
       engineerRemarks = '',
       reviewedBy = '',
-      model = ''
+      model = '',
+      revisionDetails = []
     ) => {
       try {
+        const serializedRevs = serializePmRevisionDetails(revisionDetails);
+        const encodedRemarks = encodeTextWithPmRevisions(
+          engineerRemarks,
+          revisionDetails
+        );
         const reviewPayload = {
           verified_by: reviewedBy || null,
           inspected_by: reviewedBy || null,
-          engineer_remarks: String(engineerRemarks || '').trim() || null,
+          engineer_remarks: encodedRemarks,
+          ...(serializedRevs.length > 0
+            ? {
+                revision_details: serializedRevs,
+                revision_history: serializedRevs,
+              }
+            : {}),
         };
         if (String(model || '').trim()) {
           reviewPayload.model = String(model).trim();
         }
         const res = await pmApiService.reviewPmChecksheet(pmId, reviewPayload);
         if (res.pm) upsertLocalPm(res.pm);
+        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
+        if (fresh) upsertLocalPm(fresh);
         await refreshPmChecklists();
         return {
           ok: true,
-          status: res.pm?.status || 'Pending Admin Approval',
-          checklist: res.pm,
+          status: (fresh || res.pm)?.status || 'Pending Admin Approval',
+          checklist: fresh || res.pm,
           message: res.message,
         };
       } catch (err) {
@@ -428,12 +448,24 @@ export const MaintenanceProvider = ({ children }) => {
 
   // PATCH / PUT / POST /api/pm/{pm_identifier}/close (with /approve fallback) — Admin final approval & closure
   const adminApproveClosePmChecklist = useCallback(
-    async (pmId, adminRemarks = '', closedBy = '') => {
+    async (pmId, adminRemarks = '', closedBy = '', revisionDetails = []) => {
+      const baseRemarks =
+        String(adminRemarks || '').trim() ||
+        'Approved and formally closed by Admin.';
+      const serializedRevs = serializePmRevisionDetails(revisionDetails);
+      const encodedAdminRemarks = encodeTextWithPmRevisions(
+        baseRemarks,
+        revisionDetails
+      );
       const payload = {
         verified_by: closedBy || null,
-        admin_remarks:
-          String(adminRemarks || '').trim() ||
-          'Approved and formally closed by Admin.',
+        admin_remarks: encodedAdminRemarks || baseRemarks,
+        ...(serializedRevs.length > 0
+          ? {
+              revision_details: serializedRevs,
+              revision_history: serializedRevs,
+            }
+          : {}),
       };
       try {
         let res;
@@ -447,8 +479,10 @@ export const MaintenanceProvider = ({ children }) => {
           }
         }
         if (res.pm) upsertLocalPm(res.pm);
+        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
+        if (fresh) upsertLocalPm(fresh);
         await refreshPmChecklists();
-        return { ok: true, checklist: res.pm, message: res.message };
+        return { ok: true, checklist: fresh || res.pm, message: res.message };
       } catch (err) {
         return {
           ok: false,
@@ -461,7 +495,13 @@ export const MaintenanceProvider = ({ children }) => {
 
   // PATCH / PUT / POST /api/pm/{pm_identifier}/reject (Engineer or Admin rejects PM checksheet)
   const rejectPmChecklist = useCallback(
-    async (pmId, rejectedByRole = 'Engineer', remarks = '', rejectedByName = '') => {
+    async (
+      pmId,
+      rejectedByRole = 'Engineer',
+      remarks = '',
+      rejectedByName = '',
+      revisionDetails = []
+    ) => {
       const isAdminReject =
         String(rejectedByRole || '').trim().toLowerCase() === 'admin';
       const trimmedRemarks =
@@ -469,23 +509,43 @@ export const MaintenanceProvider = ({ children }) => {
         (isAdminReject
           ? 'Rejected by Admin. Please re-fill and re-submit.'
           : 'Rejected by Engineer. Please re-fill and re-submit.');
+      const serializedRevs = serializePmRevisionDetails(revisionDetails);
+      const encodedRemarks = encodeTextWithPmRevisions(
+        trimmedRemarks,
+        revisionDetails
+      );
       const payload = {
-        rejection_reason: trimmedRemarks,
-        remarks: trimmedRemarks,
+        rejection_reason: encodedRemarks || trimmedRemarks,
+        remarks: encodedRemarks || trimmedRemarks,
         ...(isAdminReject
-          ? { admin_remarks: trimmedRemarks, verified_by: rejectedByName || null }
-          : { engineer_remarks: trimmedRemarks, verified_by: rejectedByName || null }),
+          ? {
+              admin_remarks: encodedRemarks || trimmedRemarks,
+              verified_by: rejectedByName || null,
+            }
+          : {
+              engineer_remarks: encodedRemarks || trimmedRemarks,
+              verified_by: rejectedByName || null,
+            }),
+        ...(serializedRevs.length > 0
+          ? {
+              revision_details: serializedRevs,
+              revision_history: serializedRevs,
+            }
+          : {}),
       };
       try {
         const res = await pmApiService.rejectPmChecksheet(pmId, payload);
         if (res.pm) upsertLocalPm(res.pm);
+        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
+        if (fresh) upsertLocalPm(fresh);
         await refreshPmChecklists();
+        const updated = fresh || res.pm;
         return {
           ok: true,
           status:
-            res.pm?.status ||
+            updated?.status ||
             (isAdminReject ? 'Rejected by Admin' : 'Rejected by Engineer'),
-          checklist: res.pm,
+          checklist: updated,
           message: res.message,
         };
       } catch (err) {

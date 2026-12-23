@@ -9,6 +9,8 @@ import {
   XCircle,
   AlertTriangle,
   ShieldCheck,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMaintenance } from '../../context/MaintenanceContext';
@@ -401,6 +403,7 @@ const PMChecksheet = () => {
   const [standaloneSheet, setStandaloneSheet] = useState(EMPTY_PM_SHEET);
   const [actionBanner, setActionBanner] = useState(null);
   const [validationError, setValidationError] = useState('');
+  const [revisionEditsByPm, setRevisionEditsByPm] = useState({});
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
   const [engineerRemarksByPm, setEngineerRemarksByPm] = useState({});
@@ -548,7 +551,98 @@ const PMChecksheet = () => {
     isEngineer &&
     pmRecord.status === 'Submitted for Engineer Review';
 
-  // Auto-populate Inspected By with the reviewing Engineer's name when Engineer reviews, or persisted reviewer name
+  // Auto-populate Checked By & Verified By from live API record or acting session user
+  const displayedCheckedBy =
+    sheet.checkedBy ||
+    pmRecord?.checked_by ||
+    pmRecord?.submitted_by_user?.full_name ||
+    (pmRecord?.submittedBy && pmRecord.submittedBy !== 'All Technicians'
+      ? pmRecord.submittedBy
+      : '') ||
+    (isTechnicianEditable
+      ? user?.fullName || user?.full_name || user?.name || user?.username || ''
+      : '');
+
+  const displayedVerifiedBy =
+    sheet.verifiedBy ||
+    pmRecord?.verified_by ||
+    pmRecord?.reviewed_by_user?.full_name ||
+    pmRecord?.reviewedBy ||
+    pmRecord?.approved_by_user?.full_name ||
+    pmRecord?.closedBy ||
+    (canEngineerReview || (isAdmin && pmRecord?.status === 'Pending Admin Approval')
+      ? user?.fullName || user?.full_name || user?.name || user?.username || ''
+      : '');
+
+  // Hydrate Revision Details from live API response if provided, otherwise baseline STD/MNT/F06 rows
+  const apiRevisionRows = (() => {
+    const rawRevs =
+      pmRecord?.revisionDetails?.length > 0
+        ? pmRecord.revisionDetails
+        : pmRecord?.revision_details ||
+          pmRecord?.revision_history ||
+          pmRecord?.revisions ||
+          pmRecord?.revision_rows;
+    if (Array.isArray(rawRevs) && rawRevs.length > 0) {
+      const normalized = rawRevs
+        .map((r, idx) => ({
+          revNo: String(r?.rev_no ?? r?.revNo ?? r?.s_no ?? idx + 1),
+          detail: String(
+            r?.revision_detail ?? r?.detail ?? r?.description ?? ''
+          ),
+          revDate: String(
+            r?.rev_date ?? r?.revDate ?? r?.revision_date ?? ''
+          ),
+        }))
+        .filter((r) => r.revNo || r.detail || r.revDate);
+      if (normalized.length > 0) return normalized;
+    }
+    return PM_REVISION_ROWS;
+  })();
+
+  const revSlotKey = pmRecord?.pmId || 'standalone';
+  const currentRevisionRows = revisionEditsByPm[revSlotKey] || apiRevisionRows;
+
+  const updateRevisionRows = (updater) => {
+    setRevisionEditsByPm((prev) => {
+      const base = prev[revSlotKey] || apiRevisionRows;
+      return {
+        ...prev,
+        [revSlotKey]: updater(base),
+      };
+    });
+  };
+
+  const handleRevisionFieldChange = (rowIdx, field, value) => {
+    updateRevisionRows((rows) =>
+      rows.map((r, idx) => (idx === rowIdx ? { ...r, [field]: value } : r))
+    );
+  };
+
+  const handleAddRevisionRow = () => {
+    updateRevisionRows((rows) => [
+      ...rows,
+      {
+        revNo: String(rows.length + 1),
+        detail: '',
+        revDate: '',
+      },
+    ]);
+  };
+
+  const handleRemoveRevisionRow = (rowIdx) => {
+    updateRevisionRows((rows) => rows.filter((_, idx) => idx !== rowIdx));
+  };
+
+  const clearLocalRevisionEdits = () => {
+    setRevisionEditsByPm((prev) => {
+      if (!prev[revSlotKey]) return prev;
+      const next = { ...prev };
+      delete next[revSlotKey];
+      return next;
+    });
+  };
+
   const displayedInspectedBy = canEngineerReview
     ? user?.fullName || user?.name || sheet.inspectedBy || ''
     : pmRecord?.reviewedBy || pmRecord?.verified_by || sheet.inspectedBy || '';
@@ -644,13 +738,14 @@ const PMChecksheet = () => {
     setValidationError('');
     const res = await savePmDraft(
       pmRecord.pmId,
-      sheet,
+      { ...sheet, revisionDetails: currentRevisionRows },
       sheet.otherAbnormalities
     );
     if (!res?.ok) {
       setValidationError(res?.error || 'Unable to save PM draft to server.');
       return;
     }
+    clearLocalRevisionEdits();
     setActionBanner({
       tone: 'blue',
       title: `Draft Saved (${pmRecord.pmId})`,
@@ -714,12 +809,13 @@ const PMChecksheet = () => {
               ? 'PM Checksheet submitted with failed checkpoint(s) for review.'
               : 'All PM Maintenance Checksheet points verified OK.'),
           inspectionDate: sheet.dateOfInsp || pmRecord.scheduledDate,
-          pmSheetData: sheet,
+          pmSheetData: { ...sheet, revisionDetails: currentRevisionRows },
         }
       );
 
       setIsSubmitConfirmOpen(false);
       if (!result) return;
+      clearLocalRevisionEdits();
 
       setActionBanner({
         tone: result.hasFailures ? 'orange' : 'blue',
@@ -752,12 +848,14 @@ const PMChecksheet = () => {
         pmRecord.pmId,
         'Engineer',
         currentEngineerRemarks,
-        user?.fullName || user?.name || 'Engineer'
+        user?.fullName || user?.name || 'Engineer',
+        currentRevisionRows
       );
       if (!res?.ok) {
         setValidationError(res?.error || 'Unable to reject PM checksheet.');
         return;
       }
+      clearLocalRevisionEdits();
       setValidationError('');
       setActionBanner({
         tone: 'red',
@@ -781,12 +879,14 @@ const PMChecksheet = () => {
       decision,
       currentEngineerRemarks,
       user?.fullName || user?.name || 'Engineer',
-      sheet.model
+      sheet.model,
+      currentRevisionRows
     );
     if (!res?.ok) {
       setValidationError(res?.error || 'Unable to complete Engineer review.');
       return;
     }
+    clearLocalRevisionEdits();
     setValidationError('');
     setActionBanner({
       tone: 'blue',
@@ -810,12 +910,14 @@ const PMChecksheet = () => {
       pmRecord.pmId,
       'Admin',
       currentAdminRemarks,
-      user?.fullName || user?.name || 'Admin'
+      user?.fullName || user?.name || 'Admin',
+      currentRevisionRows
     );
     if (!res?.ok) {
       setValidationError(res?.error || 'Unable to reject PM checksheet.');
       return;
     }
+    clearLocalRevisionEdits();
     setValidationError('');
     setActionBanner({
       tone: 'red',
@@ -838,7 +940,8 @@ const PMChecksheet = () => {
     const res = await adminApproveClosePmChecklist(
       pmRecord.pmId,
       currentAdminRemarks,
-      user?.fullName || user?.name || 'Admin'
+      user?.fullName || user?.name || 'Admin',
+      currentRevisionRows
     );
     setIsAdminCloseConfirmOpen(false);
     if (!res?.ok) {
@@ -847,6 +950,7 @@ const PMChecksheet = () => {
       );
       return;
     }
+    clearLocalRevisionEdits();
     setActionBanner({
       tone: 'green',
       title: `${pmRecord.pmId} Approved & Closed by Admin`,
@@ -1659,12 +1763,12 @@ const PMChecksheet = () => {
                 <td colSpan={5} className="border border-[#1e293b] px-3 py-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="inline-flex items-center gap-2">
-                      <span className="inline-block w-6 h-5 rounded-full border border-[#3b82f6]" />
+                      <span className="inline-block w-4 h-5 rounded-full border border-[#3b82f6]" />
                       <span>- It shows Online PM points</span>
                     </div>
                     <div className="text-[10.5px] leading-snug">
-                      <div>Q - Quarterly &nbsp; H - Half-Yearly</div>
-                      <div>Y - Yearly</div>
+                      <div>M - Monthly &nbsp; Q - Quarterly ,Monthly</div>
+                      <div>H - Half yearly , Quarterly, Monthly</div>
                     </div>
                   </div>
                 </td>
@@ -1681,81 +1785,127 @@ const PMChecksheet = () => {
                   ✓ - OK &nbsp;&nbsp; X - Not OK
                 </td>
               </tr>
-
-              {/* Revision History (Admin ONLY) */}
-              {isAdmin && (
-                <>
-                  {/* Revision Header Row */}
-                  <tr className="bg-white text-center font-bold text-xs">
-                    <td colSpan={2} className="border border-[#1e293b] px-1.5 py-2">
-                      Rev. No.
-                    </td>
-                    <td colSpan={8} className="border border-[#1e293b] px-2 py-2">
-                      Revision Detail
-                    </td>
-                    <td colSpan={2} className="border border-[#1e293b] px-2 py-2">
-                      Rev. Date
-                    </td>
-                    <td colSpan={2} className="border border-[#1e293b] px-2 py-2" />
-                  </tr>
-
-                  {/* Revision History Rows 1-3 */}
-                  {PM_REVISION_ROWS.map((rev) => (
-                    <tr key={rev.revNo} className="bg-white">
-                      <td
-                        colSpan={2}
-                        className="border border-[#1e293b] px-1.5 py-2 text-center font-medium"
-                      >
-                        {rev.revNo}
-                      </td>
-                      <td
-                        colSpan={8}
-                        className="border border-[#1e293b] px-2.5 py-2 leading-snug"
-                      >
-                        {rev.detail}
-                      </td>
-                      <td
-                        colSpan={2}
-                        className="border border-[#1e293b] px-2 py-2 text-center"
-                      >
-                        {rev.revDate}
-                      </td>
-                      <td colSpan={2} className="border border-[#1e293b] px-2 py-2" />
-                    </tr>
-                  ))}
-                </>
-              )}
-
-              {/* Checked By / Verified By Footer Row */}
-              <tr className="bg-white">
-                <td colSpan={8} className="border border-[#1e293b] px-2.5 py-2">
-                  <div className="flex items-center gap-2 text-xs font-medium">
-                    <span className="shrink-0">Checked By :</span>
-                    <input
-                      type="text"
-                      value={sheet.checkedBy}
-                      onChange={(e) => setField('checkedBy', e.target.value)}
-                      aria-label="Checked By"
-                      className="flex-1 bg-transparent text-xs focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
-                    />
-                  </div>
-                </td>
-                <td colSpan={6} className="border border-[#1e293b] px-2.5 py-2">
-                  <div className="flex items-center gap-2 text-xs font-medium">
-                    <span className="shrink-0">Verified By :</span>
-                    <input
-                      type="text"
-                      value={sheet.verifiedBy}
-                      onChange={(e) => setField('verifiedBy', e.target.value)}
-                      aria-label="Verified By"
-                      className="flex-1 bg-transparent text-xs focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
-                    />
-                  </div>
-                </td>
-              </tr>
             </tbody>
           </table>
         </fieldset>
+
+        {/* Revision Details Table (Editable for ALL roles: Technician, Engineer, Admin) + Checked/Verified By */}
+        <table className="w-full min-w-[1160px] table-fixed border-collapse border-x border-b border-[#1e293b] text-[11px] text-[#000000]">
+          <colgroup>
+            <col className="w-[10%]" />
+            <col className="w-[56%]" />
+            <col className="w-[14%]" />
+            <col className="w-[20%]" />
+          </colgroup>
+          <tbody>
+            {/* Revision Header Row */}
+            <tr className="bg-white text-center font-bold text-xs">
+              <td className="border-r border-b border-[#1e293b] px-1.5 py-2">
+                Rev. No.
+              </td>
+              <td className="border-r border-b border-[#1e293b] px-2 py-2">
+                Revision Detail
+              </td>
+              <td className="border-r border-b border-[#1e293b] px-2 py-2">
+                Rev. Date
+              </td>
+              <td className="border-b border-[#1e293b] px-2 py-1.5 text-right">
+                <button
+                  type="button"
+                  onClick={handleAddRevisionRow}
+                  className="print:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add Row</span>
+                </button>
+              </td>
+            </tr>
+
+            {/* Editable Revision History Rows */}
+            {currentRevisionRows.map((rev, idx) => (
+              <tr key={`rev-row-${idx}`} className="bg-white">
+                <td className="border-r border-b border-[#1e293b] p-0 text-center">
+                  <input
+                    type="text"
+                    value={rev.revNo}
+                    onChange={(e) =>
+                      handleRevisionFieldChange(idx, 'revNo', e.target.value)
+                    }
+                    aria-label={`Revision row ${idx + 1} Rev. No.`}
+                    className="w-full h-8 px-1.5 bg-transparent text-center text-[11px] font-medium text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                  />
+                </td>
+                <td className="border-r border-b border-[#1e293b] p-0">
+                  <input
+                    type="text"
+                    value={rev.detail}
+                    onChange={(e) =>
+                      handleRevisionFieldChange(idx, 'detail', e.target.value)
+                    }
+                    aria-label={`Revision row ${idx + 1} Revision Detail`}
+                    placeholder="Enter revision detail..."
+                    className="w-full h-8 px-2.5 bg-transparent text-[11px] text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                  />
+                </td>
+                <td className="border-r border-b border-[#1e293b] p-0 text-center">
+                  <input
+                    type="text"
+                    value={rev.revDate}
+                    onChange={(e) =>
+                      handleRevisionFieldChange(idx, 'revDate', e.target.value)
+                    }
+                    aria-label={`Revision row ${idx + 1} Rev. Date`}
+                    placeholder="DD.MM.YYYY"
+                    className="w-full h-8 px-2 bg-transparent text-center text-[11px] text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                  />
+                </td>
+                <td className="border-b border-[#1e293b] px-2 py-1 text-right">
+                  {currentRevisionRows.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRevisionRow(idx)}
+                      aria-label={`Remove revision row ${idx + 1}`}
+                      title="Remove revision row"
+                      className="print:hidden inline-flex items-center justify-center p-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+
+            {/* Checked By / Verified By Footer Row */}
+            <tr className="bg-white">
+              <td colSpan={2} className="border-r border-[#1e293b] px-2.5 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <span className="shrink-0">Checked By :</span>
+                  <input
+                    type="text"
+                    readOnly={!isEditable}
+                    value={displayedCheckedBy}
+                    onChange={(e) => setField('checkedBy', e.target.value)}
+                    aria-label="Checked By"
+                    className="flex-1 bg-transparent text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
+                  />
+                </div>
+              </td>
+              <td colSpan={2} className="px-2.5 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <span className="shrink-0">Verified By :</span>
+                  <input
+                    type="text"
+                    readOnly={!isEditable && !canEngineerReview && !canAdminClose}
+                    value={displayedVerifiedBy}
+                    onChange={(e) => setField('verifiedBy', e.target.value)}
+                    aria-label="Verified By"
+                    className="flex-1 bg-transparent text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
+                  />
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       {/* Engineer Review Section (Mandatory Stage before Admin Final Approval) */}

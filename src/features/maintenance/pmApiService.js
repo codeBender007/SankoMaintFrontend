@@ -114,6 +114,64 @@ const toApiResultValue = (val) => {
   return null;
 };
 
+const PM_REV_MARKER = '\n__PM_REVISIONS__:';
+
+export const serializePmRevisionDetails = (revisions = []) => {
+  if (!Array.isArray(revisions)) return [];
+  return revisions
+    .map((r, idx) => ({
+      rev_no: String(r?.revNo ?? r?.rev_no ?? r?.s_no ?? idx + 1).trim(),
+      revision_detail: String(
+        r?.detail ?? r?.revision_detail ?? r?.description ?? ''
+      ).trim(),
+      rev_date: String(
+        r?.revDate ?? r?.rev_date ?? r?.revision_date ?? ''
+      ).trim(),
+    }))
+    .filter((r) => r.rev_no || r.revision_detail || r.rev_date);
+};
+
+export const encodeTextWithPmRevisions = (baseText, revisions = []) => {
+  const clean = String(baseText || '').trim();
+  const rows = serializePmRevisionDetails(revisions);
+  if (rows.length === 0) return clean || null;
+  return `${clean}${PM_REV_MARKER}${JSON.stringify(rows)}`;
+};
+
+export const extractTextAndPmRevisions = (rawText) => {
+  const text = String(rawText || '');
+  const idx = text.indexOf('__PM_REVISIONS__:');
+  if (idx === -1) {
+    return { cleanText: text, embeddedRevisions: [] };
+  }
+  const cleanText = text.slice(0, idx).trim();
+  const jsonPart = text.slice(idx + '__PM_REVISIONS__:'.length).trim();
+  try {
+    const parsed = JSON.parse(jsonPart);
+    return {
+      cleanText,
+      embeddedRevisions: Array.isArray(parsed) ? parsed : [],
+    };
+  } catch {
+    return { cleanText, embeddedRevisions: [] };
+  }
+};
+
+const normalizePmRevisionList = (list) => {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .map((r, idx) => ({
+      revNo: String(r?.rev_no ?? r?.revNo ?? r?.s_no ?? idx + 1).trim(),
+      detail: String(
+        r?.revision_detail ?? r?.detail ?? r?.description ?? ''
+      ).trim(),
+      revDate: String(
+        r?.rev_date ?? r?.revDate ?? r?.revision_date ?? ''
+      ).trim(),
+    }))
+    .filter((r) => r.revNo || r.detail || r.revDate);
+};
+
 // Map PMOut.items + nozzle/level readings into PMChecksheet.jsx `pmSheetData`
 const buildSheetDataFromPmOut = (raw) => {
   const cells = {};
@@ -165,7 +223,9 @@ const buildSheetDataFromPmOut = (raw) => {
     endTime: raw?.end_time || '',
     selectedMonth: raw?.month_code || '',
     otherAbnormalities:
-      raw?.other_abnormalities || raw?.technician_remarks || '',
+      extractTextAndPmRevisions(
+        raw?.other_abnormalities || raw?.technician_remarks || ''
+      ).cleanText,
     checkedBy: raw?.checked_by || raw?.submitted_by_user?.full_name || '',
     verifiedBy: raw?.verified_by || raw?.reviewed_by_user?.full_name || '',
     cells,
@@ -242,6 +302,14 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     }
   });
 
+  const serializedRevisions = serializePmRevisionDetails(
+    sheet?.revisionDetails || []
+  );
+  const encodedOtherAbn = encodeTextWithPmRevisions(
+    sheet?.otherAbnormalities || '',
+    sheet?.revisionDetails || []
+  );
+
   return {
     model: sheet?.model || null,
     date_of_insp: sheet?.dateOfInsp || null,
@@ -249,7 +317,7 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     start_time: sheet?.startTime || null,
     end_time: sheet?.endTime || null,
     month_code: sheet?.selectedMonth || null,
-    other_abnormalities: sheet?.otherAbnormalities || null,
+    other_abnormalities: encodedOtherAbn,
     nozzle_top: cells['22-nozzle-top'] || null,
     nozzle_bottom: cells['22-nozzle-bottom'] || null,
     nozzle_opr: cells['22-nozzle-opr'] || null,
@@ -261,6 +329,12 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     checked_by: sheet?.checkedBy || null,
     technician_remarks: remarks || sheet?.otherAbnormalities || null,
     items,
+    ...(serializedRevisions.length > 0
+      ? {
+          revision_details: serializedRevisions,
+          revision_history: serializedRevisions,
+        }
+      : {}),
   };
 };
 
@@ -298,6 +372,33 @@ export const normalizePmRecord = (raw) => {
     raw.assigned_engineer_user?.full_name ||
     raw.created_by_user?.full_name ||
     'Engineer';
+
+  const { cleanText: cleanOtherAbn, embeddedRevisions: techRevs } =
+    extractTextAndPmRevisions(raw.other_abnormalities || '');
+  const { cleanText: cleanTechRemarks, embeddedRevisions: techRemRevs } =
+    extractTextAndPmRevisions(raw.technician_remarks || '');
+  const { cleanText: cleanEngRemarks, embeddedRevisions: engRevs } =
+    extractTextAndPmRevisions(raw.engineer_remarks || '');
+  const { cleanText: cleanAdminRemarks, embeddedRevisions: adminRevs } =
+    extractTextAndPmRevisions(raw.admin_remarks || '');
+
+  const directApiRevs = normalizePmRevisionList(
+    raw.revision_details ||
+      raw.revision_history ||
+      raw.revisions ||
+      raw.revision_rows ||
+      []
+  );
+  const resolvedRevisionDetails =
+    normalizePmRevisionList(adminRevs).length > 0
+      ? normalizePmRevisionList(adminRevs)
+      : normalizePmRevisionList(engRevs).length > 0
+        ? normalizePmRevisionList(engRevs)
+        : normalizePmRevisionList(techRevs).length > 0
+          ? normalizePmRevisionList(techRevs)
+          : normalizePmRevisionList(techRemRevs).length > 0
+            ? normalizePmRevisionList(techRemRevs)
+            : directApiRevs;
 
   return {
     ...raw,
@@ -344,15 +445,16 @@ export const normalizePmRecord = (raw) => {
           : ''),
     hasFailures,
     checklistItems,
+    revisionDetails: resolvedRevisionDetails,
     pmSheetData: buildSheetDataFromPmOut(raw),
-    finalRemarks: raw.technician_remarks || raw.other_abnormalities || '',
+    finalRemarks: cleanTechRemarks || cleanOtherAbn || '',
     submittedBy:
       raw.submitted_by_user?.full_name || raw.checked_by || assignedTechName,
     submissionDate: formatDateTimeShort(raw.submitted_at),
     reviewedBy: raw.reviewed_by_user?.full_name || raw.verified_by || '',
     reviewedAt: formatDateTimeShort(raw.reviewed_at),
-    engineerRemarks: raw.engineer_remarks || '',
-    adminRemarks: raw.admin_remarks || '',
+    engineerRemarks: cleanEngRemarks,
+    adminRemarks: cleanAdminRemarks,
     rejectionReason: raw.rejection_reason || '',
     closedBy:
       raw.closed_by_user?.full_name || raw.approved_by_user?.full_name || '',
