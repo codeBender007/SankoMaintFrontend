@@ -1,21 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Printer,
-  RotateCcw,
-  Save,
-  Send,
-  CheckCircle2,
-  XCircle,
-  History,
-} from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { extractInspectionApiError } from './inspectionApiService';
-import StatusBadge from '../../components/common/StatusBadge';
+import MaintenanceChecksheetHeader from './MaintenanceChecksheetHeader';
 import {
   CHECKSHEET_META,
   OBSERVATION_ROW_NUMBERS,
@@ -29,12 +20,10 @@ import {
   createEmptyChecksheetDraft,
   summarizeChecksheetMarks,
 } from './checksheetService';
-import {
-  FREQUENCY_BADGE_VARIANTS,
-  isSameTechnician,
-} from './inspectionScheduleService';
+import { isSameTechnician } from './inspectionScheduleService';
 
 const MARK_SEQUENCE = ['', 'OK', 'NG', 'NA'];
+const DATA_VALUE_SNO_SET = new Set([5, 6, 10, 11, 12]);
 
 const renderMarkSymbol = (mark) => {
   if (mark === 'OK') {
@@ -300,6 +289,7 @@ const DailyChecksheet = () => {
 
   const handleToggleCell = (sNo, day) => {
     if (!isTechnicianEditable) return;
+    if (DATA_VALUE_SNO_SET.has(Number(sNo))) return;
     const cellKey = `${sNo}-${day}`;
     updateWorkingSheet((sheet) => {
       const currentVal = sheet.marks[cellKey] || '';
@@ -312,6 +302,18 @@ const DailyChecksheet = () => {
         },
       };
     });
+  };
+
+  const handleDataValueChange = (sNo, day, value) => {
+    if (!isTechnicianEditable) return;
+    const cellKey = `${sNo}-${day}`;
+    updateWorkingSheet((sheet) => ({
+      ...sheet,
+      dataValues: {
+        ...(sheet.dataValues || {}),
+        [cellKey]: value,
+      },
+    }));
   };
 
   const handleInitialChange = (field, day, value) => {
@@ -416,10 +418,17 @@ const DailyChecksheet = () => {
         visibleSNoSet.has(key.split('-')[0])
       )
     );
+    const filledDataValuesCount = Object.entries(
+      currentSheet.dataValues || {}
+    ).filter(
+      ([key, val]) =>
+        visibleSNoSet.has(key.split('-')[0]) &&
+        String(val ?? '').trim() !== ''
+    ).length;
     const markSummary = summarizeChecksheetMarks(visibleMarks);
-    if (markSummary.totalMarked === 0) {
+    if (markSummary.totalMarked === 0 && filledDataValuesCount === 0) {
       setValidationError(
-        'Please mark at least one checkpoint in the checksheet grid before submitting.'
+        'Please mark at least one checkpoint or enter a reading in the checksheet grid before submitting.'
       );
       return;
     }
@@ -560,60 +569,39 @@ const DailyChecksheet = () => {
 
   return (
     <div className="space-y-4">
-      {/* Compact Action Controls (Non-print) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/machines')}
-            className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back</span>
-          </button>
-
-          {currentSheet.machineId && (
-            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
-              {currentSheet.machineId} — {currentSheet.machineName}
-            </span>
-          )}
-
-          {activeFrequency && (
-            <StatusBadge
-              status={`${activeFrequency} Inspection`}
-              variant={FREQUENCY_BADGE_VARIANTS[activeFrequency] || 'blue'}
-              className="px-2.5 py-1 text-xs"
-            />
-          )}
-
-          {persistedRecord && (
-            <StatusBadge
-              status={currentStatus}
-              variant={CHECKSHEET_STATUS_VARIANTS[currentStatus] || 'slate'}
-              showDot
-            />
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {perms.canViewHistory && (
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  machineId
-                    ? `/machines/inspection-history?machineId=${encodeURIComponent(machineId)}`
-                    : '/machines/inspection-history'
-                )
-              }
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>Inspection History</span>
-            </button>
-          )}
-
-          {perms.canFillAndSubmit && persistedRecord && currentStatus !== 'Draft' && (
+      {/* Unified Maintenance Checksheet Header (identical layout across all 6 frequencies) */}
+      <MaintenanceChecksheetHeader
+        backLabel={
+          searchParams.get('from') === 'history' ? 'PM History' : 'PM Schedule'
+        }
+        onBack={() =>
+          navigate(
+            searchParams.get('from') === 'history'
+              ? '/maintenance/history'
+              : '/pm/calendar'
+          )
+        }
+        recordCode={
+          currentSheet.recordId ||
+          activeScheduleMeta?.scheduleId ||
+          ''
+        }
+        status={persistedRecord ? currentStatus : ''}
+        statusVariant={CHECKSHEET_STATUS_VARIANTS[currentStatus] || 'slate'}
+        machineId={currentSheet.machineId}
+        machineName={currentSheet.machineName}
+        frequency={activeFrequency}
+        scheduledDate={activeScheduleMeta?.scheduledDueDate || ''}
+        checkpointCount={visibleChecksheetItems.length}
+        assignedTechnician={activeScheduleMeta?.technicianName || ''}
+        isEditable={isTechnicianEditable}
+        onClear={handleResetSheet}
+        onSaveDraft={handleSaveDraft}
+        onSubmit={handleSubmitChecksheet}
+        extraActions={
+          perms.canFillAndSubmit &&
+          persistedRecord &&
+          currentStatus !== 'Draft' ? (
             <button
               type="button"
               onClick={() => setSearchParams({ id: machineId, new: '1' })}
@@ -621,97 +609,42 @@ const DailyChecksheet = () => {
             >
               <span>New Checksheet</span>
             </button>
-          )}
+          ) : null
+        }
+      />
 
-          {isTechnicianEditable && (
-            <>
-              <button
-                type="button"
-                onClick={handleResetSheet}
-                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Clear Sheet</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveDraft}
-                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Save Draft</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmitChecksheet}
-                className="h-9 px-3.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Submit Checksheet</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print Checksheet</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Scheduled Inspection Context Banner (Non-print) */}
-      {activeScheduleMeta && (
-        <div className="bg-[#eef4ff]/65 rounded-2xl border border-[#dce7ff] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
-          <div className="flex flex-wrap items-center gap-3 text-[#1e3a8a] font-semibold">
-            <span>
-              Frequency:{' '}
-              <strong className="text-[#0c1bd6]">
-                {activeFrequency || 'Unscheduled'}
-              </strong>{' '}
-              ({visibleChecksheetItems.length} checkpoints)
-            </span>
-            {activeScheduleMeta.scheduledDueDate && (
+      {/* Review / Approval Summary Strip (shown only when reviewed/approved or read-only warning) */}
+      {((perms.canFillAndSubmit && !isAssignedToCurrentTechnician && activeScheduleMeta) ||
+        currentSheet.reviewedBy ||
+        currentSheet.approvedBy) && (
+        <div className="bg-[#f8fafc] rounded-2xl border border-[#edf1f7] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#475569] font-semibold print:hidden">
+          <div className="flex flex-wrap items-center gap-4">
+            {currentSheet.reviewedBy && (
               <span>
-                Scheduled Due Date:{' '}
+                Engineer Review:{' '}
                 <strong className="text-[#0f172a]">
-                  {activeScheduleMeta.scheduledDueDate}
+                  {currentSheet.reviewedBy}
                 </strong>
+                {currentSheet.reviewedAt ? ` (${currentSheet.reviewedAt})` : ''}
               </span>
             )}
-            {activeScheduleMeta.technicianName && (
+            {currentSheet.approvedBy && (
               <span>
-                Assigned Technician:{' '}
+                Admin Approval:{' '}
                 <strong className="text-[#0f172a]">
-                  {activeScheduleMeta.technicianName}
+                  {currentSheet.approvedBy}
                 </strong>
+                {currentSheet.approvedAt ? ` (${currentSheet.approvedAt})` : ''}
               </span>
             )}
           </div>
-          {perms.canFillAndSubmit && !isAssignedToCurrentTechnician && (
-            <span className="text-[11px] font-bold text-[#b91c1c]">
-              Read-only: assigned to {activeScheduleMeta.technicianName}
-            </span>
-          )}
-          {(currentSheet.reviewedBy || currentSheet.approvedBy) && (
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#475569] font-semibold mt-1 w-full">
-              {currentSheet.reviewedBy && (
-                <span>
-                  Engineer Review: <strong className="text-[#0f172a]">{currentSheet.reviewedBy}</strong>
-                  {currentSheet.reviewedAt ? ` (${currentSheet.reviewedAt})` : ''}
-                </span>
-              )}
-              {currentSheet.approvedBy && (
-                <span>
-                  Admin Approval: <strong className="text-[#0f172a]">{currentSheet.approvedBy}</strong>
-                  {currentSheet.approvedAt ? ` (${currentSheet.approvedAt})` : ''}
-                </span>
-              )}
-            </div>
-          )}
+          {perms.canFillAndSubmit &&
+            !isAssignedToCurrentTechnician &&
+            activeScheduleMeta && (
+              <span className="text-[11px] font-bold text-[#b91c1c]">
+                Read-only: assigned to {activeScheduleMeta.technicianName}
+              </span>
+            )}
         </div>
       )}
 
@@ -989,6 +922,43 @@ const DailyChecksheet = () => {
                           </td>
                         )}
                         {CHECKSHEET_DAYS.map((day) => {
+                          const isDataValueRow = DATA_VALUE_SNO_SET.has(
+                            Number(item.sNo)
+                          );
+                          if (isDataValueRow) {
+                            const dataVal =
+                              (currentSheet.dataValues || {})[
+                                `${item.sNo}-${day}`
+                              ] || '';
+                            return (
+                              <td
+                                key={day}
+                                className={`border border-[#1e293b] p-0 text-center align-middle ${
+                                  dataVal ? 'bg-[#f8fbff]' : 'bg-white'
+                                }`}
+                              >
+                                <input
+                                  type="text"
+                                  readOnly={!isTechnicianEditable}
+                                  value={dataVal}
+                                  onChange={(e) =>
+                                    handleDataValueChange(
+                                      item.sNo,
+                                      day,
+                                      e.target.value
+                                    )
+                                  }
+                                  aria-label={`Row ${item.sNo} Day ${day} reading`}
+                                  title={
+                                    dataVal ||
+                                    `Enter reading for item ${item.sNo}, day ${day}`
+                                  }
+                                  className="w-full h-7 px-0.5 bg-transparent text-center text-[9.5px] font-semibold text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                                />
+                              </td>
+                            );
+                          }
+
                           const mark = currentSheet.marks[`${item.sNo}-${day}`] || '';
                           return (
                             <td

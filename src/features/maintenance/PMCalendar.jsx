@@ -1,18 +1,25 @@
 import { useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ClipboardCheck, Loader2, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CalendarDays, Loader2, Table2 } from 'lucide-react';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
-import InspectionScheduleManager from '../machines/InspectionScheduleManager';
 import PMScheduleManagerModal from './PMScheduleManagerModal';
+import PMCalendarView from './PMCalendarView';
 import { formatIsoDate } from '../machines/checksheetService';
 import { CHECKLIST_STATUS_VARIANTS } from './pmChecklistData';
 
-const PM_FREQUENCY_OPTIONS = ['Quarterly', 'Half-Yearly', 'Yearly'];
+const INSPECTION_FREQUENCY_OPTIONS = ['Daily', 'Weekly', 'Monthly'];
+const PM_ONLY_FREQUENCY_OPTIONS = ['Quarterly', 'Half-Yearly', 'Yearly'];
+const PM_FREQUENCY_OPTIONS = [
+  ...INSPECTION_FREQUENCY_OPTIONS,
+  ...PM_ONLY_FREQUENCY_OPTIONS,
+];
+const isInspectionFrequency = (freq) =>
+  INSPECTION_FREQUENCY_OPTIONS.includes(String(freq || '').trim());
 const TECHNICIANS_POOL_LABEL = 'All Technicians';
 
 const buildInitialPmForm = (defaultMachineId = '') => ({
@@ -25,7 +32,6 @@ const buildInitialPmForm = (defaultMachineId = '') => ({
 
 const PMCalendar = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const {
     pmTasks,
     isPmLoading,
@@ -39,6 +45,12 @@ const PMCalendar = () => {
     machines = [],
     inspectionSchedules = [],
     inspectionTasks = [],
+    isInspectionsLoading = false,
+    inspectionsError = '',
+    refreshInspections,
+    addInspectionSchedule,
+    updateInspectionSchedule,
+    deleteInspectionSchedule,
   } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
   const { notify } = useNotifications();
@@ -51,41 +63,17 @@ const PMCalendar = () => {
   const isEngineerUser = normalizedRole === 'engineer';
   const isTechnicianUser = normalizedRole === 'technician';
 
-  const canViewInspection =
-    !isProductionEngineerUser &&
-    (isAdminUser ||
-      isEngineerUser ||
-      isTechnicianUser ||
-      hasPermission('inspections.view'));
   const canViewPm =
     !isProductionEngineerUser &&
     (isAdminUser ||
       isEngineerUser ||
       isTechnicianUser ||
-      hasPermission('pm.view_calendar'));
+      hasPermission('pm.view_calendar') ||
+      hasPermission('inspections.view'));
 
-  // Step 1: Only Admin & Engineer can create/edit PM & Inspection schedules (pool-assigned to All Technicians)
+  // Step 1: Only Admin & Engineer can create/edit PM schedules (pool-assigned to All Technicians)
   const canManagePmSchedules =
     canViewPm && (isAdminUser || isEngineerUser);
-  const canManageInspectionSchedules =
-    canViewInspection && (isAdminUser || isEngineerUser);
-
-  const rawTabParam = searchParams.get('tab');
-  const activeModuleTab =
-    rawTabParam === 'pm' && canViewPm
-      ? 'pm'
-      : rawTabParam === 'inspection' && canViewInspection
-        ? 'inspection'
-        : canViewInspection
-          ? 'inspection'
-          : 'pm';
-
-  const isInspectionTab = activeModuleTab === 'inspection';
-  const isPmTab = activeModuleTab === 'pm';
-
-  const setActiveModuleTab = (tabId) => {
-    setSearchParams({ tab: tabId }, { replace: true });
-  };
 
   // Machine options strictly from live MachineContext (API-backed)
   const machineOptions = useMemo(
@@ -101,12 +89,81 @@ const PMCalendar = () => {
     [machines]
   );
 
-  // Display all live PM & Inspection records returned by backend APIs (no frequency/user drop)
-  const roleScopedInspectionSchedules = inspectionSchedules;
-  const roleScopedPmTasks = useMemo(() => pmTasks || [], [pmTasks]);
+  // Merge live PM schedules (/api/pm — Quarterly/Half-Yearly/Yearly) and
+  // live Inspection schedules (/api/inspections — Daily/Weekly/Monthly) into one unified PM list
+  // sorted reverse-chronologically so newly scheduled items always appear at the top.
+  const roleScopedPmTasks = useMemo(() => {
+    const normalizedPm = (pmTasks || []).map((t) => ({
+      ...t,
+      source: 'pm',
+      checksheetType: t.checksheetType || 'pm',
+      createdAt: Number(t.createdAt ?? t.pm_id ?? 0) || 0,
+    }));
 
-  // Modals for Create / Edit forms only (lists are rendered inline)
-  const [isInspectionFormOpen, setIsInspectionFormOpen] = useState(false);
+    const normalizedInspections = (inspectionSchedules || []).map((sched) => {
+      const linkedTask = (inspectionTasks || []).find(
+        (t) =>
+          t.scheduleId === sched.scheduleId ||
+          (sched.recordId && t.checksheetRecordId === sched.recordId)
+      );
+      const scheduleCode =
+        sched.scheduleId ||
+        sched.recordId ||
+        (sched.inspection_id != null ? `PM-${sched.inspection_id}` : '');
+      const rawStatus = linkedTask?.status || sched.status || 'Scheduled';
+      const normalizedStatus =
+        rawStatus === 'Pending' || rawStatus === 'Open'
+          ? 'Scheduled'
+          : rawStatus;
+
+      return {
+        source: 'inspection',
+        checksheetType: sched.checksheetType || 'inspection',
+        createdAt: Number(sched.createdAt ?? sched.inspection_id ?? 0) || 0,
+        pmId: scheduleCode,
+        machineId: String(sched.machineId ?? ''),
+        machineName: sched.machineName || '',
+        line: sched.line || 'Production Line',
+        frequency: sched.frequency || 'Daily',
+        scheduledDate:
+          linkedTask?.scheduledDueDate ||
+          sched.scheduledDueDate ||
+          sched.startDate ||
+          sched.monthYear ||
+          '',
+        scheduledTime: '',
+        engineer: sched.engineerName || 'Engineer',
+        assignedTechnician:
+          sched.technicianName && sched.technicianName !== 'Unassigned'
+            ? sched.technicianName
+            : TECHNICIANS_POOL_LABEL,
+        assignedTechnicianCode: sched.technicianCode || '',
+        status: normalizedStatus,
+        notes: sched.notes || sched.remarks || '',
+        _inspectionSchedule: sched,
+        _inspectionTask: linkedTask || null,
+      };
+    });
+
+    return [...normalizedPm, ...normalizedInspections].sort(
+      (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+    );
+  }, [pmTasks, inspectionSchedules, inspectionTasks]);
+
+  const combinedLoading = isPmLoading || isInspectionsLoading;
+  const combinedError = [pmError, inspectionsError].filter(Boolean).join(' • ');
+
+  const handleRefreshAll = () => {
+    refreshPmChecklists();
+    if (typeof refreshInspections === 'function') {
+      refreshInspections();
+    }
+  };
+
+  // Active view tab: 'table' (default) | 'calendar'
+  const [activeViewTab, setActiveViewTab] = useState('table');
+
+  // Modals for Create / Edit forms only (list is rendered inline)
   const [isAddPmOpen, setIsAddPmOpen] = useState(false);
   const [editingPmTask, setEditingPmTask] = useState(null);
   const [isSubmittingPm, setIsSubmittingPm] = useState(false);
@@ -150,7 +207,9 @@ const PMCalendar = () => {
       return;
     }
     if (!PM_FREQUENCY_OPTIONS.includes(formData.frequency)) {
-      setScheduleError('PM frequency must be Quarterly, Half-Yearly, or Yearly.');
+      setScheduleError(
+        'PM frequency must be Daily, Weekly, Monthly, Quarterly, Half-Yearly, or Yearly.'
+      );
       return;
     }
 
@@ -168,6 +227,49 @@ const PMCalendar = () => {
 
     try {
       const schedulerName = user?.fullName || user?.name || 'Engineer';
+
+      if (isInspectionFrequency(formData.frequency)) {
+        const result = await addInspectionSchedule({
+          machineId: selectedMachine.id,
+          machineName: selectedMachine.name,
+          frequency: formData.frequency,
+          startDate: formData.scheduledDate,
+          monthYear: String(formData.scheduledDate).slice(0, 7),
+          assigned_to: null,
+          technicianId: null,
+          engineerId: user?.userId ?? user?.id ?? null,
+          notes: formData.notes.trim(),
+        });
+
+        if (!result || !result.ok) {
+          setScheduleError(result?.error || 'Unable to schedule PM task.');
+          notify({
+            type: 'error',
+            title: 'PM Scheduling Failed',
+            message: result?.error || 'Unable to schedule PM task.',
+            route: '/pm/calendar',
+          });
+          return;
+        }
+
+        const createdId =
+          result.schedule?.scheduleId ||
+          result.schedule?.recordId ||
+          'PM Schedule';
+        setScheduleError('');
+        setFormData(buildInitialPmForm(machineOptions[0]?.id || ''));
+        setIsAddPmOpen(false);
+        notify({
+          type: 'success',
+          title: 'PM Scheduled',
+          message:
+            result.message ||
+            `${createdId} (${selectedMachine.id} • ${formData.frequency}) scheduled for ${TECHNICIANS_POOL_LABEL}.`,
+          roles: ['Admin', 'Engineer', 'Technician'],
+          route: '/pm/calendar',
+        });
+        return;
+      }
 
       const newTask = {
         machineId: selectedMachine.id,
@@ -194,7 +296,7 @@ const PMCalendar = () => {
           type: 'error',
           title: 'PM Scheduling Failed',
           message: result?.error || 'Unable to schedule PM task.',
-          route: '/pm/calendar?tab=pm',
+          route: '/pm/calendar',
         });
         return;
       }
@@ -203,7 +305,6 @@ const PMCalendar = () => {
       setScheduleError('');
       setFormData(buildInitialPmForm(machineOptions[0]?.id || ''));
       setIsAddPmOpen(false);
-      setActiveModuleTab('pm');
       notify({
         type: 'success',
         title: 'PM Scheduled',
@@ -211,7 +312,7 @@ const PMCalendar = () => {
           result.message ||
           `${createdId} (${newTask.machineId} • ${newTask.frequency}) scheduled for ${TECHNICIANS_POOL_LABEL}.`,
         roles: ['Admin', 'Engineer', 'Technician'],
-        route: '/pm/calendar?tab=pm',
+        route: '/pm/calendar',
       });
     } finally {
       isSubmittingPmRef.current = false;
@@ -224,7 +325,9 @@ const PMCalendar = () => {
     if (isSubmittingPmRef.current) return;
     if (!canManagePmSchedules || !editingPmTask) return;
     if (!PM_FREQUENCY_OPTIONS.includes(editFormData.frequency)) {
-      setScheduleError('PM frequency must be Quarterly, Half-Yearly, or Yearly.');
+      setScheduleError(
+        'PM frequency must be Daily, Weekly, Monthly, Quarterly, Half-Yearly, or Yearly.'
+      );
       return;
     }
 
@@ -233,16 +336,26 @@ const PMCalendar = () => {
     setScheduleError('');
 
     try {
-      const result = await updatePmTask(editingPmTask.pmId, {
-        scheduledDate: editFormData.scheduledDate,
-        scheduledTime: editFormData.scheduledTime,
-        frequency: editFormData.frequency,
-        assigned_to: null,
-        assignedTechnician: TECHNICIANS_POOL_LABEL,
-        assignedTechnicianId: null,
-        assignedTechnicianCode: '',
-        notes: editFormData.notes.trim(),
-      });
+      const isEditingInspection = editingPmTask.source === 'inspection';
+      const result = isEditingInspection
+        ? await updateInspectionSchedule(editingPmTask.pmId, {
+          machineId: editingPmTask.machineId,
+          startDate: editFormData.scheduledDate,
+          monthYear: String(editFormData.scheduledDate).slice(0, 7),
+          frequency: editFormData.frequency,
+          assigned_to: null,
+          technicianId: null,
+        })
+        : await updatePmTask(editingPmTask.pmId, {
+          scheduledDate: editFormData.scheduledDate,
+          scheduledTime: editFormData.scheduledTime,
+          frequency: editFormData.frequency,
+          assigned_to: null,
+          assignedTechnician: TECHNICIANS_POOL_LABEL,
+          assignedTechnicianId: null,
+          assignedTechnicianCode: '',
+          notes: editFormData.notes.trim(),
+        });
 
       if (!result || !result.ok) {
         setScheduleError(result?.error || 'Unable to update PM schedule.');
@@ -258,7 +371,7 @@ const PMCalendar = () => {
           result.message ||
           `${editingPmTask.pmId} updated (${TECHNICIANS_POOL_LABEL}).`,
         roles: ['Admin', 'Engineer', 'Technician'],
-        route: '/pm/calendar?tab=pm',
+        route: '/pm/calendar',
       });
     } finally {
       isSubmittingPmRef.current = false;
@@ -268,13 +381,16 @@ const PMCalendar = () => {
 
   const handleDeletePmTask = async (task) => {
     if (!canManagePmSchedules || !task?.pmId) return;
-    const result = await deletePmTask(task.pmId);
+    const result =
+      task.source === 'inspection'
+        ? await deleteInspectionSchedule(task.pmId)
+        : await deletePmTask(task.pmId);
     if (!result?.ok) {
       notify({
         type: 'error',
         title: 'Delete Failed',
         message: result?.error || 'Unable to delete PM schedule.',
-        route: '/pm/calendar?tab=pm',
+        route: '/pm/calendar',
       });
       return;
     }
@@ -283,122 +399,109 @@ const PMCalendar = () => {
       title: 'PM Schedule Deleted',
       message: result.message || `${task.pmId} deleted.`,
       roles: ['Admin', 'Engineer'],
-      route: '/pm/calendar?tab=pm',
+      route: '/pm/calendar',
     });
   };
 
-  const handleOpenInspectionChecksheet = (schedule) => {
-    const linkedTask = (inspectionTasks || []).find(
-      (t) => t.scheduleId === schedule.scheduleId
-    );
-    const params = new URLSearchParams();
-    params.set('id', schedule.machineId);
-    if (linkedTask?.taskId) params.set('taskId', linkedTask.taskId);
-    if (schedule.scheduleId) params.set('scheduleId', schedule.scheduleId);
-    if (schedule.frequency) params.set('frequency', schedule.frequency);
-    if (linkedTask?.scheduledDueDate || schedule.startDate) {
-      params.set('dueDate', linkedTask?.scheduledDueDate || schedule.startDate);
+  const handleOpenChecksheet = (taskOrId) => {
+    const task =
+      typeof taskOrId === 'object' && taskOrId !== null
+        ? taskOrId
+        : roleScopedPmTasks.find((t) => t.pmId === taskOrId) || null;
+
+    if (
+      task &&
+      (task.source === 'inspection' || isInspectionFrequency(task.frequency))
+    ) {
+      const schedule = task._inspectionSchedule || {};
+      const linkedTask = task._inspectionTask || {};
+      const params = new URLSearchParams();
+      params.set('id', task.machineId || schedule.machineId || '');
+      if (linkedTask.taskId || schedule.recordId) {
+        params.set('taskId', linkedTask.taskId || schedule.recordId);
+      }
+      if (schedule.scheduleId || task.pmId) {
+        params.set('scheduleId', schedule.scheduleId || task.pmId);
+      }
+      if (task.frequency) params.set('frequency', task.frequency);
+      if (task.scheduledDate) params.set('dueDate', task.scheduledDate);
+      if (linkedTask.checksheetRecordId || schedule.recordId) {
+        params.set(
+          'recordId',
+          linkedTask.checksheetRecordId || schedule.recordId
+        );
+      }
+      navigate(`/machines/checksheet?${params.toString()}`);
+      return;
     }
-    if (linkedTask?.checksheetRecordId) {
-      params.set('recordId', linkedTask.checksheetRecordId);
+
+    const pmId = typeof taskOrId === 'string' ? taskOrId : task?.pmId;
+    if (pmId) {
+      navigate(`/machines/pm-checksheet?pmId=${encodeURIComponent(pmId)}`);
     }
-    navigate(`/machines/checksheet?${params.toString()}`);
   };
 
   return (
     <div className="space-y-5">
-      {/* Module Tabs Bar (matches Inspection & PM History tab UI & colors) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
-          {[
-            canViewInspection && {
-              id: 'inspection',
-              label: 'Machine Inspection',
-              icon: ClipboardCheck,
-              count: roleScopedInspectionSchedules.length,
-            },
-            canViewPm && {
-              id: 'pm',
-              label: 'Preventive Maintenance',
-              icon: ShieldCheck,
-              count: roleScopedPmTasks.length,
-            },
-          ]
-            .filter(Boolean)
-            .map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeModuleTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveModuleTab(tab.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
-                      : 'text-[#475569] hover:text-[#0c1bd6]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-[#f3f6fb] text-[#475569]'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+      {/* Table View / Calendar View Tab Switcher */}
+      {canViewPm && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveViewTab('table')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'table'
+                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
+                }`}
+            >
+              <Table2 className="w-4 h-4" />
+              <span>Table View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveViewTab('calendar')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'calendar'
+                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
+                }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+              <span>Calendar View</span>
+            </button>
+          </div>
         </div>
-
-        <span
-          className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-            isInspectionTab
-              ? 'bg-[#eef4ff] text-[#0c1bd6]'
-              : 'bg-[#e8f8ef] text-[#15803d]'
-          }`}
-        >
-          {isInspectionTab
-            ? 'Manage Machine Inspection Schedules (Daily / Weekly / Monthly)'
-            : 'Manage Preventive Maintenance Schedules (Quarterly / Half-Yearly / Yearly)'}
-        </span>
-      </div>
-
-      {/* Inline Manage Schedules View */}
-      {isInspectionTab && canViewInspection && (
-        <InspectionScheduleManager
-          inline
-          isFormOpen={canManageInspectionSchedules && isInspectionFormOpen}
-          onCloseForm={() => setIsInspectionFormOpen(false)}
-          onOpenCreateForm={() => setIsInspectionFormOpen(true)}
-          onOpenChecksheet={handleOpenInspectionChecksheet}
-        />
       )}
 
-      {isPmTab && canViewPm && (
+      {/* Tab 1: Table View (existing PM Schedule table unchanged) */}
+      {canViewPm && activeViewTab === 'table' && (
         <PMScheduleManagerModal
           inline
           pmTasks={roleScopedPmTasks}
-          isLoading={isPmLoading}
-          errorMessage={pmError}
-          onRefresh={refreshPmChecklists}
+          isLoading={combinedLoading}
+          errorMessage={combinedError}
+          onRefresh={handleRefreshAll}
           canSchedulePm={canManagePmSchedules}
           onOpenAddPm={handleOpenAddPm}
           onEditPmTask={handleOpenEditPm}
           onDeletePmTask={handleDeletePmTask}
-          onOpenPmChecksheet={(pmId) =>
-            navigate(`/machines/pm-checksheet?pmId=${encodeURIComponent(pmId)}`)
-          }
+          onOpenPmChecksheet={handleOpenChecksheet}
+        />
+      )}
+
+      {/* Tab 2: Calendar View */}
+      {canViewPm && activeViewTab === 'calendar' && (
+        <PMCalendarView
+          pmTasks={roleScopedPmTasks}
+          canSchedulePm={canManagePmSchedules}
+          onOpenAddPm={handleOpenAddPm}
+          onOpenPmChecksheet={handleOpenChecksheet}
         />
       )}
 
       {/* Modal: Add PM Schedule (Admin & Engineer only — assigned to All Technicians pool) */}
       <Modal
-        isOpen={isPmTab && canManagePmSchedules && isAddPmOpen}
+        isOpen={canManagePmSchedules && isAddPmOpen}
         onClose={() => {
           if (!isSubmittingPmRef.current) setIsAddPmOpen(false);
         }}
@@ -612,7 +715,10 @@ const PMCalendar = () => {
                 }
                 className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a]"
               >
-                {PM_FREQUENCY_OPTIONS.map((freq) => (
+                {(editingPmTask.source === 'inspection'
+                  ? INSPECTION_FREQUENCY_OPTIONS
+                  : PM_ONLY_FREQUENCY_OPTIONS
+                ).map((freq) => (
                   <option key={freq} value={freq}>
                     {freq}
                   </option>

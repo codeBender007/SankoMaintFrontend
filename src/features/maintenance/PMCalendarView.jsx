@@ -1,0 +1,419 @@
+import { useMemo, useState } from 'react';
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  Plus,
+} from 'lucide-react';
+
+const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+const CALENDAR_FREQUENCIES = [
+  'All',
+  'Daily',
+  'Weekly',
+  'Monthly',
+  'Quarterly',
+  'Half-Yearly',
+  'Yearly',
+];
+
+const normalizeFrequencyKey = (value) => {
+  const cleaned = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(maintenance|inspection|pm)$/i, '')
+    .replace(/\s+/g, ' ');
+  if (cleaned === 'd' || cleaned === 'daily') return 'daily';
+  if (cleaned === 'w' || cleaned === 'weekly') return 'weekly';
+  if (cleaned === 'm' || cleaned === 'monthly') return 'monthly';
+  if (cleaned === 'q' || cleaned === 'quarterly') return 'quarterly';
+  if (
+    cleaned === 'h' ||
+    cleaned === 'half-yearly' ||
+    cleaned === 'half yearly' ||
+    cleaned === 'halfyearly'
+  ) {
+    return 'half-yearly';
+  }
+  if (cleaned === 'y' || cleaned === 'yearly') return 'yearly';
+  return cleaned;
+};
+
+const getChipStyleForStatus = (status) => {
+  const s = String(status || '').trim().toLowerCase();
+  if (s === 'closed' || s === 'completed') {
+    return {
+      chip: 'bg-[#e8f8ef] hover:bg-[#d1f2df] text-[#15803d] border-[#bbf7d0]',
+      dot: 'bg-[#16a34a]',
+    };
+  }
+  if (
+    s.includes('fail') ||
+    s.includes('reject') ||
+    s.includes('rework') ||
+    s.includes('admin') ||
+    s === 'engineer approved'
+  ) {
+    return {
+      chip: 'bg-[#feeceb] hover:bg-[#fdd8d5] text-[#b91c1c] border-[#fecaca]',
+      dot: 'bg-[#dc2626]',
+    };
+  }
+  if (s === 'in progress' || s === 'draft' || s.includes('submitted')) {
+    return {
+      chip: 'bg-[#fff4e5] hover:bg-[#ffe8cc] text-[#c2410c] border-[#fed7aa]',
+      dot: 'bg-[#ea580c]',
+    };
+  }
+  return {
+    chip: 'bg-[#eef4ff] hover:bg-[#dce8ff] text-[#0c1bd6] border-[#c7d9ff]',
+    dot: 'bg-[#0c1bd6]',
+  };
+};
+
+const toMonthInputValue = (year, monthIndex) =>
+  `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+
+const parseTaskDateParts = (dateStr) => {
+  if (!dateStr) return null;
+  const match = String(dateStr)
+    .trim()
+    .match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+  if (!match) return null;
+  return {
+    year: Number(match[1]),
+    monthIndex: Number(match[2]) - 1,
+    day: match[3] ? Number(match[3]) : 1,
+  };
+};
+
+const PMCalendarView = ({
+  pmTasks = [],
+  canSchedulePm = false,
+  onOpenAddPm,
+  onOpenPmChecksheet,
+}) => {
+  const today = useMemo(() => new Date(), []);
+  const todayYear = today.getFullYear();
+  const todayMonth = today.getMonth();
+  const todayDay = today.getDate();
+
+  const [viewYear, setViewYear] = useState(todayYear);
+  const [viewMonth, setViewMonth] = useState(todayMonth); // 0-indexed
+  const [frequencyFilter, setFrequencyFilter] = useState('All');
+
+  const monthInputValue = toMonthInputValue(viewYear, viewMonth);
+
+  const monthHeading = useMemo(
+    () =>
+      new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric',
+      }),
+    [viewYear, viewMonth]
+  );
+
+  const handleMonthPickerChange = (value) => {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})$/);
+    if (!match) return;
+    setViewYear(Number(match[1]));
+    setViewMonth(Number(match[2]) - 1);
+  };
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const handleGoToday = () => {
+    setViewYear(todayYear);
+    setViewMonth(todayMonth);
+  };
+
+  // Filter tasks strictly for the selected month & frequency
+  const tasksInSelectedMonth = useMemo(() => {
+    const targetFreqKey =
+      frequencyFilter === 'All' ? '' : normalizeFrequencyKey(frequencyFilter);
+
+    return (pmTasks || []).filter((task) => {
+      const parts = parseTaskDateParts(task.scheduledDate);
+      if (!parts) return false;
+      if (parts.year !== viewYear || parts.monthIndex !== viewMonth) {
+        return false;
+      }
+      if (
+        targetFreqKey &&
+        normalizeFrequencyKey(task.frequency) !== targetFreqKey
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [pmTasks, viewYear, viewMonth, frequencyFilter]);
+
+  const tasksByDay = useMemo(() => {
+    const map = {};
+    tasksInSelectedMonth.forEach((task) => {
+      const parts = parseTaskDateParts(task.scheduledDate);
+      if (!parts) return;
+      const key = parts.day;
+      if (!map[key]) map[key] = [];
+      map[key].push(task);
+    });
+    return map;
+  }, [tasksInSelectedMonth]);
+
+  // Build calendar cells (leading blanks + days of month + trailing blanks to complete rows)
+  const calendarCells = useMemo(() => {
+    const firstWeekday = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun..6=Sat
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const cells = [];
+
+    for (let i = 0; i < firstWeekday; i += 1) {
+      cells.push({ type: 'empty', key: `pre-${i}` });
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      cells.push({
+        type: 'day',
+        key: `day-${viewYear}-${viewMonth + 1}-${day}`,
+        day,
+        isToday:
+          viewYear === todayYear &&
+          viewMonth === todayMonth &&
+          day === todayDay,
+        tasks: tasksByDay[day] || [],
+      });
+    }
+    const remainder = cells.length % 7;
+    if (remainder !== 0) {
+      for (let i = 0; i < 7 - remainder; i += 1) {
+        cells.push({ type: 'empty', key: `post-${i}` });
+      }
+    }
+    return cells;
+  }, [viewYear, viewMonth, todayYear, todayMonth, todayDay, tasksByDay]);
+
+  return (
+    <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
+      {/* Calendar Header: Month Title + Status Legend + Prev/Today/Next */}
+      <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-[#f1f5f9] flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-lg sm:text-xl font-extrabold text-[#0f172a] tracking-tight">
+            {monthHeading}
+          </h3>
+          <p className="text-xs font-medium text-[#64748b] mt-0.5">
+            Showing {tasksInSelectedMonth.length} scheduled PM task
+            {tasksInSelectedMonth.length === 1 ? '' : 's'}
+            {frequencyFilter !== 'All' ? ` (${frequencyFilter})` : ''} — click
+            any chip to view or manage schedule
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Status Legend */}
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11.5px] font-semibold text-[#334155]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#0c1bd6]" />
+              <span>Scheduled</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#ea580c]" />
+              <span>In Progress</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#dc2626]" />
+              <span>Failed / Admin Review</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />
+              <span>Completed / Closed</span>
+            </span>
+          </div>
+
+          {/* Prev / Today / Next */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              aria-label="Previous month"
+              className="w-9 h-9 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleGoToday}
+              className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              aria-label="Next month"
+              className="w-9 h-9 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Month & Frequency Filter Controls Bar */}
+      <div className="px-5 sm:px-6 py-3.5 bg-[#f8fafc] border-b border-[#f1f5f9] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <CalendarIcon className="w-4 h-4 text-[#0c1bd6] shrink-0" />
+            <label
+              htmlFor="pm-calendar-month-picker"
+              className="text-[11px] font-bold text-[#64748b] uppercase tracking-wider whitespace-nowrap"
+            >
+              Month
+            </label>
+            <input
+              id="pm-calendar-month-picker"
+              type="month"
+              value={monthInputValue}
+              onChange={(e) => handleMonthPickerChange(e.target.value)}
+              className="h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Filter className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+            <label
+              htmlFor="pm-calendar-frequency-filter"
+              className="text-[11px] font-bold text-[#64748b] uppercase tracking-wider whitespace-nowrap"
+            >
+              Frequency
+            </label>
+            <select
+              id="pm-calendar-frequency-filter"
+              value={frequencyFilter}
+              onChange={(e) => setFrequencyFilter(e.target.value)}
+              className="h-9 px-3 bg-white border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+            >
+              {CALENDAR_FREQUENCIES.map((freq) => (
+                <option key={freq} value={freq}>
+                  {freq === 'All' ? 'All Frequencies' : freq}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {canSchedulePm && onOpenAddPm && (
+          <button
+            type="button"
+            onClick={onOpenAddPm}
+            className="h-9 px-3.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add PM</span>
+          </button>
+        )}
+      </div>
+
+      {/* 7-Column Monthly Grid */}
+      <div className="p-4 sm:p-6 overflow-x-auto">
+        <div className="min-w-[840px]">
+          {/* Weekday Headers */}
+          <div className="grid grid-cols-7 gap-2.5 mb-2.5">
+            {WEEKDAYS.map((dayName) => (
+              <div
+                key={dayName}
+                className="text-center text-[11px] font-extrabold text-[#64748b] uppercase tracking-wider py-1"
+              >
+                {dayName}
+              </div>
+            ))}
+          </div>
+
+          {/* Day Cells */}
+          <div className="grid grid-cols-7 gap-2.5">
+            {calendarCells.map((cell) => {
+              if (cell.type === 'empty') {
+                return (
+                  <div
+                    key={cell.key}
+                    className="min-h-[112px] rounded-2xl bg-[#f8fafc]/60 border border-[#f1f5f9]"
+                  />
+                );
+              }
+
+              return (
+                <div
+                  key={cell.key}
+                  className={`min-h-[112px] rounded-2xl p-2.5 flex flex-col gap-1.5 transition-colors ${
+                    cell.isToday
+                      ? 'bg-[#f8fbff] border-2 border-[#0c1bd6] shadow-[0_4px_14px_rgba(12,27,214,0.08)]'
+                      : 'bg-white border border-[#eef2f7] hover:border-[#cbd5e1]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span
+                      className={`text-xs font-extrabold leading-none ${
+                        cell.isToday
+                          ? 'w-6 h-6 rounded-lg bg-[#0c1bd6] text-white inline-flex items-center justify-center'
+                          : 'text-[#0f172a] pl-0.5 pt-0.5'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+                    {cell.isToday && (
+                      <span className="text-[10px] font-extrabold text-[#0c1bd6] tracking-wider uppercase">
+                        TODAY
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1 flex-1 overflow-hidden">
+                    {cell.tasks.map((task) => {
+                      const style = getChipStyleForStatus(task.status);
+                      const label = `${task.machineId || task.pmId}${
+                        task.scheduledTime ? ` (${task.scheduledTime})` : ''
+                      } • ${task.frequency || 'PM'}`;
+                      return (
+                        <button
+                          key={`${task.source || 'pm'}-${task.pmId}`}
+                          type="button"
+                          title={`${task.pmId} — ${task.machineId}${
+                            task.machineName ? ` (${task.machineName})` : ''
+                          } | ${task.frequency} Maintenance | Status: ${task.status}`}
+                          onClick={() => onOpenPmChecksheet(task)}
+                          className={`w-full text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${style.chip}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`}
+                          />
+                          <span className="truncate">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export default PMCalendarView;

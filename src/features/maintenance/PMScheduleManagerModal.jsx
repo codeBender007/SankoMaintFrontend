@@ -20,7 +20,36 @@ import {
   PM_STATUSES,
 } from './pmChecklistData';
 
-const PM_FREQUENCIES = ['Quarterly', 'Half-Yearly', 'Yearly'];
+const PM_FREQUENCIES = [
+  'Daily',
+  'Weekly',
+  'Monthly',
+  'Quarterly',
+  'Half-Yearly',
+  'Yearly',
+];
+
+const normalizeFrequencyKey = (value) => {
+  const cleaned = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(maintenance|inspection|pm)$/i, '')
+    .replace(/\s+/g, ' ');
+  if (cleaned === 'd' || cleaned === 'daily') return 'daily';
+  if (cleaned === 'w' || cleaned === 'weekly') return 'weekly';
+  if (cleaned === 'm' || cleaned === 'monthly') return 'monthly';
+  if (cleaned === 'q' || cleaned === 'quarterly') return 'quarterly';
+  if (
+    cleaned === 'h' ||
+    cleaned === 'half-yearly' ||
+    cleaned === 'half yearly' ||
+    cleaned === 'halfyearly'
+  ) {
+    return 'half-yearly';
+  }
+  if (cleaned === 'y' || cleaned === 'yearly') return 'yearly';
+  return cleaned;
+};
 
 const PMScheduleManagerModal = ({
   inline = false,
@@ -42,9 +71,14 @@ const PMScheduleManagerModal = ({
 
   const filteredSchedules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const targetFreqKey =
+      frequencyFilter === 'All Frequencies'
+        ? ''
+        : normalizeFrequencyKey(frequencyFilter);
     return pmTasks.filter((task) => {
       const matchesFreq =
-        frequencyFilter === 'All Frequencies' || task.frequency === frequencyFilter;
+        !targetFreqKey ||
+        normalizeFrequencyKey(task.frequency) === targetFreqKey;
       const matchesStatus =
         statusFilter === 'All Status' || task.status === statusFilter;
       const matchesSearch =
@@ -205,7 +239,7 @@ const PMScheduleManagerModal = ({
                     <td className="py-3 px-4 whitespace-nowrap">
                       <p className="font-semibold text-[#0f172a]">
                         {task.assignedTechnician &&
-                        task.assignedTechnician !== 'Unassigned'
+                          task.assignedTechnician !== 'Unassigned'
                           ? task.assignedTechnician
                           : 'All Technicians'}
                       </p>
@@ -264,7 +298,7 @@ const PMScheduleManagerModal = ({
                         type="button"
                         onClick={() => {
                           if (!inline) handleClose();
-                          onOpenPmChecksheet(task.pmId);
+                          onOpenPmChecksheet(task);
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
                       >
@@ -296,7 +330,9 @@ const PMScheduleManagerModal = ({
                     <CalendarClock className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />
                     {pmTasks.length === 0
                       ? 'No preventive maintenance schedules configured yet.'
-                      : 'No PM schedules match the current filters.'}
+                      : frequencyFilter !== 'All Frequencies'
+                        ? `No ${frequencyFilter} PM schedules match the current filters.`
+                        : 'No PM schedules match the current filters.'}
                   </td>
                 </tr>
               )}
@@ -328,7 +364,7 @@ const PMScheduleManagerModal = ({
               Preventive Maintenance Schedules
             </h3>
             <p className="text-xs font-medium text-[#64748b] mt-0.5">
-              Manage Quarterly, Half-Yearly, and Yearly PM schedules and open digital checksheets
+              Manage Daily, Weekly, Monthly, Quarterly, Half-Yearly, and Yearly PM schedules and open digital checksheets
             </p>
           </div>
           <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold self-start sm:self-auto">
@@ -346,7 +382,7 @@ const PMScheduleManagerModal = ({
       onClose={handleClose}
       maxWidth="max-w-5xl"
       title="Preventive Maintenance Schedules"
-      subtitle="View and manage scheduled Quarterly, Half-Yearly, and Yearly PM tasks"
+      subtitle="View and manage scheduled Daily, Weekly, Monthly, Quarterly, Half-Yearly, and Yearly PM tasks"
       scrollable
     >
       {content}

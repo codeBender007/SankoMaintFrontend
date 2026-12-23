@@ -122,6 +122,7 @@ export const createEmptyChecksheetDraft = (
   assignedTechnicianId: scheduleMeta?.technicianId || null,
   status: 'Draft',
   marks: {},
+  dataValues: {},
   performedBy: {},
   verifiedBy: {},
   observations: {},

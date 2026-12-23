@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Eye,
   RotateCcw,
@@ -7,6 +8,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useMaintenance } from '../../context/MaintenanceContext';
+import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -17,28 +19,125 @@ import loginLogo from '../../assets/images/login-logo.png';
 
 const HISTORY_ROLES = ['Admin', 'Engineer', 'Technician'];
 
+const HISTORY_FREQUENCY_OPTIONS = [
+  'All Frequencies',
+  'Daily',
+  'Weekly',
+  'Monthly',
+  'Quarterly',
+  'Half-Yearly',
+  'Yearly',
+];
+
+const normalizeHistoryFrequencyKey = (value) => {
+  const cleaned = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(maintenance|inspection|pm)$/i, '')
+    .replace(/\s+/g, ' ');
+  if (cleaned === 'd' || cleaned === 'daily') return 'daily';
+  if (cleaned === 'w' || cleaned === 'weekly') return 'weekly';
+  if (cleaned === 'm' || cleaned === 'monthly') return 'monthly';
+  if (cleaned === 'q' || cleaned === 'quarterly') return 'quarterly';
+  if (
+    cleaned === 'h' ||
+    cleaned === 'half-yearly' ||
+    cleaned === 'half yearly' ||
+    cleaned === 'halfyearly'
+  ) {
+    return 'half-yearly';
+  }
+  if (cleaned === 'y' || cleaned === 'yearly') return 'yearly';
+  return cleaned;
+};
+
 const HISTORY_STATUS_OPTIONS = [
   'All Status',
+  'Submitted',
   'Submitted for Engineer Review',
-  'Rework Required',
+  'Engineer Approved',
   'Pending Admin Approval',
+  'Rejected by Engineer',
+  'Rejected by Admin',
+  'Rejected',
+  'Rework Required',
   'Completed',
   'Failed / Pending Admin Review',
   'Closed',
 ];
 
 const HISTORY_STATUS_VARIANTS = {
+  Submitted: 'blue',
   'Submitted for Engineer Review': 'blue',
-  'Rework Required': 'red',
+  'Engineer Approved': 'orange',
   'Pending Admin Approval': 'orange',
+  'Rejected by Engineer': 'red',
+  'Rejected by Admin': 'red',
+  Rejected: 'red',
+  'Rework Required': 'red',
   Completed: 'green',
   'Failed / Pending Admin Review': 'red',
   Closed: 'green',
 };
 
 const PMHistory = () => {
-  const { pmHistory: records } = useMaintenance();
+  const navigate = useNavigate();
+  const { pmHistory = [] } = useMaintenance();
+  const { machineChecksheets = [] } = useMachines();
   const { activeRole: globalRole, user } = useAuth();
+
+  // Merge submitted/reviewed/closed Daily/Weekly/Monthly checksheets (/api/inspections)
+  // with Quarterly/Half-Yearly/Yearly PM history (/api/pm) into one unified PM History list
+  const records = useMemo(() => {
+    const pmRows = (pmHistory || []).map((r) => ({
+      ...r,
+      source: 'pm',
+    }));
+
+    const inspectionRows = (machineChecksheets || [])
+      .filter(
+        (rec) =>
+          rec &&
+          rec.status &&
+          !['Scheduled', 'Pending', 'Open', 'In Progress', 'Draft'].includes(
+            rec.status
+          )
+      )
+      .map((rec) => {
+        const hasNg =
+          rec.overallResult === 'Fail' ||
+          rec.hasFailures ||
+          String(rec.status || '').toLowerCase().includes('fail');
+        return {
+          source: 'inspection',
+          pmId: rec.recordId || rec.scheduleId || '',
+          machineId: String(rec.machineId ?? ''),
+          machineName: rec.machineName || '',
+          line: rec.line || 'Production Line',
+          pmType: rec.frequency || 'Daily',
+          assignedTechnician: rec.technicianName || 'All Technicians',
+          submittedBy: rec.submittedBy || rec.technicianName || '',
+          assignedEngineer: rec.engineerName || 'Engineer',
+          scheduledDate: rec.scheduledDueDate || rec.monthYear || '',
+          inspectionDate: rec.inspectionDate || rec.scheduledDueDate || '',
+          submissionDate: rec.submissionDate || rec.submittedAt || '',
+          checklistResult: hasNg ? 'Fail' : 'Pass',
+          pmStatus: rec.status || 'Closed',
+          technicianRemarks: rec.technicianRemarks || rec.remarks || '',
+          reviewedBy: rec.reviewedBy || '',
+          reviewedAt: rec.reviewedAt || '',
+          engineerRemarks: rec.engineerRemarks || '',
+          adminRemarks: rec.adminRemarks || '',
+          closedBy: rec.closedBy || '',
+          closedAt: rec.closedAt || '',
+          uploadedImages: [],
+          checklistItems: [],
+          _inspectionRecord: rec,
+        };
+      });
+
+    return [...pmRows, ...inspectionRows];
+  }, [pmHistory, machineChecksheets]);
 
   const activeRole = HISTORY_ROLES.includes(globalRole) ? globalRole : '';
 
@@ -46,8 +145,7 @@ const PMHistory = () => {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [machineFilter, setMachineFilter] = useState('All Machines');
-  const [technicianFilter, setTechnicianFilter] = useState('All Technicians');
-  const [engineerFilter, setEngineerFilter] = useState('All Engineers');
+  const [frequencyFilter, setFrequencyFilter] = useState('All Frequencies');
   const [resultFilter, setResultFilter] = useState('All Results');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,14 +160,6 @@ const PMHistory = () => {
   const machineOptions = [
     'All Machines',
     ...Array.from(new Set(records.map((r) => r.machineId))).sort(),
-  ];
-  const technicianOptions = [
-    'All Technicians',
-    ...Array.from(new Set(records.map((r) => r.assignedTechnician))).sort(),
-  ];
-  const engineerOptions = [
-    'All Engineers',
-    ...Array.from(new Set(records.map((r) => r.assignedEngineer))).sort(),
   ];
 
   // Role-based access scoping (strictly from authenticated user & live API records)
@@ -113,12 +203,10 @@ const PMHistory = () => {
     const matchesTo = !dateTo || compareDate <= dateTo;
     const matchesMachine =
       machineFilter === 'All Machines' || rec.machineId === machineFilter;
-    const matchesTech =
-      technicianFilter === 'All Technicians' ||
-      rec.assignedTechnician === technicianFilter;
-    const matchesEng =
-      engineerFilter === 'All Engineers' ||
-      rec.assignedEngineer === engineerFilter;
+    const matchesFrequency =
+      frequencyFilter === 'All Frequencies' ||
+      normalizeHistoryFrequencyKey(rec.pmType) ===
+        normalizeHistoryFrequencyKey(frequencyFilter);
     const matchesResult =
       resultFilter === 'All Results' || rec.checklistResult === resultFilter;
     const matchesStatus =
@@ -128,14 +216,14 @@ const PMHistory = () => {
       !query ||
       rec.pmId.toLowerCase().includes(query) ||
       rec.machineName.toLowerCase().includes(query) ||
-      rec.machineId.toLowerCase().includes(query);
+      rec.machineId.toLowerCase().includes(query) ||
+      String(rec.pmType || '').toLowerCase().includes(query);
 
     return (
       matchesFrom &&
       matchesTo &&
       matchesMachine &&
-      matchesTech &&
-      matchesEng &&
+      matchesFrequency &&
       matchesResult &&
       matchesStatus &&
       matchesSearch
@@ -153,15 +241,14 @@ const PMHistory = () => {
   } = usePagination(
     filteredHistory,
     10,
-    `${activeRole}|${dateFrom}|${dateTo}|${machineFilter}|${technicianFilter}|${engineerFilter}|${resultFilter}|${statusFilter}|${searchQuery}`
+    `${activeRole}|${dateFrom}|${dateTo}|${machineFilter}|${frequencyFilter}|${resultFilter}|${statusFilter}|${searchQuery}`
   );
 
   const handleResetFilters = () => {
     setDateFrom('');
     setDateTo('');
     setMachineFilter('All Machines');
-    setTechnicianFilter('All Technicians');
-    setEngineerFilter('All Engineers');
+    setFrequencyFilter('All Frequencies');
     setResultFilter('All Results');
     setStatusFilter('All Status');
     setSearchQuery('');
@@ -171,7 +258,7 @@ const PMHistory = () => {
     <div className="space-y-5">
       {/* Filters Section */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <div>
             <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
               From Date
@@ -215,33 +302,16 @@ const PMHistory = () => {
 
           <div>
             <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-              Technician
+              Frequency
             </label>
             <select
-              value={technicianFilter}
-              onChange={(e) => setTechnicianFilter(e.target.value)}
+              value={frequencyFilter}
+              onChange={(e) => setFrequencyFilter(e.target.value)}
               className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
-              {technicianOptions.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">
-              Engineer
-            </label>
-            <select
-              value={engineerFilter}
-              onChange={(e) => setEngineerFilter(e.target.value)}
-              className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
-            >
-              {engineerOptions.map((eng) => (
-                <option key={eng} value={eng}>
-                  {eng}
+              {HISTORY_FREQUENCY_OPTIONS.map((freq) => (
+                <option key={freq} value={freq}>
+                  {freq}
                 </option>
               ))}
             </select>
@@ -346,7 +416,7 @@ const PMHistory = () => {
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     <span className="px-2.5 py-1 rounded-lg bg-[#f3f6fb] text-[#334155] text-xs font-bold">
-                      {rec.pmType}
+                      {rec.pmType ? `${rec.pmType} Maintenance` : '-'}
                     </span>
                   </td>
                   <td className="py-3.5 px-4 font-medium text-[#334155] whitespace-nowrap">
@@ -378,14 +448,36 @@ const PMHistory = () => {
                       showDot
                     />
                   </td>
-                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
                     <button
                       type="button"
-                      onClick={() => setSelectedRecordId(rec.pmId)}
+                      onClick={() => {
+                        if (rec.source === 'inspection') {
+                          const raw = rec._inspectionRecord || {};
+                          const params = new URLSearchParams();
+                          params.set('id', rec.machineId || '');
+                          if (raw.recordId) params.set('recordId', raw.recordId);
+                          if (raw.scheduleId) {
+                            params.set('scheduleId', raw.scheduleId);
+                          }
+                          if (rec.pmType) params.set('frequency', rec.pmType);
+                          if (rec.scheduledDate) {
+                            params.set('dueDate', rec.scheduledDate);
+                          }
+                          params.set('from', 'history');
+                          navigate(`/machines/checksheet?${params.toString()}`);
+                          return;
+                        }
+                        navigate(
+                          `/machines/pm-checksheet?pmId=${encodeURIComponent(
+                            rec.pmId
+                          )}&from=history`
+                        );
+                      }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>View Details</span>
+                      <span>View Checksheet</span>
                     </button>
                   </td>
                 </tr>

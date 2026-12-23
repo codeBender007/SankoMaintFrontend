@@ -1,11 +1,9 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Printer,
   RotateCcw,
-  ArrowLeft,
-  Save,
-  Send,
   Lock,
   CheckCircle2,
   XCircle,
@@ -21,6 +19,7 @@ import { extractPmApiError } from '../maintenance/pmApiService';
 import { machineService } from './machineService';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
+import MaintenanceChecksheetHeader from './MaintenanceChecksheetHeader';
 import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
 import {
   PM_CHECKSHEET_META,
@@ -242,18 +241,18 @@ const findMatchedMachineRecord = (pmRecord, machinesList = []) => {
 const extractMachineModel = (pmRecord, matchedMachine) =>
   String(
     pmRecord?.pmSheetData?.model ||
-      pmRecord?.model ||
-      pmRecord?.machine_model ||
-      pmRecord?.model_no ||
-      pmRecord?.model_name ||
-      pmRecord?.machine?.model ||
-      pmRecord?.machine?.Model ||
-      matchedMachine?.model ||
-      matchedMachine?.Model ||
-      matchedMachine?.machine_model ||
-      matchedMachine?.model_no ||
-      matchedMachine?.model_name ||
-      ''
+    pmRecord?.model ||
+    pmRecord?.machine_model ||
+    pmRecord?.model_no ||
+    pmRecord?.model_name ||
+    pmRecord?.machine?.model ||
+    pmRecord?.machine?.Model ||
+    matchedMachine?.model ||
+    matchedMachine?.Model ||
+    matchedMachine?.machine_model ||
+    matchedMachine?.model_no ||
+    matchedMachine?.model_name ||
+    ''
   ).trim();
 
 const buildSheetFromPmRecord = (pmRecord, matchedMachine) => {
@@ -901,80 +900,35 @@ const PMChecksheet = () => {
         </div>
       )}
 
-      {/* Scheduled PM Workflow Bar (only shown when opened from PM Calendar with a scheduled PM record) */}
+      {/* Unified Maintenance Checksheet Header (shared across all 6 frequencies) */}
       {isScheduledPm ? (
-        <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col xl:flex-row xl:items-center justify-between gap-3 print:hidden">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => navigate('/pm/calendar')}
-              className="h-9 px-3 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>PM Calendar</span>
-            </button>
-            <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
-              {pmRecord.pmId}
-            </span>
-            <StatusBadge
-              status={pmRecord.status}
-              variant={CHECKLIST_STATUS_VARIANTS[pmRecord.status] || 'blue'}
-              showDot
-            />
-            <span className="text-xs font-bold text-[#0f172a]">
-              {pmRecord.machineId} — {pmRecord.machineName}
-            </span>
-            <span className="text-xs font-medium text-[#64748b]">
-              • {pmRecord.scheduledDate} • {pmRecord.frequency} ({visibleRows.length} checkpoints) • Tech:{' '}
-              {pmRecord.assignedTechnician}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {isTechnicianEditable ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handleClearSheet}
-                  className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Clear</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveDraft}
-                  className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f8fafc] text-[#334155] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Save Draft</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRequestSubmit}
-                  className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Submit Checksheet</span>
-                </button>
-              </>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f1f5f9] text-[#475569] text-xs font-bold">
-                <Lock className="w-3.5 h-3.5" />
-                <span>Read-Only</span>
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print</span>
-            </button>
-          </div>
-        </section>
+        <MaintenanceChecksheetHeader
+          backLabel={
+            searchParams.get('from') === 'history'
+              ? 'PM History'
+              : 'PM Schedule'
+          }
+          onBack={() =>
+            navigate(
+              searchParams.get('from') === 'history'
+                ? '/maintenance/history'
+                : '/pm/calendar'
+            )
+          }
+          recordCode={pmRecord.pmId}
+          status={pmRecord.status}
+          statusVariant={CHECKLIST_STATUS_VARIANTS[pmRecord.status] || 'blue'}
+          machineId={pmRecord.machineId}
+          machineName={pmRecord.machineName}
+          frequency={pmRecord.frequency}
+          scheduledDate={pmRecord.scheduledDate}
+          checkpointCount={visibleRows.length}
+          assignedTechnician={pmRecord.assignedTechnician}
+          isEditable={isTechnicianEditable}
+          onClear={handleClearSheet}
+          onSaveDraft={handleSaveDraft}
+          onSubmit={handleRequestSubmit}
+        />
       ) : (
         /* Standalone Action Controls (Machine Management -> PM Checksheet) */
         <div className="flex items-center justify-end gap-2 print:hidden">

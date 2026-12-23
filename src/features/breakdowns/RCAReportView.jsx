@@ -18,6 +18,36 @@ import { RCA_STATUS_VARIANTS } from './rcaData';
 import { buildProblemAnalysisSheetFromReport } from './problemAnalysisSheetData';
 import ProblemAnalysisSheet from './ProblemAnalysisSheet';
 
+const resolveCurrentAdminName = (user) =>
+  String(
+    user?.full_name ||
+      user?.fullName ||
+      user?.name ||
+      user?.username ||
+      user?.email ||
+      'Admin'
+  ).trim();
+
+const applyAdminSignOffToReport = (rca, fallbackVerifiedBy, fallbackApprovedBy) => {
+  if (!rca) return rca;
+  const resolvedVerified = rca.verifiedByName || fallbackVerifiedBy || '';
+  const resolvedApproved = rca.approvedByName || fallbackApprovedBy || '';
+  return {
+    ...rca,
+    verifiedByName: resolvedVerified,
+    approvedByName: resolvedApproved,
+    problemAnalysisSheet: rca.problemAnalysisSheet
+      ? {
+          ...rca.problemAnalysisSheet,
+          verifiedByHod:
+            rca.problemAnalysisSheet.verifiedByHod || resolvedVerified,
+          approvedByQaHod:
+            rca.problemAnalysisSheet.approvedByQaHod || resolvedApproved,
+        }
+      : rca.problemAnalysisSheet,
+  };
+};
+
 const RCAReportView = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -238,13 +268,27 @@ const RCAReportView = () => {
     setActionError('');
     setVerifyFeedback('');
     try {
+      const currentAdminName = resolveCurrentAdminName(user);
+      const finalVerifiedBy = verifiedByName.trim() || currentAdminName;
+      const finalApprovedBy = approvedByName.trim() || currentAdminName;
+
       const res = await approveAndCloseRca(report.rcaId, {
         adminRemarks,
-        verifiedByName,
-        approvedByName,
+        verifiedByName: finalVerifiedBy,
+        approvedByName: finalApprovedBy,
       });
       if (res?.rca) {
-        setDetailReport(res.rca);
+        const synced = applyAdminSignOffToReport(
+          res.rca,
+          finalVerifiedBy,
+          finalApprovedBy
+        );
+        setDetailReport(synced);
+        setVerifiedByName(synced.verifiedByName || finalVerifiedBy);
+        setApprovedByName(synced.approvedByName || finalApprovedBy);
+      } else {
+        setVerifiedByName(finalVerifiedBy);
+        setApprovedByName(finalApprovedBy);
       }
       setJustRejected(false);
       setJustApproved(true);
@@ -275,9 +319,27 @@ const RCAReportView = () => {
     setActionError('');
     setVerifyFeedback('');
     try {
-      const res = await rejectRca(report.rcaId, { adminRemarks });
+      const currentAdminName = resolveCurrentAdminName(user);
+      const finalVerifiedBy = verifiedByName.trim() || currentAdminName;
+      const finalApprovedBy = approvedByName.trim() || currentAdminName;
+
+      const res = await rejectRca(report.rcaId, {
+        adminRemarks,
+        verifiedByName: finalVerifiedBy,
+        approvedByName: finalApprovedBy,
+      });
       if (res?.rca) {
-        setDetailReport(res.rca);
+        const synced = applyAdminSignOffToReport(
+          res.rca,
+          finalVerifiedBy,
+          finalApprovedBy
+        );
+        setDetailReport(synced);
+        setVerifiedByName(synced.verifiedByName || finalVerifiedBy);
+        setApprovedByName(synced.approvedByName || finalApprovedBy);
+      } else {
+        setVerifiedByName(finalVerifiedBy);
+        setApprovedByName(finalApprovedBy);
       }
       setJustApproved(false);
       setJustRejected(true);

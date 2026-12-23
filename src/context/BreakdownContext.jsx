@@ -455,11 +455,20 @@ export const BreakdownProvider = ({ children }) => {
 
   // PATCH /api/rca/{rca_identifier}/reject
   const rejectRca = useCallback(
-    async (rcaIdentifier, { adminRemarks = '' } = {}) => {
+    async (
+      rcaIdentifier,
+      { adminRemarks = '', verifiedByName, approvedByName } = {}
+    ) => {
       const payload = {
         status: 'REJECTED',
         admin_remarks: (adminRemarks || '').trim() || 'Rejected by Admin.',
       };
+      if (verifiedByName && String(verifiedByName).trim()) {
+        payload.verified_by_name = String(verifiedByName).trim();
+      }
+      if (approvedByName && String(approvedByName).trim()) {
+        payload.approved_by_name = String(approvedByName).trim();
+      }
       const result = await rcaService.rejectRca(rcaIdentifier, payload);
       if (result.rca) {
         upsertLocalRca(result.rca);

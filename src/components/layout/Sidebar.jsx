@@ -121,11 +121,11 @@ const mainMenus = [
   },
   {
     id: 'preventive-maintenance',
-    name: 'INSPECTION & PM',
+    name: 'Preventive Maintenance',
     icon: ShieldCheck,
     subMenus: [
       {
-        name: 'Schedule',
+        name: 'Schedule Maintenance',
         path: '/pm/calendar',
         activePaths: [
           '/pm/calendar',
@@ -139,7 +139,7 @@ const mainMenus = [
         excludedRoles: ['Production Engineer'],
       },
       {
-        name: 'History',
+        name: 'Maintenance History',
         path: '/maintenance/history',
         activePaths: [
           '/maintenance/history',
@@ -240,7 +240,18 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
     })
     .filter(Boolean);
 
+  const isFromHistory =
+    new URLSearchParams(location.search).get('from') === 'history';
+
   const isLeafActive = (item, pathname) => {
+    if (
+      pathname === '/machines/checksheet' ||
+      pathname === '/machines/pm-checksheet'
+    ) {
+      return isFromHistory
+        ? item.path === '/maintenance/history'
+        : item.path === '/pm/calendar';
+    }
     if (Array.isArray(item.activePaths)) {
       return item.activePaths.includes(pathname);
     }
@@ -496,21 +507,19 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
                                   <button
                                     type="button"
                                     onClick={() => handleSubSectionClick(sub.id)}
-                                    className={`w-full group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] transition-all cursor-pointer ${
-                                      isSectionActive
-                                        ? 'bg-[#eef4ff] text-[#0c1bd6] font-bold'
-                                        : isSectionExpanded
+                                    className={`w-full group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] transition-all cursor-pointer ${isSectionActive
+                                      ? 'bg-[#eef4ff] text-[#0c1bd6] font-bold'
+                                      : isSectionExpanded
                                         ? 'bg-[#f8fafc] text-[#0f172a] font-semibold'
                                         : 'text-[#475569] font-semibold hover:bg-[#f8fafc] hover:text-[#0f172a]'
-                                    }`}
+                                      }`}
                                   >
                                     <span className="flex items-center gap-2.5 min-w-0">
                                       <SubIcon
-                                        className={`w-4 h-4 shrink-0 ${
-                                          isSectionActive
-                                            ? 'text-[#0c1bd6]'
-                                            : 'text-[#64748b] group-hover:text-[#0f172a]'
-                                        }`}
+                                        className={`w-4 h-4 shrink-0 ${isSectionActive
+                                          ? 'text-[#0c1bd6]'
+                                          : 'text-[#64748b] group-hover:text-[#0f172a]'
+                                          }`}
                                       />
                                       <span className="truncate">{sub.name}</span>
                                     </span>
@@ -522,11 +531,10 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
                                   </button>
 
                                   <div
-                                    className={`grid transition-all duration-300 ease-in-out ${
-                                      isSectionExpanded
-                                        ? 'grid-rows-[1fr] opacity-100'
-                                        : 'grid-rows-[0fr] opacity-0'
-                                    }`}
+                                    className={`grid transition-all duration-300 ease-in-out ${isSectionExpanded
+                                      ? 'grid-rows-[1fr] opacity-100'
+                                      : 'grid-rows-[0fr] opacity-0'
+                                      }`}
                                   >
                                     <div className="overflow-hidden">
                                       <ul className="ml-3.5 pl-2.5 border-l border-[#e2e8f0] space-y-0.5 py-0.5">
@@ -539,18 +547,16 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
                                                 to={leaf.path}
                                                 end
                                                 onClick={() => setIsMobileOpen(false)}
-                                                className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all ${
-                                                  leafActive
-                                                    ? 'bg-[#0c1bd6]/10 text-[#0c1bd6] font-bold'
-                                                    : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
-                                                }`}
+                                                className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all ${leafActive
+                                                  ? 'bg-[#0c1bd6]/10 text-[#0c1bd6] font-bold'
+                                                  : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
+                                                  }`}
                                               >
                                                 <LeafIcon
-                                                  className={`w-3.5 h-3.5 shrink-0 ${
-                                                    leafActive
-                                                      ? 'text-[#0c1bd6]'
-                                                      : 'text-[#94a3b8] group-hover:text-[#475569]'
-                                                  }`}
+                                                  className={`w-3.5 h-3.5 shrink-0 ${leafActive
+                                                    ? 'text-[#0c1bd6]'
+                                                    : 'text-[#94a3b8] group-hover:text-[#475569]'
+                                                    }`}
                                                 />
                                                 <span className="truncate">{leaf.name}</span>
                                               </NavLink>
@@ -572,8 +578,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
                                   end
                                   onClick={() => setIsMobileOpen(false)}
                                   className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition-all ${subActive
-                                      ? 'bg-[#eef4ff] text-[#0c1bd6] font-bold'
-                                      : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
+                                    ? 'bg-[#eef4ff] text-[#0c1bd6] font-bold'
+                                    : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
                                     }`}
                                 >
                                   <SubIcon

@@ -86,12 +86,17 @@ const InspectionHistoryRedirect = () => {
   const { search } = useLocation();
   const sourceParams = new URLSearchParams(search);
   const nextParams = new URLSearchParams();
-  nextParams.set('tab', 'inspection');
   const machineId = sourceParams.get('machineId');
   if (machineId) {
     nextParams.set('machineId', machineId);
   }
-  return <Navigate to={`/maintenance/history?${nextParams.toString()}`} replace />;
+  const qs = nextParams.toString();
+  return (
+    <Navigate
+      to={qs ? `/maintenance/history?${qs}` : '/maintenance/history'}
+      replace
+    />
+  );
 };
 
 const AppRoutes = () => (
@@ -183,7 +188,7 @@ const AppRoutes = () => (
               allowedRoles={['Admin', 'Engineer', 'Technician']}
               excludedRoles={['Production Engineer']}
             >
-              <Navigate to="/pm/calendar?tab=inspection" replace />
+              <Navigate to="/pm/calendar" replace />
             </PermissionRoute>
           }
         />
@@ -324,7 +329,7 @@ const AppRoutes = () => (
               allowedRoles={['Admin', 'Engineer', 'Technician']}
               excludedRoles={['Production Engineer']}
             >
-              <Navigate to="/maintenance/history?tab=pm" replace />
+              <Navigate to="/maintenance/history" replace />
             </PermissionRoute>
           }
         />

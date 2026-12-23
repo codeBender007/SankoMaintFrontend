@@ -107,6 +107,21 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
       (report.problemImages?.[1] && report.problemImages[1] !== fallbackPrimary
         ? report.problemImages[1]
         : null);
+    const isAdminActioned =
+      report.status === 'Closed' || report.status === 'Rejected';
+    const cleanVal = (v) => {
+      const t = String(v || '').trim();
+      return t === '-' || t === '—' ? '' : t;
+    };
+    const adminSignOffFallback = isAdminActioned
+      ? cleanVal(
+          report.approvedByName ||
+            report.verifiedByName ||
+            report.closedBy ||
+            sheet.approvedByQaHod ||
+            sheet.verifiedByHod
+        )
+      : '';
     return {
       ...sheet,
       problemDescription:
@@ -123,6 +138,14 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
         '',
       photoLeftUrl: fallbackPrimary,
       photoRightUrl: fallbackSecondary,
+      verifiedByHod:
+        cleanVal(sheet.verifiedByHod) ||
+        cleanVal(report.verifiedByName) ||
+        adminSignOffFallback,
+      approvedByQaHod:
+        cleanVal(sheet.approvedByQaHod) ||
+        cleanVal(report.approvedByName) ||
+        adminSignOffFallback,
     };
   }
 
@@ -130,6 +153,11 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
   if (!report) return base;
 
   const isClosed = report.status === 'Closed';
+  const isRejected = report.status === 'Rejected';
+  const adminFallbackName =
+    isClosed || isRejected
+      ? report.approvedByName || report.verifiedByName || report.closedBy || ''
+      : '';
   const primaryPhoto =
     report.problemImageUrl ||
     report.problem_image_url ||
@@ -237,7 +265,8 @@ export const buildProblemAnalysisSheetFromReport = (report, breakdown = null) =>
       approvedBy: isClosed ? report.closedBy || 'Approved' : '',
     },
     preparedBy: report.submittedBy || '',
-    approvedByQaHod: isClosed && report.closedBy ? report.closedBy : '',
+    verifiedByHod: report.verifiedByName || adminFallbackName,
+    approvedByQaHod: report.approvedByName || adminFallbackName,
   };
 };
 

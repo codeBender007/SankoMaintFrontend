@@ -159,11 +159,51 @@ export const extractRcaImageUrls = (raw) => {
   return candidates;
 };
 
+const cleanSignOffName = (val) => {
+  const text = String(val || '').trim();
+  return text === '-' || text === '—' ? '' : text;
+};
+
+const resolveAdminSignOffName = (raw) =>
+  cleanSignOffName(
+    raw?.approved_by_name ||
+      raw?.approved_by_user?.full_name ||
+      raw?.approved_by ||
+      raw?.verified_by_name ||
+      raw?.verified_by_user?.full_name ||
+      raw?.verified_by ||
+      raw?.reviewed_by_name ||
+      raw?.reviewed_by_user?.full_name ||
+      raw?.reviewed_by ||
+      raw?.closed_by_user?.full_name ||
+      raw?.closed_by ||
+      raw?.admin_name ||
+      raw?.action_by_name ||
+      ''
+  );
+
 const normalizeSheetFromBackend = (raw, extractedImages = []) => {
   const base = createDefaultProblemAnalysisSheet();
   const src = raw?.problem_analysis_sheet || raw?.problemAnalysisSheet || null;
   const primaryImage = extractedImages[0] || null;
   const secondaryImage = extractedImages[1] || null;
+  const rawStatus = String(raw?.status || '').toUpperCase();
+  const isAdminActioned = rawStatus === 'CLOSED' || rawStatus === 'REJECTED';
+  const adminFallback = isAdminActioned ? resolveAdminSignOffName(raw) : '';
+  const resolvedVerifiedByHod =
+    cleanSignOffName(
+      raw?.verified_by_name ||
+        raw?.verified_by_user?.full_name ||
+        raw?.verified_by ||
+        src?.verifiedByHod
+    ) || adminFallback;
+  const resolvedApprovedByQaHod =
+    cleanSignOffName(
+      raw?.approved_by_name ||
+        raw?.approved_by_user?.full_name ||
+        raw?.approved_by ||
+        src?.approvedByQaHod
+    ) || adminFallback;
 
   if (!src || typeof src !== 'object') {
     return {
@@ -175,8 +215,8 @@ const normalizeSheetFromBackend = (raw, extractedImages = []) => {
       photoRightUrl: secondaryImage,
       horizontalDeployment: raw?.horizontal_deployment || '',
       preparedBy: raw?.prepared_by_name || raw?.prepared_by_user?.full_name || '',
-      verifiedByHod: raw?.verified_by_name || raw?.verified_by_user?.full_name || '',
-      approvedByQaHod: raw?.approved_by_name || raw?.approved_by_user?.full_name || '',
+      verifiedByHod: resolvedVerifiedByHod,
+      approvedByQaHod: resolvedApprovedByQaHod,
     };
   }
 
@@ -258,6 +298,12 @@ const normalizeSheetFromBackend = (raw, extractedImages = []) => {
       ...base.revisionRowCurrent,
       ...(src.revisionRowCurrent || {}),
     },
+    preparedBy:
+      cleanSignOffName(src.preparedBy) ||
+      cleanSignOffName(raw?.prepared_by_name || raw?.prepared_by_user?.full_name) ||
+      '',
+    verifiedByHod: resolvedVerifiedByHod,
+    approvedByQaHod: resolvedApprovedByQaHod,
   };
 };
 
@@ -329,15 +375,34 @@ export const normalizeRcaReport = (rawInput) => {
     problemImageUrl: extractedImages[0] || sheet.photoLeftUrl || null,
     problemImages: extractedImages,
     verifiedByName:
-      raw.verified_by_name || raw.verified_by_user?.full_name || '',
+      cleanSignOffName(
+        raw.verified_by_name ||
+          raw.verified_by_user?.full_name ||
+          raw.verified_by
+      ) ||
+      sheet.verifiedByHod ||
+      (rawStatus === 'CLOSED' || rawStatus === 'REJECTED'
+        ? resolveAdminSignOffName(raw)
+        : ''),
     verifiedAt: raw.verified_at || '',
     approvedByName:
-      raw.approved_by_name || raw.approved_by_user?.full_name || '',
+      cleanSignOffName(
+        raw.approved_by_name ||
+          raw.approved_by_user?.full_name ||
+          raw.approved_by
+      ) ||
+      sheet.approvedByQaHod ||
+      (rawStatus === 'CLOSED' || rawStatus === 'REJECTED'
+        ? resolveAdminSignOffName(raw)
+        : ''),
     approvedAt: raw.approved_at || '',
     closedBy:
-      raw.closed_by_user?.full_name ||
-      raw.approved_by_name ||
-      '',
+      cleanSignOffName(
+        raw.closed_by_user?.full_name ||
+          raw.closed_by ||
+          raw.approved_by_name ||
+          raw.approved_by
+      ) || '',
     closedAt: raw.closed_at || '',
     adminRemarks: raw.admin_remarks || '',
     breakdown: raw.breakdown || null,
