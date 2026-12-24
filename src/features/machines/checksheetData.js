@@ -6,6 +6,526 @@ export const CHECKSHEET_META = {
   machineType: 'Injection Moulding Machine',
 };
 
+export const MTC_CHECKSHEET_META = {
+  title: 'DAILY CHECK SHEET',
+  docNo: 'STD/MNT/F04-04',
+  revNo: '01',
+  revDate: '18.11.2018',
+  revDateLabel: 'R Date',
+  equipmentName: 'Mould Temperature Controller',
+  machineType: 'Mould Temperature Controller',
+};
+
+export const TWIN_LOADER_CHECKSHEET_META = {
+  title: 'DAILY CHECK SHEET',
+  docNo: 'STD/MNT/F04-02',
+  revNo: '01',
+  revDate: '18.11.2018',
+  revDateLabel: 'R Date',
+  equipmentName: 'Vacuum Loader',
+  machineType: 'Vacuum Loader',
+};
+
+export const HOPPER_DRYER_CHECKSHEET_META = {
+  title: 'DAILY CHECK SHEET',
+  docNo: 'STD/MNT/F04',
+  revNo: '01',
+  revDate: '18.11.2018',
+  revDateLabel: 'R Date',
+  equipmentName: 'Hopper Dryer',
+  machineType: 'Hopper Dryer',
+};
+
+export const isMtcEquipment = (...candidates) => {
+  const combined = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return false;
+  return (
+    /\bmtc\b/.test(combined) ||
+    combined.includes('mould temperature controller') ||
+    combined.includes('mold temperature controller')
+  );
+};
+
+export const isTwinLoaderEquipment = (...candidates) => {
+  const combined = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return false;
+  return (
+    combined.includes('twin loader') ||
+    combined.includes('twin-loader') ||
+    combined.includes('twinloader') ||
+    combined.includes('vacuum loader') ||
+    combined.includes('vacuum-loader') ||
+    combined.includes('vacuumloader')
+  );
+};
+
+export const isHopperDryerEquipment = (...candidates) => {
+  const combined = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return false;
+  return (
+    combined.includes('hopper dryer') ||
+    combined.includes('hopper-dryer') ||
+    combined.includes('hopperdryer') ||
+    combined.includes('hopper air dryer') ||
+    combined.includes('hopper-air-dryer') ||
+    (combined.includes('hopper') && combined.includes('dryer'))
+  );
+};
+
+export const resolveAuxiliaryChecksheetTemplate = (...candidates) => {
+  if (isMtcEquipment(...candidates)) return 'mtc';
+  if (isTwinLoaderEquipment(...candidates)) return 'twin_loader';
+  if (isHopperDryerEquipment(...candidates)) return 'hopper_dryer';
+  return 'imm';
+};
+
+export const HOPPER_DRYER_CHECKSHEET_ITEMS = [
+  {
+    sNo: 1,
+    freq: 'D',
+    checkpoint: 'Cleaning all machine',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 2,
+    freq: 'D',
+    checkpoint:
+      'Check and correct temperature setting 80° to 130°C(Depends on material running )',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 3,
+    freq: 'D',
+    checkpoint: 'Check material level in hopper',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 4,
+    freq: 'D',
+    checkpoint: 'Check and correct any air leakage',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 5,
+    freq: 'D',
+    checkpoint: 'Check on/off button is working condition',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 6,
+    freq: 'D',
+    checkpoint: 'Check all indication lamp working',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 7,
+    freq: 'W',
+    checkpoint: 'Check incoming supply',
+    specification: 'It should be 385 to 430 Vac/ Machine End',
+    howToCheck: 'By Multimeter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 8,
+    freq: 'W',
+    checkpoint: 'Check heater amp by clamp meter',
+    specification: 'Machine end / It should be less then 15 Amps',
+    howToCheck: 'By Multimeter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 9,
+    freq: 'W',
+    checkpoint: 'Check motor amp by clamp meter',
+    specification: 'Machine End/ It should be less then 10 Amps',
+    howToCheck: 'By Multimeter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 10,
+    freq: 'W',
+    checkpoint: 'Check and clean all relay and contractor point',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 11,
+    freq: 'W',
+    checkpoint: 'Check and tight all nuts and bolts in machine',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 12,
+    freq: 'W',
+    checkpoint: 'Check the thermostate temp setting marking',
+    specification: 'Machine end, Should not be more temp 120 DC',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 13,
+    freq: 'W',
+    checkpoint: 'Check and correct position of hopper',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+];
+
+export const HOPPER_DRYER_TRACKING_GROUPS = [
+  {
+    frequency: 'Daily',
+    label: 'DAILY',
+    rows: [
+      { sNo: 1, checkpoint: 'Cleaning all machine' },
+      {
+        sNo: 2,
+        checkpoint:
+          'Check and correct temperature setting 80° to 130°C(Depends on material running )',
+      },
+      { sNo: 3, checkpoint: 'Check material level in hopper' },
+      { sNo: 4, checkpoint: 'Check and correct any air leakage' },
+      { sNo: 5, checkpoint: 'Check on/off button is working condition' },
+      { sNo: 6, checkpoint: 'Check all indication lamp working' },
+    ],
+  },
+  {
+    frequency: 'Weekly',
+    label: 'WEEKLY',
+    rows: [
+      { sNo: 7, checkpoint: 'Check incoming supply' },
+      { sNo: 8, checkpoint: 'Check heater amp by clamp meter' },
+      { sNo: 9, checkpoint: 'Check motor amp by clamp meter' },
+      { sNo: 10, checkpoint: 'Check and clean all relay and contractor point' },
+      { sNo: 11, checkpoint: 'Check and tight all nuts and bolts in machine' },
+      { sNo: 12, checkpoint: 'Check the thermostate temp setting marking' },
+      { sNo: 13, checkpoint: 'Check and correct position of hopper' },
+    ],
+  },
+];
+
+export const TWIN_LOADER_CHECKSHEET_ITEMS = [
+  {
+    sNo: 1,
+    freq: 'D',
+    checkpoint: 'Cleaning all machine',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 2,
+    freq: 'D',
+    checkpoint: 'Check and correct any vacuum leakage',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 3,
+    freq: 'D',
+    checkpoint: 'Check and clean all air filter',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 4,
+    freq: 'D',
+    checkpoint: 'Check any abnormal sound',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 5,
+    freq: 'D',
+    checkpoint: 'Check timer setting 15 to 40 sec',
+    specification: 'PLC end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 6,
+    freq: 'D',
+    checkpoint: 'Check all indication lamp working',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 7,
+    freq: 'W',
+    checkpoint: 'Check incoming supply',
+    specification: 'It should be 385 to 430 Vac/ Machine End',
+    howToCheck: 'By Multimeter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 8,
+    freq: 'W',
+    checkpoint: 'Check all limit switch working ok',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 9,
+    freq: 'W',
+    checkpoint: 'Check control supply voltage',
+    specification: 'Supply voltage should be 24Vdc / SPMS or Transformer end',
+    howToCheck: 'By Multimeter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 10,
+    freq: 'W',
+    checkpoint: 'Check change over valve proper working',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 11,
+    freq: 'W',
+    checkpoint: 'Check and clean all relay point',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 12,
+    freq: 'W',
+    checkpoint: 'Check and correct all pipe laying proper',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 13,
+    freq: 'M',
+    checkpoint: 'Check and correct the motor cooling fan condition',
+    specification: 'Machine end',
+    howToCheck:
+      'Open the back cover of motor and check if there no any damage',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 14,
+    freq: 'M',
+    checkpoint: 'Check the over load relay and motor terminal condition',
+    specification:
+      'Machine end/ Over load relay and terminal block should not be in burn condition',
+    howToCheck: 'Visual/ Manually',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+];
+
+export const TWIN_LOADER_TRACKING_GROUPS = [
+  {
+    frequency: 'Daily',
+    label: 'DAILY',
+    rows: [
+      { sNo: 1, checkpoint: 'Cleaning all machine' },
+      { sNo: 2, checkpoint: 'Check and correct any vacuum leakage' },
+      { sNo: 3, checkpoint: 'Check and clean all air filter' },
+      { sNo: 4, checkpoint: 'Check any abnormal sound' },
+      { sNo: 5, checkpoint: 'Check timer setting 15 to 40 sec' },
+      { sNo: 6, checkpoint: 'Check all indication lamp working' },
+    ],
+  },
+  {
+    frequency: 'Weekly',
+    label: 'WEEKLY',
+    rows: [
+      { sNo: 7, checkpoint: 'Check incoming supply' },
+      { sNo: 8, checkpoint: 'Check all limit switch working ok' },
+      { sNo: 9, checkpoint: 'Check control supply voltage' },
+      { sNo: 10, checkpoint: 'Check change over valve proper working' },
+      { sNo: 11, checkpoint: 'Check and clean all relay point' },
+      { sNo: 12, checkpoint: 'Check and correct all pipe laying proper' },
+    ],
+  },
+  {
+    frequency: 'Monthly',
+    label: 'Monthly',
+    rows: [
+      {
+        sNo: 13,
+        checkpoint: 'Check and correct the motor cooling fan condition',
+      },
+      {
+        sNo: 14,
+        checkpoint: 'Check the over load relay and motor terminal condition',
+      },
+    ],
+  },
+];
+
+export const MTC_CHECKSHEET_ITEMS = [
+  {
+    sNo: 1,
+    freq: 'D',
+    checkpoint: 'Cleaning all machine',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 2,
+    freq: 'D',
+    checkpoint: 'Check and correct temperature setting',
+    specification:
+      'Machine end / It should be less then 120 °C (Depends upon running material running)',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 3,
+    freq: 'D',
+    checkpoint: 'Check flow direction of water',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 4,
+    freq: 'D',
+    checkpoint: 'Check and correct any water leakage',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 5,
+    freq: 'D',
+    checkpoint: 'Check on/off button is working condition',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 6,
+    freq: 'D',
+    checkpoint: 'Check all indication lamp working',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 7,
+    freq: 'W',
+    checkpoint: 'Check incoming supply',
+    specification: 'It should be 385 to 430 Vac/ Machine End',
+    howToCheck: 'By Multi meter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 8,
+    freq: 'W',
+    checkpoint: 'Check heater amp by clamp meter',
+    specification: 'Machine end / It should be less then 15 Amps',
+    howToCheck: 'By Multi meter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 9,
+    freq: 'W',
+    checkpoint: 'Check motor amp by clamp meter',
+    specification: 'Machine End/ It should be less then 10 Amps',
+    howToCheck: 'By Multi meter',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 10,
+    freq: 'W',
+    checkpoint: 'Check and clean all relay and contractor point',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 11,
+    freq: 'W',
+    checkpoint: 'Check and tight all nuts and bolts in machine',
+    specification: 'Machine end',
+    howToCheck: 'Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 12,
+    freq: 'W',
+    checkpoint: 'Check and clean Y stainer of the machine',
+    specification: 'Machine end',
+    howToCheck: 'Manually/ Visual',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+  {
+    sNo: 13,
+    freq: 'M',
+    checkpoint: 'Check Solenoid valve condition',
+    specification: 'Machine end',
+    howToCheck: 'Check for no damage (Manually/Visual)',
+    reactionPlan: 'any abnormality, inform to dept Heads',
+  },
+];
+
+export const MTC_TRACKING_GROUPS = [
+  {
+    frequency: 'Daily',
+    label: 'DAILY',
+    rows: [
+      { sNo: 1, checkpoint: 'Cleaning all machine' },
+      { sNo: 2, checkpoint: 'Check and correct temperature setting' },
+      { sNo: 3, checkpoint: 'Check flow direction of water' },
+      { sNo: 4, checkpoint: 'Check and correct any water leakage' },
+      { sNo: 5, checkpoint: 'Check on/off button is working condition' },
+      { sNo: 6, checkpoint: 'Check all indication lamp working' },
+    ],
+  },
+  {
+    frequency: 'Weekly',
+    label: 'WEEKLY',
+    rows: [
+      { sNo: 7, checkpoint: 'Check incoming supply' },
+      { sNo: 8, checkpoint: 'Check heater amp by clamp meter' },
+      { sNo: 9, checkpoint: 'Check motor amp by clamp meter' },
+      { sNo: 10, checkpoint: 'Check and clean all relay and contractor point' },
+      { sNo: 11, checkpoint: 'Check and tight all nuts and bolts in machine' },
+      { sNo: 12, checkpoint: 'Check and clean Y stainer of the machine' },
+    ],
+  },
+  {
+    frequency: 'Monthly',
+    label: 'Monthly',
+    rows: [{ sNo: 13, checkpoint: 'Check Solenoid valve condition' }],
+  },
+];
+
 export const DAILY_CHECKSHEET_ITEMS = [
   {
     sNo: 1,
@@ -289,16 +809,35 @@ export const OBSERVATION_ROW_NUMBERS = Array.from({ length: 10 }, (_, i) => i + 
 
 export const CHECKSHEET_DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
-export const getChecksheetDataForFrequency = (frequency) => {
+export const getChecksheetDataForFrequency = (frequency, options = {}) => {
+  const template =
+    options?.template || (options?.isMtc ? 'mtc' : 'imm');
+  const sourceItems =
+    template === 'mtc'
+      ? MTC_CHECKSHEET_ITEMS
+      : template === 'twin_loader'
+        ? TWIN_LOADER_CHECKSHEET_ITEMS
+        : template === 'hopper_dryer'
+          ? HOPPER_DRYER_CHECKSHEET_ITEMS
+          : DAILY_CHECKSHEET_ITEMS;
+  const sourceGroups =
+    template === 'mtc'
+      ? MTC_TRACKING_GROUPS
+      : template === 'twin_loader'
+        ? TWIN_LOADER_TRACKING_GROUPS
+        : template === 'hopper_dryer'
+          ? HOPPER_DRYER_TRACKING_GROUPS
+          : CHECKSHEET_TRACKING_GROUPS;
+
   if (!frequency) {
     return {
-      items: DAILY_CHECKSHEET_ITEMS,
-      trackingGroups: CHECKSHEET_TRACKING_GROUPS,
+      items: sourceItems,
+      trackingGroups: sourceGroups,
     };
   }
 
   const normalizedFreq = String(frequency).trim().toLowerCase();
-  const matchingGroups = CHECKSHEET_TRACKING_GROUPS.filter(
+  const matchingGroups = sourceGroups.filter(
     (group) => group.frequency.toLowerCase() === normalizedFreq
   );
   const allowedSNos = new Set(
@@ -306,7 +845,7 @@ export const getChecksheetDataForFrequency = (frequency) => {
   );
 
   return {
-    items: DAILY_CHECKSHEET_ITEMS.filter((item) => allowedSNos.has(item.sNo)),
+    items: sourceItems.filter((item) => allowedSNos.has(item.sNo)),
     trackingGroups: matchingGroups,
   };
 };

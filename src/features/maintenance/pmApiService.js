@@ -543,6 +543,7 @@ export const normalizePmRecord = (raw) => {
     raw.revision_rows ||
     []
   );
+
   const resolvedRevisionDetails =
     normalizePmRevisionList(adminRevs).length > 0
       ? normalizePmRevisionList(adminRevs)

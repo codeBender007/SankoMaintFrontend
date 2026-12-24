@@ -12,8 +12,12 @@ import {
 import MaintenanceChecksheetHeader from './MaintenanceChecksheetHeader';
 import {
   CHECKSHEET_META,
+  MTC_CHECKSHEET_META,
+  TWIN_LOADER_CHECKSHEET_META,
+  HOPPER_DRYER_CHECKSHEET_META,
   OBSERVATION_ROW_NUMBERS,
   CHECKSHEET_DAYS,
+  resolveAuxiliaryChecksheetTemplate,
   getChecksheetDataForFrequency,
   getChecksheetTitleForFrequency,
 } from './checksheetData';
@@ -341,8 +345,40 @@ const DailyChecksheet = () => {
   const activeFrequency =
     activeScheduleMeta?.frequency || persistedRecord?.frequency || frequencyParam || '';
 
+  const resolvedSubMachineName =
+    persistedRecord?.sub_machine_name ||
+    persistedRecord?.subMachineName ||
+    scheduledTask?.sub_machine_name ||
+    scheduledTask?.subMachineName ||
+    '';
+  const resolvedSubCategory =
+    persistedRecord?.sub_category ||
+    persistedRecord?.subCategory ||
+    scheduledTask?.sub_category ||
+    scheduledTask?.subCategory ||
+    '';
+  const checksheetTemplate = resolveAuxiliaryChecksheetTemplate(
+    resolvedSubMachineName,
+    resolvedSubCategory,
+    persistedRecord?.machineName,
+    persistedRecord?.machine_name,
+    selectedMachine?.name,
+    selectedMachine?.equipmentType,
+    location.state?.machine?.name,
+    searchParams.get('equipment')
+  );
+  const isAuxiliarySheet = checksheetTemplate !== 'imm';
+  const activeChecksheetMeta =
+    checksheetTemplate === 'mtc'
+      ? MTC_CHECKSHEET_META
+      : checksheetTemplate === 'twin_loader'
+        ? TWIN_LOADER_CHECKSHEET_META
+        : checksheetTemplate === 'hopper_dryer'
+          ? HOPPER_DRYER_CHECKSHEET_META
+          : CHECKSHEET_META;
+
   const { items: visibleChecksheetItems, trackingGroups: visibleTrackingGroups } =
-    getChecksheetDataForFrequency(activeFrequency);
+    getChecksheetDataForFrequency(activeFrequency, { template: checksheetTemplate });
 
   const { notify } = useNotifications();
   const draftSlotKey =
@@ -689,7 +725,7 @@ const DailyChecksheet = () => {
   const handleToggleCell = (sNo, day) => {
     if (!isTechnicianEditable) return;
     if (Number(day) !== activeTargetDay) return;
-    if (DATA_VALUE_SNO_SET.has(Number(sNo))) return;
+    if (!isAuxiliarySheet && DATA_VALUE_SNO_SET.has(Number(sNo))) return;
     const cellKey = `${sNo}-${day}`;
     updateWorkingSheet((sheet) => {
       const currentVal = sheet.marks[cellKey] || '';
@@ -1071,7 +1107,11 @@ const DailyChecksheet = () => {
         status={persistedRecord ? currentStatus : ''}
         statusVariant={CHECKSHEET_STATUS_VARIANTS[currentStatus] || 'slate'}
         machineId={currentSheet.machineId}
-        machineName={currentSheet.machineName}
+        machineName={
+          isAuxiliarySheet && resolvedSubMachineName
+            ? `${currentSheet.machineName} — ${resolvedSubMachineName}`
+            : currentSheet.machineName
+        }
         frequency={activeFrequency}
         scheduledDate={activeScheduleMeta?.scheduledDueDate || ''}
         checkpointCount={visibleChecksheetItems.length}
@@ -1244,17 +1284,17 @@ const DailyChecksheet = () => {
                   </h2>
                 </td>
                 <td className="w-64 border border-[#1e293b] px-2.5 py-0.5 font-medium text-[11px]">
-                  Doc. No.- {CHECKSHEET_META.docNo}
+                  Doc. No.- {activeChecksheetMeta.docNo}
                 </td>
               </tr>
               <tr>
                 <td className="border border-[#1e293b] px-2.5 py-0.5 font-medium text-[11px]">
-                  Rev No.- {CHECKSHEET_META.revNo}
+                  Rev No.- {activeChecksheetMeta.revNo}
                 </td>
               </tr>
               <tr>
                 <td className="border border-[#1e293b] px-2.5 py-0.5 font-medium text-[11px]">
-                  Rev. Date -{CHECKSHEET_META.revDate}
+                  {activeChecksheetMeta.revDateLabel || 'Rev. Date'} -{activeChecksheetMeta.revDate}
                 </td>
               </tr>
             </tbody>
@@ -1263,30 +1303,60 @@ const DailyChecksheet = () => {
           {/* Machine Name & Month Row */}
           <table className="w-full border-collapse border-x border-b border-[#1e293b] text-[11.5px]">
             <tbody>
-              <tr>
-                <td className="w-1/2 border-r border-[#1e293b] px-2.5 py-1 font-medium">
-                  Machine name : {machineHeaderText}
-                </td>
-                <td className="w-1/2 px-2.5 py-1 font-medium">
-                  Month:-{' '}
-                  <span className="font-bold text-[#0f172a]">
-                    {resolvedMonthLabel}
-                  </span>
-                </td>
-              </tr>
+              {isAuxiliarySheet ? (
+                <tr>
+                  <td className="w-[38%] border-r border-[#1e293b] px-2.5 py-1 font-medium">
+                    Equipment name :{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {activeChecksheetMeta.equipmentName}
+                    </span>
+                  </td>
+                  <td className="w-[32%] border-r border-[#1e293b] px-2.5 py-1 font-medium">
+                    Machine NO-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {resolvedSubMachineName
+                        ? `${machineHeaderText} (${resolvedSubMachineName})`
+                        : machineHeaderText}
+                    </span>
+                  </td>
+                  <td className="w-[30%] px-2.5 py-1 font-medium">
+                    Month:-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {resolvedMonthLabel}
+                    </span>
+                  </td>
+                </tr>
+              ) : (
+                <tr>
+                  <td className="w-1/2 border-r border-[#1e293b] px-2.5 py-1 font-medium">
+                    Machine name : {machineHeaderText}
+                  </td>
+                  <td className="w-1/2 px-2.5 py-1 font-medium">
+                    Month:-{' '}
+                    <span className="font-bold text-[#0f172a]">
+                      {resolvedMonthLabel}
+                    </span>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
 
-          {/* Table 1: Inspection Standards (S.No. 1 - 27) */}
+          {/* Table 1: Inspection Standards */}
           <table className="w-full border-collapse border-x border-b border-[#1e293b] text-[11px]">
             <thead>
               <tr className="bg-white font-bold text-center text-[#000000]">
                 <th className="w-12 border border-[#1e293b] px-1.5 py-1.5">
-                  S.No.
+                  {isAuxiliarySheet ? '#' : 'S.No.'}
                 </th>
                 <th className="w-[26%] border border-[#1e293b] px-2 py-1.5">
                   Check points (what)
                 </th>
+                {isAuxiliarySheet && (
+                  <th className="w-9 border border-[#1e293b] px-1 py-1.5">
+                    F
+                  </th>
+                )}
                 <th className="w-[27%] border border-[#1e293b] px-2 py-1.5">
                   Where to check/Specification
                 </th>
@@ -1302,7 +1372,7 @@ const DailyChecksheet = () => {
               {visibleChecksheetItems.length === 0 ? (
                 <tr className="bg-white">
                   <td
-                    colSpan={5}
+                    colSpan={isAuxiliarySheet ? 6 : 5}
                     className="border border-[#1e293b] px-4 py-6 text-center text-[#64748b] font-semibold"
                   >
                     No checklist points are configured for &ldquo;{activeFrequency}&rdquo; inspection frequency.
@@ -1320,6 +1390,11 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] px-2 py-1 leading-snug">
                       {item.checkpoint}
                     </td>
+                    {isAuxiliarySheet && (
+                      <td className="border border-[#1e293b] px-1 py-1 text-center font-bold">
+                        {item.freq || ''}
+                      </td>
+                    )}
                     <td className="border border-[#1e293b] px-2 py-1 leading-snug">
                       {item.specification}
                     </td>
@@ -1399,7 +1474,7 @@ const DailyChecksheet = () => {
                             <span
                               className="inline-block [writing-mode:vertical-rl] rotate-180 tracking-wide"
                             >
-                              {group.frequency}
+                              {group.label || group.frequency}
                             </span>
                           </td>
                         )}
@@ -1408,9 +1483,9 @@ const DailyChecksheet = () => {
                           const isCellEditable =
                             isTechnicianEditable && isDayAllowed;
                           const lockedTitle = `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
-                          const isDataValueRow = DATA_VALUE_SNO_SET.has(
-                            Number(item.sNo)
-                          );
+                          const isDataValueRow =
+                            !isAuxiliarySheet &&
+                            DATA_VALUE_SNO_SET.has(Number(item.sNo));
                           if (isDataValueRow) {
                             const dataVal =
                               (currentSheet.dataValues || {})[
