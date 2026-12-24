@@ -451,6 +451,8 @@ const PMChecksheet = () => {
   const [standaloneSheet, setStandaloneSheet] = useState(EMPTY_PM_SHEET);
   const [actionBanner, setActionBanner] = useState(null);
   const [validationError, setValidationError] = useState('');
+  const [endTimeError, setEndTimeError] = useState(false);
+  const endTimeInputRef = useRef(null);
   const [revisionEditsByPm, setRevisionEditsByPm] = useState({});
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
@@ -628,9 +630,9 @@ const PMChecksheet = () => {
       pmRecord?.revisionDetails?.length > 0
         ? pmRecord.revisionDetails
         : pmRecord?.revision_details ||
-          pmRecord?.revision_history ||
-          pmRecord?.revisions ||
-          pmRecord?.revision_rows;
+        pmRecord?.revision_history ||
+        pmRecord?.revisions ||
+        pmRecord?.revision_rows;
     if (Array.isArray(rawRevs) && rawRevs.length > 0) {
       const normalized = rawRevs
         .map((r, idx) => ({
@@ -771,6 +773,39 @@ const PMChecksheet = () => {
     }));
   };
 
+  const handleMtcHeaterChange = (section, field, value) => {
+    if (!isEditable) return;
+    const applyUpdate = (prev) => {
+      const nextCells = {
+        ...prev.cells,
+        [`41-${section}-${field}`]: value,
+      };
+      if (field === 'h1' || field === 'h2' || field === 'h3') {
+        const raw1 = String(nextCells[`41-${section}-h1`] ?? '').trim();
+        const raw2 = String(nextCells[`41-${section}-h2`] ?? '').trim();
+        const raw3 = String(nextCells[`41-${section}-h3`] ?? '').trim();
+        if (raw1 !== '' && raw2 !== '' && raw3 !== '') {
+          const n1 = Number(raw1);
+          const n2 = Number(raw2);
+          const n3 = Number(raw3);
+          if (Number.isFinite(n1) && Number.isFinite(n2) && Number.isFinite(n3)) {
+            nextCells[`41-${section}-avg`] = ((n1 + n2 + n3) / 3).toFixed(2);
+          }
+        }
+      }
+      return {
+        ...prev,
+        cells: nextCells,
+      };
+    };
+
+    if (isScheduledPm) {
+      persistScheduledSheet(applyUpdate);
+      return;
+    }
+    setStandaloneSheet(applyUpdate);
+  };
+
   const handleClearSheet = () => {
     if (!isEditable) return;
     if (isScheduledPm) {
@@ -817,12 +852,42 @@ const PMChecksheet = () => {
 
   const handleRequestSubmit = () => {
     if (!isScheduledPm || !isTechnicianEditable) return;
+    if (!String(sheet.endTime || '').trim()) {
+      setEndTimeError(true);
+      setValidationError(
+        'Please enter End Time before submitting the checksheet.'
+      );
+      if (endTimeInputRef.current) {
+        endTimeInputRef.current.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        endTimeInputRef.current.focus();
+      }
+      return;
+    }
+    setEndTimeError(false);
     setValidationError('');
     setIsSubmitConfirmOpen(true);
   };
 
   const handleConfirmSubmit = async () => {
     if (!isScheduledPm || !isTechnicianEditable || !pmRecord) return;
+    if (!String(sheet.endTime || '').trim()) {
+      setIsSubmitConfirmOpen(false);
+      setEndTimeError(true);
+      setValidationError(
+        'Please enter End Time before submitting the checksheet.'
+      );
+      if (endTimeInputRef.current) {
+        endTimeInputRef.current.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        endTimeInputRef.current.focus();
+      }
+      return;
+    }
 
     let submissionItems = pmRecord.checklistItems.map((item) => ({
       ...item,
@@ -1184,7 +1249,7 @@ const PMChecksheet = () => {
           className="w-full min-w-[1328px] text-[#000000] select-none border-0 p-0 m-0"
         >
           {/* Unified Header, Machine Info, Main Checksheet & Footer Table */}
-          <table className="w-full min-w-[1328px] table-fixed border-collapse border border-[#1e293b] text-[10.5px]">
+          <table className="w-full min-w-[1328px] table-auto border-collapse border border-[#1e293b] text-[10.5px]">
             <colgroup>
               <col className="w-10" />
               <col className="w-9" />
@@ -1345,15 +1410,33 @@ const PMChecksheet = () => {
                 </td>
                 <td className="border border-[#1e293b] px-1.5 py-1 font-bold text-left align-middle">
                   END TIME
+                  {isTechnicianEditable && (
+                    <span className="text-[#dc2626] ml-0.5">*</span>
+                  )}
                 </td>
-                <td className="border border-[#1e293b] p-0">
+                <td
+                  className={`border border-[#1e293b] p-0 ${endTimeError ? 'bg-[#fef2f2]' : ''
+                    }`}
+                >
                   <input
+                    ref={endTimeInputRef}
                     type="time"
+                    required={isTechnicianEditable}
                     disabled={!isEditable}
                     value={sheet.endTime}
-                    onChange={(e) => setField('endTime', e.target.value)}
+                    onChange={(e) => {
+                      setField('endTime', e.target.value);
+                      if (e.target.value.trim()) {
+                        setEndTimeError(false);
+                        setValidationError('');
+                      }
+                    }}
                     aria-label="End Time"
-                    className="w-full h-7 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                    aria-invalid={endTimeError}
+                    className={`w-full h-7 px-1.5 text-[10.5px] focus:outline-none ${endTimeError
+                      ? 'bg-[#fef2f2] ring-2 ring-inset ring-[#dc2626] text-[#991b1b] font-semibold'
+                      : 'bg-transparent focus:bg-[#f8fafc]'
+                      }`}
                   />
                 </td>
                 {PM_MONTHS_BOTTOM.map((m) => (
@@ -1662,84 +1745,199 @@ const PMChecksheet = () => {
 
                       {row.observationType === 'voltage3Phase' ? (
                         <>
-                          <td className="border border-[#1e293b] border-r-[#e2e8f0] p-1 align-top text-[10px]">
-                            <div>RS=</div>
-                            <input
-                              type="text"
-                              value={sheet.cells['3-rs'] || ''}
-                              onChange={(e) => setCellValue('3-rs', e.target.value)}
-                              aria-label="RS voltage"
-                              className="w-full bg-transparent text-[10px] focus:outline-none"
-                            />
-                          </td>
-                          <td className="border border-[#1e293b] border-x-[#e2e8f0] p-1 align-top text-[10px]">
-                            <div>ST=</div>
-                            <input
-                              type="text"
-                              value={sheet.cells['3-st'] || ''}
-                              onChange={(e) => setCellValue('3-st', e.target.value)}
-                              aria-label="ST voltage"
-                              className="w-full bg-transparent text-[10px] focus:outline-none"
-                            />
-                          </td>
-                          <td className="border border-[#1e293b] border-x-[#e2e8f0] p-1 align-top text-[10px]">
-                            <div>RT=</div>
-                            <input
-                              type="text"
-                              value={sheet.cells['3-rt'] || ''}
-                              onChange={(e) => setCellValue('3-rt', e.target.value)}
-                              aria-label="RT voltage"
-                              className="w-full bg-transparent text-[10px] focus:outline-none"
-                            />
-                          </td>
-                          <td className="border border-[#1e293b] border-l-[#e2e8f0] p-1 align-top text-[10px] leading-tight">
-                            <div>RE=</div>
-                            <div>SE=</div>
-                            <div>TE=</div>
+                          {[
+                            { key: '3-rs', label: 'RS=' },
+                            { key: '3-st', label: 'ST=' },
+                            { key: '3-rt', label: 'RT=' },
+                          ].map((v) => {
+                            const val = sheet.cells[v.key] || '';
+                            const charWidth = Math.max(6, String(val).length + 2);
+                            return (
+                              <td
+                                key={v.key}
+                                className="border border-[#1e293b] px-1.5 py-1 align-top text-[10px] bg-white whitespace-nowrap min-w-fit"
+                              >
+                                <div className="flex items-center gap-1 whitespace-nowrap">
+                                  <span className="font-medium shrink-0">
+                                    {v.label}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    size={charWidth}
+                                    style={{ width: `${charWidth}ch` }}
+                                    value={val}
+                                    onChange={(e) =>
+                                      setCellValue(v.key, e.target.value)
+                                    }
+                                    aria-label={`${v.label} voltage`}
+                                    className="min-w-[52px] h-5 px-1 bg-transparent border-b border-transparent focus:border-[#0c1bd6] focus:bg-[#eef4ff] text-[10px] font-semibold text-[#0f172a] focus:outline-none"
+                                  />
+                                </div>
+                              </td>
+                            );
+                          })}
+                          <td className="border border-[#1e293b] px-1.5 py-1 align-top text-[10px] leading-tight bg-white whitespace-nowrap min-w-fit">
+                            <div className="space-y-0.5">
+                              {[
+                                { key: '3-re', label: 'RE=' },
+                                { key: '3-se', label: 'SE=' },
+                                { key: '3-te', label: 'TE=' },
+                              ].map((v) => {
+                                const val = sheet.cells[v.key] || '';
+                                const charWidth = Math.max(6, String(val).length + 2);
+                                return (
+                                  <div
+                                    key={v.key}
+                                    className="flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <span className="font-medium shrink-0">
+                                      {v.label}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      size={charWidth}
+                                      style={{ width: `${charWidth}ch` }}
+                                      value={val}
+                                      onChange={(e) =>
+                                        setCellValue(v.key, e.target.value)
+                                      }
+                                      aria-label={`${v.label} voltage`}
+                                      className="min-w-[52px] h-4 px-1 bg-transparent border-b border-transparent focus:border-[#0c1bd6] focus:bg-[#eef4ff] text-[10px] font-semibold text-[#0f172a] focus:outline-none"
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </td>
                         </>
                       ) : row.observationType === 'voltageNE' ? (
                         <>
-                          <td className="border border-[#1e293b] border-r-[#e2e8f0] px-1 py-1 align-middle text-[10px] whitespace-nowrap">
-                            N-E =
-                          </td>
-                          <td
-                            colSpan={3}
-                            className="border border-[#1e293b] border-l-[#e2e8f0] p-0 align-middle"
-                          >
-                            <input
-                              type="text"
-                              value={sheet.cells['4-ne'] || ''}
-                              onChange={(e) => setCellValue('4-ne', e.target.value)}
-                              aria-label="Neutral Earth voltage"
-                              className="w-full h-7 px-1.5 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
-                            />
-                          </td>
+                          {(() => {
+                            const neVal = sheet.cells['4-ne'] || '';
+                            const neChars = Math.max(6, String(neVal).length + 2);
+                            return (
+                              <td className="border border-[#1e293b] px-1.5 py-1 align-middle text-[10px] whitespace-nowrap min-w-fit bg-white">
+                                <div className="flex items-center gap-1 whitespace-nowrap">
+                                  <span className="font-medium shrink-0">N-E =</span>
+                                  <input
+                                    type="text"
+                                    size={neChars}
+                                    style={{ width: `${neChars}ch` }}
+                                    value={neVal}
+                                    onChange={(e) =>
+                                      setCellValue('4-ne', e.target.value)
+                                    }
+                                    aria-label="Neutral Earth voltage"
+                                    className="min-w-[52px] h-6 px-1 bg-transparent border-b border-transparent focus:border-[#0c1bd6] focus:bg-[#eef4ff] text-[10px] font-semibold text-[#0f172a] focus:outline-none"
+                                  />
+                                </div>
+                              </td>
+                            );
+                          })()}
+                          {['4-c2', '4-c3', '4-c4'].map((cellKey, cIdx) => {
+                            const cellVal = sheet.cells[cellKey] || '';
+                            const cellChars = Math.max(6, String(cellVal).length + 2);
+                            return (
+                              <td
+                                key={cellKey}
+                                className="border border-[#1e293b] p-0 align-middle bg-white whitespace-nowrap min-w-fit"
+                              >
+                                <input
+                                  type="text"
+                                  size={cellChars}
+                                  style={{ width: `${cellChars}ch` }}
+                                  value={cellVal}
+                                  onChange={(e) =>
+                                    setCellValue(cellKey, e.target.value)
+                                  }
+                                  aria-label={`Row 4 column ${cIdx + 2}`}
+                                  className="min-w-[56px] w-full h-7 px-1.5 bg-transparent text-center text-[10px] font-semibold text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                                />
+                              </td>
+                            );
+                          })}
                         </>
                       ) : row.observationType === 'mtcHeater' ? (
                         <>
-                          <td
-                            colSpan={2}
-                            className="border border-[#1e293b] px-1 py-1 align-top text-[9.5px] leading-snug"
-                          >
-                            <div className="text-center underline font-medium">
-                              Core MTC :
-                            </div>
-                            <div>H1 = _______ A &nbsp; H2 = _______ A</div>
-                            <div>H3 = _______ A</div>
-                            <div>(H1+H2+H3) / 3 = _______ A</div>
-                          </td>
-                          <td
-                            colSpan={2}
-                            className="border border-[#1e293b] px-1 py-1 align-top text-[9.5px] leading-snug"
-                          >
-                            <div className="text-center underline font-medium">
-                              Cavity MTC :
-                            </div>
-                            <div>H1 = _______ A &nbsp; H2 = _______ A</div>
-                            <div>H3 = _______ A</div>
-                            <div>(H1+H2+H3) / 3 = _______ A</div>
-                          </td>
+                          {[
+                            { key: 'core', title: 'Core MTC :' },
+                            { key: 'cavity', title: 'Cavity MTC :' },
+                          ].map((mtc) => {
+                            const avgVal = sheet.cells[`41-${mtc.key}-avg`] || '';
+                            const avgChars = Math.max(7, String(avgVal).length + 2);
+                            return (
+                              <td
+                                key={mtc.key}
+                                colSpan={2}
+                                className="border border-[#1e293b] px-2 py-1.5 align-top text-[10px] leading-snug bg-white whitespace-nowrap min-w-fit"
+                              >
+                                <div className="text-center font-semibold mb-1">
+                                  <span className="underline">{mtc.title.replace(' :', '')}</span>
+                                  <span> :</span>
+                                </div>
+                                <div className="space-y-0.5">
+                                  {['h1', 'h2', 'h3'].map((hKey, hIdx) => {
+                                    const hVal =
+                                      sheet.cells[`41-${mtc.key}-${hKey}`] || '';
+                                    const hChars = Math.max(
+                                      7,
+                                      String(hVal).length + 2
+                                    );
+                                    return (
+                                      <div
+                                        key={hKey}
+                                        className="flex items-center justify-between gap-1 whitespace-nowrap"
+                                      >
+                                        <span className="font-medium shrink-0">
+                                          H{hIdx + 1} =
+                                        </span>
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          size={hChars}
+                                          style={{ width: `${hChars}ch` }}
+                                          value={hVal}
+                                          onChange={(e) =>
+                                            handleMtcHeaterChange(
+                                              mtc.key,
+                                              hKey,
+                                              e.target.value
+                                            )
+                                          }
+                                          aria-label={`${mtc.title} H${hIdx + 1}`}
+                                          className="min-w-[56px] flex-1 h-5 px-1 bg-transparent border-b border-[#cbd5e1] text-center text-[10px] font-semibold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] focus:bg-[#eef4ff]"
+                                        />
+                                        <span className="font-medium shrink-0">A</span>
+                                      </div>
+                                    );
+                                  })}
+                                  <div className="text-center font-medium pt-0.5 whitespace-nowrap">
+                                    (H1+H2+H3) / 3
+                                  </div>
+                                  <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                                    <span className="font-medium shrink-0">=</span>
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      size={avgChars}
+                                      style={{ width: `${avgChars}ch` }}
+                                      value={avgVal}
+                                      onChange={(e) =>
+                                        handleMtcHeaterChange(
+                                          mtc.key,
+                                          'avg',
+                                          e.target.value
+                                        )
+                                      }
+                                      aria-label={`${mtc.title} Average`}
+                                      className="min-w-[60px] h-5 px-1 bg-transparent border-b border-[#cbd5e1] text-center text-[10px] font-bold text-[#0c1bd6] focus:outline-none focus:border-[#0c1bd6] focus:bg-[#eef4ff]"
+                                    />
+                                    <span className="font-medium shrink-0">A</span>
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          })}
                         </>
                       ) : (
                         <td colSpan={4} className="border border-[#1e293b] p-0">

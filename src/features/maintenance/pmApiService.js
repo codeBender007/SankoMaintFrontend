@@ -210,6 +210,98 @@ const buildSheetDataFromPmOut = (raw) => {
   if (raw?.level_left) cells['31-level-left'] = raw.level_left;
   if (raw?.level_right) cells['31-level-right'] = raw.level_right;
 
+  // Hydrate Row 41 Core MTC & Cavity MTC readings from top-level fields or s_no='41' observation_before_pm
+  const hydrateMtcBlock = (prefix, obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    if (obj.h1 != null && String(obj.h1).trim() !== '') {
+      cells[`41-${prefix}-h1`] = String(obj.h1).trim();
+    }
+    if (obj.h2 != null && String(obj.h2).trim() !== '') {
+      cells[`41-${prefix}-h2`] = String(obj.h2).trim();
+    }
+    if (obj.h3 != null && String(obj.h3).trim() !== '') {
+      cells[`41-${prefix}-h3`] = String(obj.h3).trim();
+    }
+    if (obj.avg != null && String(obj.avg).trim() !== '') {
+      cells[`41-${prefix}-avg`] = String(obj.avg).trim();
+    }
+  };
+  const row41ObsRaw = cells['41-obs'];
+  if (typeof row41ObsRaw === 'string' && row41ObsRaw.trim().startsWith('{')) {
+    try {
+      const parsed41 = JSON.parse(row41ObsRaw);
+      hydrateMtcBlock('core', parsed41?.core_mtc || parsed41?.coreMtc);
+      hydrateMtcBlock('cavity', parsed41?.cavity_mtc || parsed41?.cavityMtc);
+    } catch {
+      // ignore non-JSON observation text
+    }
+  }
+  hydrateMtcBlock('core', raw?.core_mtc || raw?.coreMtc);
+  hydrateMtcBlock('cavity', raw?.cavity_mtc || raw?.cavityMtc);
+
+  // Hydrate Row 41 flat backend columns (PMOut: core_mtc_*, cavity_mtc_*)
+  const flatMtcMap = [
+    ['core_mtc_h1', '41-core-h1'],
+    ['core_mtc_h2', '41-core-h2'],
+    ['core_mtc_h3', '41-core-h3'],
+    ['core_mtc_avg', '41-core-avg'],
+    ['cavity_mtc_h1', '41-cavity-h1'],
+    ['cavity_mtc_h2', '41-cavity-h2'],
+    ['cavity_mtc_h3', '41-cavity-h3'],
+    ['cavity_mtc_avg', '41-cavity-avg'],
+  ];
+  flatMtcMap.forEach(([apiKey, cellKey]) => {
+    if (raw?.[apiKey] != null && String(raw[apiKey]).trim() !== '') {
+      cells[cellKey] = String(raw[apiKey]).trim();
+    }
+  });
+
+  // Hydrate Row 3 (RS, ST, RT, RE, SE, TE) & Row 4 (N-E + extra cells)
+  const row3ObsRaw = cells['3-obs'];
+  if (typeof row3ObsRaw === 'string' && row3ObsRaw.trim().startsWith('{')) {
+    try {
+      const p3 = JSON.parse(row3ObsRaw);
+      ['rs', 'st', 'rt', 're', 'se', 'te'].forEach((k) => {
+        if (p3?.[k] != null && String(p3[k]).trim() !== '') {
+          cells[`3-${k}`] = String(p3[k]).trim();
+        }
+      });
+    } catch {
+      // ignore non-JSON
+    }
+  }
+  ['rs', 'st', 'rt', 're', 'se', 'te'].forEach((k) => {
+    const flatVal = raw?.[`volt_${k}`] ?? raw?.[k];
+    if (flatVal != null && String(flatVal).trim() !== '') {
+      cells[`3-${k}`] = String(flatVal).trim();
+    }
+  });
+
+  const row4ObsRaw = cells['4-obs'];
+  if (typeof row4ObsRaw === 'string' && row4ObsRaw.trim().startsWith('{')) {
+    try {
+      const p4 = JSON.parse(row4ObsRaw);
+      if (p4?.ne != null && String(p4.ne).trim() !== '') {
+        cells['4-ne'] = String(p4.ne).trim();
+      }
+      if (p4?.col2 != null && String(p4.col2).trim() !== '') {
+        cells['4-c2'] = String(p4.col2).trim();
+      }
+      if (p4?.col3 != null && String(p4.col3).trim() !== '') {
+        cells['4-c3'] = String(p4.col3).trim();
+      }
+      if (p4?.col4 != null && String(p4.col4).trim() !== '') {
+        cells['4-c4'] = String(p4.col4).trim();
+      }
+    } catch {
+      // ignore non-JSON
+    }
+  }
+  const flatVoltNe = raw?.volt_ne ?? raw?.ne ?? raw?.n_e;
+  if (flatVoltNe != null && String(flatVoltNe).trim() !== '') {
+    cells['4-ne'] = String(flatVoltNe).trim();
+  }
+
   return {
     machineNo: `${raw?.machine_id ?? ''}${raw?.machine_name ? ` - ${raw.machine_name}` : ''}`,
     model: raw?.model || '',
@@ -280,10 +372,53 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
       return;
     }
 
-    const obs = cells[`${row.no}-obs`] || '';
+    let obs = cells[`${row.no}-obs`] || '';
     const juge = toApiResultValue(cells[`${row.no}-juge`]);
     const act = cells[`${row.no}-action`] || '';
     const dec = toApiResultValue(cells[`${row.no}-decision`]);
+
+    if (row.observationType === 'voltage3Phase') {
+      const v3 = {
+        rs: String(cells['3-rs'] || '').trim(),
+        st: String(cells['3-st'] || '').trim(),
+        rt: String(cells['3-rt'] || '').trim(),
+        re: String(cells['3-re'] || '').trim(),
+        se: String(cells['3-se'] || '').trim(),
+        te: String(cells['3-te'] || '').trim(),
+      };
+      if (Object.values(v3).some(Boolean)) {
+        obs = JSON.stringify(v3);
+      }
+    } else if (row.observationType === 'voltageNE') {
+      const v4 = {
+        ne: String(cells['4-ne'] || '').trim(),
+        col2: String(cells['4-c2'] || '').trim(),
+        col3: String(cells['4-c3'] || '').trim(),
+        col4: String(cells['4-c4'] || '').trim(),
+      };
+      if (Object.values(v4).some(Boolean)) {
+        obs = JSON.stringify(v4);
+      }
+    } else if (row.observationType === 'mtcHeater') {
+      const coreMtc = {
+        h1: String(cells['41-core-h1'] || '').trim(),
+        h2: String(cells['41-core-h2'] || '').trim(),
+        h3: String(cells['41-core-h3'] || '').trim(),
+        avg: String(cells['41-core-avg'] || '').trim(),
+      };
+      const cavityMtc = {
+        h1: String(cells['41-cavity-h1'] || '').trim(),
+        h2: String(cells['41-cavity-h2'] || '').trim(),
+        h3: String(cells['41-cavity-h3'] || '').trim(),
+        avg: String(cells['41-cavity-avg'] || '').trim(),
+      };
+      const hasAnyMtc =
+        Object.values(coreMtc).some(Boolean) ||
+        Object.values(cavityMtc).some(Boolean);
+      if (hasAnyMtc) {
+        obs = JSON.stringify({ core_mtc: coreMtc, cavity_mtc: cavityMtc });
+      }
+    }
 
     if (obs || juge || act || dec) {
       items.push({
@@ -310,6 +445,8 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     sheet?.revisionDetails || []
   );
 
+  const cleanCell = (key) => String(cells[key] || '').trim() || null;
+
   return {
     model: sheet?.model || null,
     date_of_insp: sheet?.dateOfInsp || null,
@@ -326,6 +463,23 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     level_front: cells['31-level-front'] || null,
     level_left: cells['31-level-left'] || null,
     level_right: cells['31-level-right'] || null,
+    // Row 3 & Row 4: Voltage / Earthing readings (PMFillSubmitRequest flat fields)
+    volt_rs: cleanCell('3-rs'),
+    volt_st: cleanCell('3-st'),
+    volt_rt: cleanCell('3-rt'),
+    volt_re: cleanCell('3-re'),
+    volt_se: cleanCell('3-se'),
+    volt_te: cleanCell('3-te'),
+    volt_ne: cleanCell('4-ne'),
+    // Row 41: Core MTC & Cavity MTC readings (PMFillSubmitRequest flat fields)
+    core_mtc_h1: cleanCell('41-core-h1'),
+    core_mtc_h2: cleanCell('41-core-h2'),
+    core_mtc_h3: cleanCell('41-core-h3'),
+    core_mtc_avg: cleanCell('41-core-avg'),
+    cavity_mtc_h1: cleanCell('41-cavity-h1'),
+    cavity_mtc_h2: cleanCell('41-cavity-h2'),
+    cavity_mtc_h3: cleanCell('41-cavity-h3'),
+    cavity_mtc_avg: cleanCell('41-cavity-avg'),
     checked_by: sheet?.checkedBy || null,
     technician_remarks: remarks || sheet?.otherAbnormalities || null,
     items,

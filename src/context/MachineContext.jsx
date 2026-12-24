@@ -15,6 +15,7 @@ import {
   encodeAdminRemarksWithTables,
   serializeFlatObservationsToRows,
   serializeRevisionHistoryRows,
+  getInitials,
   extractInspectionApiError,
 } from '../features/machines/inspectionApiService';
 
@@ -550,24 +551,29 @@ export const MachineProvider = ({ children }) => {
 
   // PATCH /api/pm/daily/{daily_pm_identifier}/review (Engineer reviews & forwards to Admin)
   const engineerApproveChecksheet = useCallback(
-    async (recordId, engineerRemarks, actor, observationsMap = null) => {
+    async (
+      recordId,
+      engineerRemarks,
+      actor,
+      observationsMap = null,
+      verifiedByMap = null
+    ) => {
       const actorName = actor?.fullName || actor?.name || 'Engineer';
-      const initial = actorName
-        .split(/\s+/)
-        .map((w) => w[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 6);
+      const initial = getInitials(actorName);
       const serializedObsRows = serializeFlatObservationsToRows(observationsMap || {});
       const encodedRemarks = encodeEngineerRemarksWithObservations(
         engineerRemarks,
-        observationsMap
+        observationsMap,
+        verifiedByMap
       );
       const res = await inspectionApiService.reviewInspectionChecksheet(
         recordId,
         {
           engineer_remarks: encodedRemarks,
           verified_by_initial: initial || null,
+          ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
+            ? { verified_by_initials: verifiedByMap }
+            : {}),
           ...(serializedObsRows.length > 0
             ? {
                 observations_data: serializedObsRows,

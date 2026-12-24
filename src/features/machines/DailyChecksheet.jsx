@@ -5,7 +5,10 @@ import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
-import { extractInspectionApiError } from './inspectionApiService';
+import {
+  extractInspectionApiError,
+  getInitials,
+} from './inspectionApiService';
 import MaintenanceChecksheetHeader from './MaintenanceChecksheetHeader';
 import {
   CHECKSHEET_META,
@@ -28,9 +31,13 @@ const DATA_VALUE_SNO_SET = new Set([5, 6, 10, 11, 12]);
 const IconOnlyDateCell = ({ value, disabled, readOnly, onChange, ariaLabel }) => {
   const inputRef = useRef(null);
   const isInteractive = !disabled && !readOnly;
-  const isoValue = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim())
-    ? String(value).trim()
-    : '';
+  const trimmedVal = String(value || '').trim();
+  const dmyMatch = trimmedVal.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
+  const isoValue = /^\d{4}-\d{2}-\d{2}$/.test(trimmedVal)
+    ? trimmedVal
+    : dmyMatch
+      ? `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`
+      : '';
 
   const handleOpenPicker = () => {
     if (!isInteractive || !inputRef.current) return;
@@ -49,18 +56,16 @@ const IconOnlyDateCell = ({ value, disabled, readOnly, onChange, ariaLabel }) =>
     <div
       onClick={handleOpenPicker}
       title={value || (isInteractive ? 'Select date' : '')}
-      className={`relative min-w-[38px] h-7 px-1.5 flex items-center justify-center gap-1 whitespace-nowrap select-none ${
-        disabled
-          ? 'bg-[#f8fafc] text-[#94a3b8] cursor-not-allowed'
-          : isInteractive
-            ? 'bg-transparent hover:bg-[#eef4ff] text-[#0f172a] cursor-pointer'
-            : 'bg-transparent text-[#0f172a]'
-      }`}
+      className={`relative min-w-[38px] h-7 px-1.5 flex items-center justify-center gap-1 whitespace-nowrap select-none ${disabled
+        ? 'bg-[#f8fafc] text-[#94a3b8] cursor-not-allowed'
+        : isInteractive
+          ? 'bg-transparent hover:bg-[#eef4ff] text-[#0f172a] cursor-pointer'
+          : 'bg-transparent text-[#0f172a]'
+        }`}
     >
       <Calendar
-        className={`w-3.5 h-3.5 shrink-0 ${
-          disabled ? 'text-[#94a3b8]' : 'text-[#475569]'
-        }`}
+        className={`w-3.5 h-3.5 shrink-0 ${disabled ? 'text-[#94a3b8]' : 'text-[#475569]'
+          }`}
       />
       {value && (
         <span className="text-[10.5px] font-semibold tabular-nums">
@@ -75,9 +80,8 @@ const IconOnlyDateCell = ({ value, disabled, readOnly, onChange, ariaLabel }) =>
         value={isoValue}
         onChange={(e) => onChange(e.target.value)}
         aria-label={ariaLabel}
-        className={`absolute inset-0 w-full h-full opacity-0 ${
-          isInteractive ? 'cursor-pointer' : 'pointer-events-none'
-        }`}
+        className={`absolute inset-0 w-full h-full opacity-0 ${isInteractive ? 'cursor-pointer' : 'pointer-events-none'
+          }`}
       />
     </div>
   );
@@ -192,18 +196,6 @@ const resolveRealPersonName = (candidates = []) => {
     return trimmed;
   }
   return '';
-};
-
-const toCharacterBoxCells = (name, boxCount = CHECKSHEET_DAYS.length) => {
-  const normalized = String(name || '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toUpperCase();
-  const chars = Array.from(normalized);
-  return Array.from({ length: boxCount }, (_, idx) => {
-    const ch = chars[idx];
-    return ch && ch !== ' ' ? ch : '';
-  });
 };
 
 const renderMarkSymbol = (mark) => {
@@ -422,12 +414,164 @@ const DailyChecksheet = () => {
     currentStatus === 'Rejected by Engineer' ||
     currentStatus === 'Rejected by Admin' ||
     currentStatus === 'Rejected';
+
+  // Auto-resolve single active target date in local/IST time (zero UTC shift)
+  const nowLocal = new Date();
+  const localTodayIso = `${nowLocal.getFullYear()}-${String(
+    nowLocal.getMonth() + 1
+  ).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+
+  const scheduleStartCandidates = [
+    persistedRecord?.start_date,
+    persistedRecord?.startDate,
+    persistedRecord?.scheduled_date,
+    persistedRecord?.scheduledDate,
+    persistedRecord?.date_of_insp,
+    persistedRecord?.scheduledDueDate,
+    activeScheduleMeta?.scheduledDueDate,
+    persistedRecord?.monthYear,
+    persistedRecord?.month_year,
+    persistedRecord?.created_at,
+  ];
+  const scheduleStartDateInfo = resolveActiveTargetDateInfo(
+    scheduleStartCandidates
+  );
+  const normalizedFreqLower = String(activeFrequency || '')
+    .trim()
+    .toLowerCase();
+  const isMultiDayRecurringSheet =
+    normalizedFreqLower === 'daily' || normalizedFreqLower === 'weekly';
+
+  const rawBackendStatus = String(
+    persistedRecord?.rawStatus || persistedRecord?.status || 'OPEN'
+  )
+    .trim()
+    .toUpperCase();
+  const isSheetRejected =
+    isRejectedStatus ||
+    rawBackendStatus === 'REJECTED' ||
+    rawBackendStatus === 'REJECTED_BY_ENGINEER' ||
+    rawBackendStatus === 'REJECTED_BY_ADMIN';
+  const dayStatuses = persistedRecord?.dayStatuses || {};
+
+  // Find any explicitly REJECTED day recorded in dayStatuses (e.g. "24": "REJECTED")
+  const rejectedDayKeys = Object.entries(dayStatuses)
+    .filter(([, st]) => String(st || '').trim().toUpperCase() === 'REJECTED')
+    .map(([d]) => Number(d))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 31)
+    .sort((a, b) => b - a);
+
+  const activeTargetDate = (() => {
+    const monthPrefix = scheduleStartDateInfo.isoDate.slice(0, 7);
+    // If a specific day was rejected (e.g. day 24), always target that rejected day for Technician rework
+    if (isMultiDayRecurringSheet && rejectedDayKeys.length > 0) {
+      const rejDay = rejectedDayKeys[0];
+      const rejIso = `${monthPrefix}-${String(rejDay).padStart(2, '0')}`;
+      if (!dueDateParam || dayStatuses[String(resolveActiveTargetDateInfo([dueDateParam]).day)] === 'CLOSED') {
+        return resolveActiveTargetDateInfo([rejIso]);
+      }
+    }
+    if (dueDateParam) {
+      const fromParam = resolveActiveTargetDateInfo([
+        dueDateParam,
+        ...scheduleStartCandidates,
+      ]);
+      const paramDayStatus = String(
+        dayStatuses[String(fromParam.day)] || ''
+      ).trim().toUpperCase();
+      // When opening a Daily/Weekly sheet from Table View or History, dueDateParam is often
+      // the schedule's start_date (e.g. 23 Dec) which is already CLOSED, while today (e.g. 24 Dec)
+      // is the active/rejected day to fill or re-submit.
+      if (
+        isMultiDayRecurringSheet &&
+        paramDayStatus === 'CLOSED' &&
+        localTodayIso >= scheduleStartDateInfo.isoDate &&
+        localTodayIso.slice(0, 7) === monthPrefix
+      ) {
+        const todayDayNum = Number(localTodayIso.slice(8, 10));
+        if (String(dayStatuses[String(todayDayNum)] || '').toUpperCase() !== 'CLOSED') {
+          return resolveActiveTargetDateInfo([localTodayIso]);
+        }
+      }
+      return fromParam;
+    }
+    if (
+      isMultiDayRecurringSheet &&
+      localTodayIso >= scheduleStartDateInfo.isoDate &&
+      localTodayIso.slice(0, 7) === monthPrefix
+    ) {
+      return resolveActiveTargetDateInfo([localTodayIso]);
+    }
+    return scheduleStartDateInfo;
+  })();
+
+  const activeTargetDay = activeTargetDate.day;
+  const resolvedMonthLabel = formatChecksheetMonthLabel([
+    activeTargetDate.isoDate,
+    ...scheduleStartCandidates,
+  ]);
+
+  const activeDayStatus = String(
+    dayStatuses[String(activeTargetDay)] || dayStatuses[activeTargetDay] || ''
+  )
+    .trim()
+    .toUpperCase();
+  const isActiveDayRejected =
+    activeDayStatus === 'REJECTED' ||
+    (isSheetRejected && activeDayStatus !== 'CLOSED');
+
+  // A previously submitted/approved day (e.g., 23) must NOT lock a new or rejected active date column (e.g., 24)
+  const isActiveDayAlreadyFilled = Boolean(
+    persistedRecord?.performedBy?.[activeTargetDay] ||
+    persistedRecord?.performedBy?.[String(activeTargetDay)]
+  );
+  const isActiveDayClosed = isActiveDayRejected
+    ? false
+    : isMultiDayRecurringSheet
+      ? activeDayStatus === 'CLOSED' ||
+        (rawBackendStatus === 'CLOSED' &&
+          isActiveDayAlreadyFilled &&
+          !activeDayStatus)
+      : rawBackendStatus === 'CLOSED' || currentStatus === 'Closed';
+
+  const isNewActiveDayReadyForFill =
+    isMultiDayRecurringSheet &&
+    !isActiveDayClosed &&
+    !isActiveDayAlreadyFilled &&
+    activeTargetDate.isoDate >= scheduleStartDateInfo.isoDate;
+
   const isTechnicianEditable =
     perms.canFillAndSubmit &&
+    isAssignedToCurrentTechnician &&
+    !isActiveDayClosed &&
     (currentStatus === 'Draft' ||
       currentStatus === 'Rework Required' ||
-      isRejectedStatus) &&
-    isAssignedToCurrentTechnician;
+      isSheetRejected ||
+      isActiveDayRejected ||
+      isNewActiveDayReadyForFill);
+
+  // For Daily/Weekly sheets, allow Technician Stage 1 submission whenever the active day
+  // itself is not CLOSED (including REJECTED or newly active days even if a prior day is CLOSED).
+  // For Monthly sheets, sheet-level CLOSED locks the cycle while REJECTED unlocks it.
+  const isStage1SubmittableStatus =
+    !persistedRecord ||
+    isActiveDayRejected ||
+    isSheetRejected ||
+    (isMultiDayRecurringSheet
+      ? !isActiveDayClosed
+      : rawBackendStatus !== 'CLOSED' && currentStatus !== 'Closed');
+  const canTechnicianSubmitToApi =
+    isTechnicianEditable && isStage1SubmittableStatus;
+  const isClosedForTechnician =
+    perms.canFillAndSubmit &&
+    Boolean(persistedRecord) &&
+    !isNewActiveDayReadyForFill &&
+    !isActiveDayRejected &&
+    !isSheetRejected &&
+    !isStage1SubmittableStatus;
+  const closedForTechnicianMessage = isMultiDayRecurringSheet
+    ? `Day ${activeTargetDay} of checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`
+    : `Checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`;
   const canPerformEngineerReview =
     perms.canEngineerReview && currentStatus === 'Submitted';
   const canPerformAdminApproval =
@@ -444,29 +588,12 @@ const DailyChecksheet = () => {
   const isAdminRole = normalizedRole === 'admin';
   const isTechnicianRole = normalizedRole === 'technician';
   const isEngineerRole = normalizedRole === 'engineer';
+  const isObservationsDisabled = isAdminRole;
   const canEditObservations =
-    !isTechnicianRole && (isEngineerRole || isAdminRole);
-
-  // Auto-resolve single active target date (strictly 1 unlocked date column for Technician)
-  const targetDateCandidates = [
-    dueDateParam,
-    persistedRecord?.start_date,
-    persistedRecord?.startDate,
-    persistedRecord?.scheduled_date,
-    persistedRecord?.scheduledDate,
-    persistedRecord?.date_of_insp,
-    persistedRecord?.scheduledDueDate,
-    activeScheduleMeta?.scheduledDueDate,
-    persistedRecord?.monthYear,
-    persistedRecord?.month_year,
-    persistedRecord?.created_at,
-  ];
-  const activeTargetDate = resolveActiveTargetDateInfo(targetDateCandidates);
-  const activeTargetDay = activeTargetDate.day;
-  const resolvedMonthLabel = formatChecksheetMonthLabel([
-    activeTargetDate.isoDate,
-    ...targetDateCandidates,
-  ]);
+    !isAdminRole &&
+    (isTechnicianRole
+      ? isTechnicianEditable
+      : isEngineerRole && currentStatus !== 'Closed');
 
   const loggedInUserName = resolveRealPersonName([
     user?.fullName,
@@ -475,36 +602,31 @@ const DailyChecksheet = () => {
     user?.username,
     user?.email,
   ]);
+  const loggedInInitials = getInitials(loggedInUserName);
 
-  // Performed By (Technician name) — auto-resolved from live record or logged-in Technician when filling
-  const performedByDisplayName =
-    resolveRealPersonName([
-      persistedRecord?.submitted_by_user?.full_name,
-      persistedRecord?.performed_by_name,
-      persistedRecord?.filled_by,
-      persistedRecord?.prepared_by,
-      persistedRecord?.preparedBy,
-      persistedRecord?.submittedBy,
-      persistedRecord?.technician_name,
-      persistedRecord?.technicianName,
-      currentSheet?.preparedBy,
-    ]) || (isTechnicianEditable ? loggedInUserName : '');
-
-  // Verified By (Engineer name) — auto-resolved from live review record or logged-in Engineer when reviewing
-  const verifiedByDisplayName =
-    resolveRealPersonName([
-      persistedRecord?.reviewed_by_user?.full_name,
-      persistedRecord?.verified_by_name,
-      typeof persistedRecord?.verified_by === 'string'
-        ? persistedRecord.verified_by
-        : '',
-      typeof persistedRecord?.verifiedBy === 'string'
-        ? persistedRecord.verifiedBy
-        : '',
-      persistedRecord?.reviewedBy,
-      persistedRecord?.reviewed_by,
-      persistedRecord?.engineer_name,
-    ]) || (canPerformEngineerReview ? loggedInUserName : '');
+  // Fallback per-date initials for legacy records submitted/reviewed prior to per-day initial storage
+  const legacyPerformedByName = resolveRealPersonName([
+    persistedRecord?.submitted_by_user?.full_name,
+    persistedRecord?.performed_by_name,
+    persistedRecord?.filled_by,
+    persistedRecord?.prepared_by,
+    persistedRecord?.preparedBy,
+    persistedRecord?.submittedBy,
+    persistedRecord?.technician_name,
+    persistedRecord?.technicianName,
+  ]);
+  const legacyVerifiedByName = resolveRealPersonName([
+    persistedRecord?.reviewed_by_user?.full_name,
+    persistedRecord?.verified_by_name,
+    typeof persistedRecord?.verified_by === 'string'
+      ? persistedRecord.verified_by
+      : '',
+    typeof persistedRecord?.verifiedBy === 'string'
+      ? persistedRecord.verifiedBy
+      : '',
+    persistedRecord?.reviewedBy,
+    persistedRecord?.reviewed_by,
+  ]);
 
   // Prepared By (Engineer name) — auto-resolved from live API fields or logged-in Engineer
   const preparedByEngineerName =
@@ -531,15 +653,6 @@ const DailyChecksheet = () => {
     (canPerformAdminApproval || (isAdminRole && currentStatus === 'Closed')
       ? loggedInUserName
       : '');
-
-  const performedByCharBoxes = toCharacterBoxCells(
-    performedByDisplayName,
-    CHECKSHEET_DAYS.length
-  );
-  const verifiedByCharBoxes = toCharacterBoxCells(
-    verifiedByDisplayName,
-    CHECKSHEET_DAYS.length
-  );
 
   const remarksKey = currentSheet.recordId || draftSlotKey;
   const engineerRemarksInput =
@@ -587,6 +700,14 @@ const DailyChecksheet = () => {
           ...sheet.marks,
           [cellKey]: MARK_SEQUENCE[nextIndex],
         },
+        ...(loggedInInitials
+          ? {
+            performedBy: {
+              ...(sheet.performedBy || {}),
+              [day]: loggedInInitials,
+            },
+          }
+          : {}),
       };
     });
   };
@@ -601,11 +722,19 @@ const DailyChecksheet = () => {
         ...(sheet.dataValues || {}),
         [cellKey]: value,
       },
+      ...(loggedInInitials
+        ? {
+          performedBy: {
+            ...(sheet.performedBy || {}),
+            [day]: loggedInInitials,
+          },
+        }
+        : {}),
     }));
   };
 
   const handleObservationChange = (rowNum, colKey, value) => {
-    if (isTechnicianRole || !canEditObservations) return;
+    if (isAdminRole || !canEditObservations) return;
     const obsKey = `${rowNum}-${colKey}`;
     setValidationError('');
     setWorkingEdits((prev) => {
@@ -680,7 +809,15 @@ const DailyChecksheet = () => {
     if (!isTechnicianEditable) return;
     setValidationError('');
     try {
-      const saved = await saveChecksheetDraft(currentSheet, user);
+      const payloadWithInitials = {
+        ...currentSheet,
+        activeDay: activeTargetDay,
+        performedBy: {
+          ...(currentSheet.performedBy || {}),
+          ...(loggedInInitials ? { [activeTargetDay]: loggedInInitials } : {}),
+        },
+      };
+      const saved = await saveChecksheetDraft(payloadWithInitials, user);
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -704,6 +841,10 @@ const DailyChecksheet = () => {
 
   const handleSubmitChecksheet = async () => {
     if (!isTechnicianEditable) return;
+    if (!canTechnicianSubmitToApi) {
+      setValidationError(closedForTechnicianMessage);
+      return;
+    }
     if (visibleChecksheetItems.length === 0) {
       setValidationError(
         `No checklist points are configured for ${activeFrequency || 'this'} inspection.`
@@ -733,7 +874,15 @@ const DailyChecksheet = () => {
 
     setValidationError('');
     try {
-      const submitted = await submitMachineChecksheet(currentSheet, user);
+      const payloadWithInitials = {
+        ...currentSheet,
+        activeDay: activeTargetDay,
+        performedBy: {
+          ...(currentSheet.performedBy || {}),
+          ...(loggedInInitials ? { [activeTargetDay]: loggedInInitials } : {}),
+        },
+      };
+      const submitted = await submitMachineChecksheet(payloadWithInitials, user);
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -760,11 +909,16 @@ const DailyChecksheet = () => {
     if (!canPerformEngineerReview || !currentSheet.recordId) return;
     setValidationError('');
     try {
+      const nextVerifiedBy = {
+        ...(currentSheet.verifiedBy || {}),
+        ...(loggedInInitials ? { [activeTargetDay]: loggedInInitials } : {}),
+      };
       await engineerApproveChecksheet(
         currentSheet.recordId,
         engineerRemarksInput,
         user,
-        currentSheet.observations
+        currentSheet.observations,
+        nextVerifiedBy
       );
       setWorkingEdits((prev) => {
         if (!prev[draftSlotKey]) return prev;
@@ -925,56 +1079,50 @@ const DailyChecksheet = () => {
         isEditable={isTechnicianEditable}
         onClear={handleResetSheet}
         onSaveDraft={handleSaveDraft}
-        onSubmit={handleSubmitChecksheet}
-        extraActions={
-          perms.canFillAndSubmit &&
-          persistedRecord &&
-          currentStatus !== 'Draft' ? (
-            <button
-              type="button"
-              onClick={() => setSearchParams({ id: machineId, new: '1' })}
-              className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <span>New Checksheet</span>
-            </button>
-          ) : null
-        }
+        onSubmit={canTechnicianSubmitToApi ? handleSubmitChecksheet : undefined}
       />
+
+      {/* Informational Banner when Checksheet is Closed */}
+      {isClosedForTechnician && (
+        <div className="bg-[#eef4ff] rounded-2xl border border-[#c7d9ff] px-4 py-3 text-xs font-semibold text-[#1e3a8a] flex items-center justify-between gap-2 print:hidden">
+          <span>{closedForTechnicianMessage}</span>
+        </div>
+      )}
 
       {/* Review / Approval Summary Strip (shown only when reviewed/approved or read-only warning) */}
       {((perms.canFillAndSubmit && !isAssignedToCurrentTechnician && activeScheduleMeta) ||
         currentSheet.reviewedBy ||
         currentSheet.approvedBy) && (
-        <div className="bg-[#f8fafc] rounded-2xl border border-[#edf1f7] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#475569] font-semibold print:hidden">
-          <div className="flex flex-wrap items-center gap-4">
-            {currentSheet.reviewedBy && (
-              <span>
-                Engineer Review:{' '}
-                <strong className="text-[#0f172a]">
-                  {currentSheet.reviewedBy}
-                </strong>
-                {currentSheet.reviewedAt ? ` (${currentSheet.reviewedAt})` : ''}
-              </span>
-            )}
-            {currentSheet.approvedBy && (
-              <span>
-                Admin Approval:{' '}
-                <strong className="text-[#0f172a]">
-                  {currentSheet.approvedBy}
-                </strong>
-                {currentSheet.approvedAt ? ` (${currentSheet.approvedAt})` : ''}
-              </span>
-            )}
+          <div className="bg-[#f8fafc] rounded-2xl border border-[#edf1f7] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#475569] font-semibold print:hidden">
+            <div className="flex flex-wrap items-center gap-4">
+              {currentSheet.reviewedBy && (
+                <span>
+                  Engineer Review:{' '}
+                  <strong className="text-[#0f172a]">
+                    {currentSheet.reviewedBy}
+                  </strong>
+                  {currentSheet.reviewedAt ? ` (${currentSheet.reviewedAt})` : ''}
+                </span>
+              )}
+              {currentSheet.approvedBy && (
+                <span>
+                  Admin Approval:{' '}
+                  <strong className="text-[#0f172a]">
+                    {currentSheet.approvedBy}
+                  </strong>
+                  {currentSheet.approvedAt ? ` (${currentSheet.approvedAt})` : ''}
+                </span>
+              )}
+            </div>
+            {perms.canFillAndSubmit &&
+              !isAssignedToCurrentTechnician &&
+              activeScheduleMeta && (
+                <span className="text-[11px] font-bold text-[#b91c1c]">
+                  Read-only: assigned to {activeScheduleMeta.technicianName}
+                </span>
+              )}
           </div>
-          {perms.canFillAndSubmit &&
-            !isAssignedToCurrentTechnician &&
-            activeScheduleMeta && (
-              <span className="text-[11px] font-bold text-[#b91c1c]">
-                Read-only: assigned to {activeScheduleMeta.technicianName}
-              </span>
-            )}
-        </div>
-      )}
+        )}
 
       {(currentStatus === 'Rework Required' || isRejectedStatus) && (
         <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-xs text-[#991b1b] space-y-1 print:hidden">
@@ -989,9 +1137,9 @@ const DailyChecksheet = () => {
             {currentSheet.rejectionReason ||
               (currentStatus === 'Rejected by Admin'
                 ? currentSheet.adminRemarks ||
-                  'Please review, re-fill the checksheet, and re-submit.'
+                'Please review, re-fill the checksheet, and re-submit.'
                 : currentSheet.engineerRemarks ||
-                  'Please review, re-fill the checksheet, and re-submit.')}
+                'Please review, re-fill the checksheet, and re-submit.')}
           </p>
         </div>
       )}
@@ -1189,21 +1337,13 @@ const DailyChecksheet = () => {
 
           {/* Table 2: Daily / Weekly / Monthly Check Grid (Days 1 - 31) */}
           <table className="w-full table-auto border-collapse border-x border-b border-[#1e293b] text-[10.5px]">
-            <colgroup>
-              <col className="w-9" />
-              <col className="w-60" />
-              <col className="w-8" />
-              {CHECKSHEET_DAYS.map((day) => (
-                <col key={day} className="w-7" />
-              ))}
-            </colgroup>
             <thead>
               <tr className="bg-white text-center font-bold text-[#000000]">
-                <th className="border border-[#1e293b] px-1 py-1" />
-                <th className="border border-[#1e293b] px-2 py-1">
+                <th className="w-9 border border-[#1e293b] px-1 py-1" />
+                <th className="min-w-[220px] border border-[#1e293b] px-2 py-1">
                   Check points (what)
                 </th>
-                <th className="border border-[#1e293b] px-1 py-1">F</th>
+                <th className="w-8 border border-[#1e293b] px-1 py-1">F</th>
                 {CHECKSHEET_DAYS.map((day) => {
                   const isActiveDayHeader = Number(day) === activeTargetDay;
                   return (
@@ -1214,11 +1354,10 @@ const DailyChecksheet = () => {
                           ? `Active checksheet date: ${activeTargetDate.isoDate}`
                           : `Locked date column (only Day ${activeTargetDay} is active)`
                       }
-                      className={`border border-[#1e293b] px-0.5 py-1 tabular-nums ${
-                        isActiveDayHeader
-                          ? 'bg-[#eef4ff] text-[#0c1bd6] font-extrabold'
-                          : 'bg-[#f8fafc] text-[#64748b]'
-                      }`}
+                      className={`min-w-[28px] border border-[#1e293b] px-1 py-1 tabular-nums whitespace-nowrap ${isActiveDayHeader
+                        ? 'bg-[#eef4ff] text-[#0c1bd6] font-extrabold'
+                        : 'bg-[#f8fafc] text-[#64748b]'
+                        }`}
                     >
                       {day}
                     </th>
@@ -1275,24 +1414,28 @@ const DailyChecksheet = () => {
                           if (isDataValueRow) {
                             const dataVal =
                               (currentSheet.dataValues || {})[
-                                `${item.sNo}-${day}`
+                              `${item.sNo}-${day}`
                               ] || '';
+                            const charWidth = Math.max(
+                              3,
+                              String(dataVal || '').length + 2
+                            );
                             return (
                               <td
                                 key={day}
-                                className={`border border-[#1e293b] p-0 text-center align-middle ${
-                                  !isDayAllowed
-                                    ? 'bg-[#f1f5f9]'
-                                    : dataVal
-                                      ? 'bg-[#f8fbff]'
-                                      : 'bg-white'
-                                }`}
+                                className={`border border-[#1e293b] p-0 text-center align-middle whitespace-nowrap min-w-fit ${!isDayAllowed
+                                  ? 'bg-[#f1f5f9]'
+                                  : dataVal
+                                    ? 'bg-[#f8fbff]'
+                                    : 'bg-white'
+                                  }`}
                               >
                                 <input
                                   type="text"
                                   disabled={!isDayAllowed || !isTechnicianEditable}
                                   readOnly={!isCellEditable}
-                                  size={Math.max(3, String(dataVal || '').length + 1)}
+                                  size={charWidth}
+                                  style={{ width: `${charWidth}ch` }}
                                   value={dataVal}
                                   onChange={(e) =>
                                     handleDataValueChange(
@@ -1306,13 +1449,12 @@ const DailyChecksheet = () => {
                                     !isDayAllowed
                                       ? lockedTitle
                                       : dataVal ||
-                                        `Enter reading for item ${item.sNo}, day ${day}`
+                                      `Enter reading for item ${item.sNo}, day ${day}`
                                   }
-                                  className={`min-w-[28px] w-full h-7 px-1 bg-transparent text-center text-[9.5px] font-semibold focus:outline-none ${
-                                    !isDayAllowed
-                                      ? 'text-[#64748b] cursor-not-allowed'
-                                      : 'text-[#0f172a] focus:bg-[#eef4ff]'
-                                  }`}
+                                  className={`min-w-[28px] h-7 px-1 bg-transparent text-center text-[9.5px] font-semibold focus:outline-none ${!isDayAllowed
+                                    ? 'text-[#64748b] cursor-not-allowed'
+                                    : 'text-[#0f172a] focus:bg-[#eef4ff]'
+                                    }`}
                                 />
                               </td>
                             );
@@ -1327,14 +1469,12 @@ const DailyChecksheet = () => {
                               }
                               aria-disabled={!isCellEditable}
                               title={!isDayAllowed ? lockedTitle : undefined}
-                              className={`border border-[#1e293b] text-center align-middle transition-colors ${
-                                !isDayAllowed
-                                  ? 'bg-[#f1f5f9] text-[#64748b] cursor-not-allowed'
-                                  : isCellEditable
-                                    ? 'cursor-pointer'
-                                    : ''
-                              } ${
-                                !isDayAllowed
+                              className={`border border-[#1e293b] text-center align-middle transition-colors ${!isDayAllowed
+                                ? 'bg-[#f1f5f9] text-[#64748b] cursor-not-allowed'
+                                : isCellEditable
+                                  ? 'cursor-pointer'
+                                  : ''
+                                } ${!isDayAllowed
                                   ? ''
                                   : mark === 'OK'
                                     ? 'bg-[#f0fdf4]'
@@ -1345,7 +1485,7 @@ const DailyChecksheet = () => {
                                         : isCellEditable
                                           ? 'hover:bg-[#eef4ff]'
                                           : ''
-                              }`}
+                                }`}
                             >
                               {renderMarkSymbol(mark)}
                             </td>
@@ -1357,7 +1497,7 @@ const DailyChecksheet = () => {
                 )
               )}
 
-              {/* Performed by (initial)- Row (Grey Shaded — Character-by-Character Boxes) */}
+              {/* Performed by (initial)- Row (Per-Date-Column Technician Initials) */}
               <tr className="bg-[#bfbfbf]">
                 <td className="border border-[#1e293b] px-1 py-2" />
                 <td
@@ -1366,24 +1506,39 @@ const DailyChecksheet = () => {
                 >
                   Performed by (initial)-
                 </td>
-                {CHECKSHEET_DAYS.map((day, idx) => {
-                  const char = performedByCharBoxes[idx] || '';
+                {CHECKSHEET_DAYS.map((day) => {
+                  const isActiveDay = Number(day) === activeTargetDay;
+                  const storedInitial =
+                    currentSheet.performedBy?.[day] ||
+                    currentSheet.performedBy?.[String(day)] ||
+                    '';
+                  const displayInitial =
+                    storedInitial ||
+                    (isActiveDay && isTechnicianEditable
+                      ? loggedInInitials
+                      : isActiveDay && currentStatus !== 'Draft' && legacyPerformedByName
+                        ? getInitials(legacyPerformedByName)
+                        : '');
                   return (
                     <td
                       key={day}
-                      title={performedByDisplayName || 'Pending Technician'}
-                      aria-label={`Performed by box ${day}`}
+                      title={
+                        displayInitial
+                          ? `Day ${day} Performed By: ${displayInitial}`
+                          : `Day ${day} Performed By`
+                      }
+                      aria-label={`Performed by day ${day}`}
                       className="border border-[#1e293b] p-0 text-center align-middle w-7 h-7"
                     >
-                      <div className="w-full h-7 flex items-center justify-center text-[11px] font-extrabold text-[#0f172a] uppercase select-none">
-                        {char}
+                      <div className="w-full h-7 flex items-center justify-center text-[10.5px] font-extrabold text-[#0f172a] uppercase select-none whitespace-nowrap px-0.5">
+                        {displayInitial}
                       </div>
                     </td>
                   );
                 })}
               </tr>
 
-              {/* Verified by (initial)- Row (Character-by-Character Boxes) */}
+              {/* Verified by (initial)- Row (Per-Date-Column Engineer Initials) */}
               <tr className="bg-white">
                 <td className="border border-[#1e293b] px-1 py-2" />
                 <td
@@ -1392,19 +1547,32 @@ const DailyChecksheet = () => {
                 >
                   Verified by (initial)-
                 </td>
-                {CHECKSHEET_DAYS.map((day, idx) => {
-                  const char = verifiedByCharBoxes[idx] || '';
+                {CHECKSHEET_DAYS.map((day) => {
+                  const isActiveDay = Number(day) === activeTargetDay;
+                  const storedInitial =
+                    currentSheet.verifiedBy?.[day] ||
+                    currentSheet.verifiedBy?.[String(day)] ||
+                    '';
+                  const displayInitial =
+                    storedInitial ||
+                    (isActiveDay && canPerformEngineerReview
+                      ? loggedInInitials
+                      : isActiveDay && legacyVerifiedByName
+                        ? getInitials(legacyVerifiedByName)
+                        : '');
                   return (
                     <td
                       key={day}
                       title={
-                        verifiedByDisplayName || 'Pending Engineer Verification'
+                        displayInitial
+                          ? `Day ${day} Verified By: ${displayInitial}`
+                          : `Day ${day} Verified By`
                       }
-                      aria-label={`Verified by box ${day}`}
+                      aria-label={`Verified by day ${day}`}
                       className="border border-[#1e293b] p-0 text-center align-middle w-7 h-7"
                     >
-                      <div className="w-full h-7 flex items-center justify-center text-[11px] font-extrabold text-[#0f172a] uppercase select-none">
-                        {char}
+                      <div className="w-full h-7 flex items-center justify-center text-[10.5px] font-extrabold text-[#0f172a] uppercase select-none whitespace-nowrap px-0.5">
+                        {displayInitial}
                       </div>
                     </td>
                   );
@@ -1471,11 +1639,11 @@ const DailyChecksheet = () => {
                 const rightDate = currentSheet.observations[`${rightNum}-date`] || '';
                 const rightCpNo = currentSheet.observations[`${rightNum}-cpNo`] || '';
                 const rightObs = currentSheet.observations[`${rightNum}-obs`] || '';
-                const obsCenterInputClass = isTechnicianRole
-                  ? 'min-w-[56px] w-full h-7 px-1.5 bg-[#f8fafc] text-[#94a3b8] text-center text-[10.5px] cursor-not-allowed'
+                const obsCenterInputClass = isObservationsDisabled
+                  ? 'min-w-[56px] w-full h-7 px-1.5 bg-[#f8fafc] text-[#334155] text-center text-[10.5px] font-medium cursor-not-allowed'
                   : 'min-w-[56px] w-full h-7 px-1.5 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#eef4ff]';
-                const obsTextInputClass = isTechnicianRole
-                  ? 'min-w-[180px] w-full h-7 px-2 bg-[#f8fafc] text-[#94a3b8] text-[10.5px] cursor-not-allowed'
+                const obsTextInputClass = isObservationsDisabled
+                  ? 'min-w-[180px] w-full h-7 px-2 bg-[#f8fafc] text-[#334155] text-[10.5px] font-medium cursor-not-allowed'
                   : 'min-w-[180px] w-full h-7 px-2 bg-transparent text-[10.5px] focus:outline-none focus:bg-[#eef4ff]';
                 return (
                   <tr key={leftNum} className="bg-white">
@@ -1485,7 +1653,7 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <IconOnlyDateCell
                         value={leftDate}
-                        disabled={isTechnicianRole}
+                        disabled={isObservationsDisabled}
                         readOnly={!canEditObservations}
                         onChange={(val) =>
                           handleObservationChange(leftNum, 'date', val)
@@ -1497,7 +1665,7 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
-                        disabled={isTechnicianRole}
+                        disabled={isObservationsDisabled}
                         readOnly={!canEditObservations}
                         size={Math.max(6, leftCpNo.length + 2)}
                         value={leftCpNo}
@@ -1511,7 +1679,7 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
-                        disabled={isTechnicianRole}
+                        disabled={isObservationsDisabled}
                         readOnly={!canEditObservations}
                         size={Math.max(22, leftObs.length + 2)}
                         value={leftObs}
@@ -1531,7 +1699,7 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <IconOnlyDateCell
                         value={rightDate}
-                        disabled={isTechnicianRole}
+                        disabled={isObservationsDisabled}
                         readOnly={!canEditObservations}
                         onChange={(val) =>
                           handleObservationChange(rightNum, 'date', val)
@@ -1542,7 +1710,7 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
-                        disabled={isTechnicianRole}
+                        disabled={isObservationsDisabled}
                         readOnly={!canEditObservations}
                         size={Math.max(6, rightCpNo.length + 2)}
                         value={rightCpNo}
@@ -1556,7 +1724,7 @@ const DailyChecksheet = () => {
                     <td className="border border-[#1e293b] p-0 whitespace-nowrap">
                       <input
                         type="text"
-                        disabled={isTechnicianRole}
+                        disabled={isObservationsDisabled}
                         readOnly={!canEditObservations}
                         size={Math.max(22, rightObs.length + 2)}
                         value={rightObs}
@@ -1674,15 +1842,15 @@ const DailyChecksheet = () => {
                         className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                       />
                     </td>
-                    <td colSpan={3} className="border border-[#1e293b] p-0">
-                      <input
-                        type="text"
+                    <td colSpan={3} className="border border-[#1e293b] p-0 whitespace-nowrap">
+                      <IconOnlyDateCell
                         value={rev.revisionDate}
-                        onChange={(e) =>
-                          handleRevisionChange(idx, 'revisionDate', e.target.value)
+                        disabled={!isAdminRole}
+                        readOnly={!isAdminRole}
+                        onChange={(val) =>
+                          handleRevisionChange(idx, 'revisionDate', val)
                         }
-                        aria-label={`Revision row ${idx + 1} Revision Date`}
-                        className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                        ariaLabel={`Revision row ${idx + 1} Revision Date`}
                       />
                     </td>
                     {Array.from({ length: 18 }, (_, i) => (
@@ -1748,15 +1916,15 @@ const DailyChecksheet = () => {
                       className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
                     />
                   </td>
-                  <td colSpan={3} className="border border-[#1e293b] p-0">
-                    <input
-                      type="text"
+                  <td colSpan={3} className="border border-[#1e293b] p-0 whitespace-nowrap">
+                    <IconOnlyDateCell
                       value={currentSheet.revisions[4]?.revisionDate || ''}
-                      onChange={(e) =>
-                        handleRevisionChange(4, 'revisionDate', e.target.value)
+                      disabled={!isAdminRole}
+                      readOnly={!isAdminRole}
+                      onChange={(val) =>
+                        handleRevisionChange(4, 'revisionDate', val)
                       }
-                      aria-label="Revision row 5 Revision Date"
-                      className="w-full h-5 px-1 bg-transparent text-center text-[10.5px] focus:outline-none focus:bg-[#f8fafc]"
+                      ariaLabel="Revision row 5 Revision Date"
                     />
                   </td>
                   {Array.from({ length: 18 }, (_, i) => (

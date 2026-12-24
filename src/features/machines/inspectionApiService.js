@@ -116,7 +116,18 @@ export const normalizeInspectionCheckpoint = (raw) => {
 };
 
 const OBS_ROWS_MARKER = '\n__OBS_ROWS__:';
+const VERIFIED_BY_MARKER = '\n__VERIFIED_BY__:';
 const ADMIN_META_MARKER = '\n__ADMIN_META__:';
+
+export const getInitials = (name) => {
+  const cleaned = String(name || '').trim();
+  if (!cleaned) return '';
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+};
 
 const parseJsonIfString = (val) => {
   if (typeof val !== 'string') return val;
@@ -130,17 +141,34 @@ const parseJsonIfString = (val) => {
 };
 
 export const extractEngineerRemarksAndEmbeddedObs = (rawRemarks) => {
-  const text = String(rawRemarks || '');
-  const markerIdx = text.indexOf('__OBS_ROWS__:');
-  if (markerIdx === -1) {
-    return { cleanRemarks: text, embeddedRows: [] };
+  let working = String(rawRemarks || '');
+  let embeddedVerifiedBy = {};
+  let embeddedRows = [];
+
+  const verIdx = working.indexOf('__VERIFIED_BY__:');
+  if (verIdx !== -1) {
+    const verJsonPart = working.slice(verIdx + '__VERIFIED_BY__:'.length).trim();
+    const parsedVer = parseJsonIfString(verJsonPart);
+    if (parsedVer && typeof parsedVer === 'object' && !Array.isArray(parsedVer)) {
+      embeddedVerifiedBy = parsedVer;
+    }
+    working = working.slice(0, verIdx).trim();
   }
-  const cleanRemarks = text.slice(0, markerIdx).trim();
-  const jsonPart = text.slice(markerIdx + '__OBS_ROWS__:'.length).trim();
-  const parsed = parseJsonIfString(jsonPart);
+
+  const obsIdx = working.indexOf('__OBS_ROWS__:');
+  if (obsIdx !== -1) {
+    const obsJsonPart = working.slice(obsIdx + '__OBS_ROWS__:'.length).trim();
+    const parsedObs = parseJsonIfString(obsJsonPart);
+    if (Array.isArray(parsedObs)) {
+      embeddedRows = parsedObs;
+    }
+    working = working.slice(0, obsIdx).trim();
+  }
+
   return {
-    cleanRemarks,
-    embeddedRows: Array.isArray(parsed) ? parsed : [],
+    cleanRemarks: working.trim(),
+    embeddedRows,
+    embeddedVerifiedBy,
   };
 };
 
@@ -184,12 +212,25 @@ export const serializeFlatObservationsToRows = (obsMap = {}) => {
 
 export const encodeEngineerRemarksWithObservations = (
   engineerRemarks,
-  obsMap
+  obsMap,
+  verifiedByMap = null
 ) => {
-  const clean = String(engineerRemarks || '').trim();
+  let result = String(engineerRemarks || '').trim();
   const rows = serializeFlatObservationsToRows(obsMap);
-  if (rows.length === 0) return clean || null;
-  return `${clean}${OBS_ROWS_MARKER}${JSON.stringify(rows)}`;
+  if (rows.length > 0) {
+    result = `${result}${OBS_ROWS_MARKER}${JSON.stringify(rows)}`;
+  }
+  const cleanVerified = {};
+  if (verifiedByMap && typeof verifiedByMap === 'object') {
+    Object.entries(verifiedByMap).forEach(([dayKey, val]) => {
+      const cleaned = String(val || '').trim().toUpperCase();
+      if (cleaned) cleanVerified[String(dayKey)] = cleaned;
+    });
+  }
+  if (Object.keys(cleanVerified).length > 0) {
+    result = `${result}${VERIFIED_BY_MARKER}${JSON.stringify(cleanVerified)}`;
+  }
+  return result || null;
 };
 
 export const serializeRevisionHistoryRows = (revisions = []) => {
@@ -358,6 +399,7 @@ export const normalizeInspectionRecord = (raw) => {
   const marks = {};
   const performedBy = {};
   const verifiedBy = {};
+  const dayStatuses = {};
   let dataValues = {};
 
   let rawEntriesData = raw.entries_data;
@@ -376,12 +418,47 @@ export const normalizeInspectionRecord = (raw) => {
     if (rawEntriesData.performedBy && typeof rawEntriesData.performedBy === 'object') {
       Object.assign(performedBy, rawEntriesData.performedBy);
     }
+    if (
+      rawEntriesData.performed_by_initials &&
+      typeof rawEntriesData.performed_by_initials === 'object'
+    ) {
+      Object.assign(performedBy, rawEntriesData.performed_by_initials);
+    }
     if (rawEntriesData.verifiedBy && typeof rawEntriesData.verifiedBy === 'object') {
       Object.assign(verifiedBy, rawEntriesData.verifiedBy);
+    }
+    if (
+      rawEntriesData.verified_by_initials &&
+      typeof rawEntriesData.verified_by_initials === 'object'
+    ) {
+      Object.assign(verifiedBy, rawEntriesData.verified_by_initials);
     }
     if (rawEntriesData.dataValues && typeof rawEntriesData.dataValues === 'object') {
       dataValues = { ...rawEntriesData.dataValues };
     }
+    const rawDayStatuses =
+      rawEntriesData.dayStatuses || rawEntriesData.day_statuses || raw.day_statuses;
+    if (rawDayStatuses && typeof rawDayStatuses === 'object' && !Array.isArray(rawDayStatuses)) {
+      Object.entries(rawDayStatuses).forEach(([dayKey, stVal]) => {
+        const cleanDay = String(dayKey).trim();
+        const cleanSt = String(stVal || '').trim().toUpperCase();
+        if (cleanDay && cleanSt) {
+          dayStatuses[cleanDay] = cleanSt;
+        }
+      });
+    }
+  }
+  if (
+    raw.performed_by_initials &&
+    typeof raw.performed_by_initials === 'object'
+  ) {
+    Object.assign(performedBy, raw.performed_by_initials);
+  }
+  if (
+    raw.verified_by_initials &&
+    typeof raw.verified_by_initials === 'object'
+  ) {
+    Object.assign(verifiedBy, raw.verified_by_initials);
   }
 
   const entries = Array.isArray(raw.daily_entries)
@@ -416,8 +493,14 @@ export const normalizeInspectionRecord = (raw) => {
   }
 
   const observations = {};
-  const { cleanRemarks: cleanEngineerRemarks, embeddedRows } =
-    extractEngineerRemarksAndEmbeddedObs(raw.engineer_remarks);
+  const {
+    cleanRemarks: cleanEngineerRemarks,
+    embeddedRows,
+    embeddedVerifiedBy,
+  } = extractEngineerRemarksAndEmbeddedObs(raw.engineer_remarks);
+  if (embeddedVerifiedBy && typeof embeddedVerifiedBy === 'object') {
+    Object.assign(verifiedBy, embeddedVerifiedBy);
+  }
   const {
     cleanRemarks: cleanAdminRemarks,
     embeddedObsRows: adminEmbeddedObsRows,
@@ -527,6 +610,7 @@ export const normalizeInspectionRecord = (raw) => {
     dataValues,
     performedBy,
     verifiedBy,
+    dayStatuses,
     observations,
     revisions,
     preparedBy: raw.prepared_by || '',
@@ -583,16 +667,32 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
     sheet?.scheduledDueDate ||
     sheet?.inspectionDate ||
     null;
+  const activeDayVal =
+    sheet?.activeDay != null && Number.isFinite(Number(sheet.activeDay))
+      ? Number(sheet.activeDay)
+      : null;
+  const existingDayStatuses =
+    sheet?.dayStatuses && typeof sheet.dayStatuses === 'object'
+      ? sheet.dayStatuses
+      : null;
 
   return {
     prepared_by: sheet?.preparedBy || actorName || null,
     technician_remarks: sheet?.technicianRemarks || null,
+    performed_by_initials: performedBy,
+    verified_by_initials: verifiedBy,
     entries_data: {
       ...(preservedStartDate ? { startDate: preservedStartDate } : {}),
+      ...(activeDayVal != null ? { activeDay: activeDayVal } : {}),
+      ...(existingDayStatuses && Object.keys(existingDayStatuses).length > 0
+        ? { dayStatuses: existingDayStatuses }
+        : {}),
       marks,
       dataValues,
       performedBy,
+      performed_by_initials: performedBy,
       verifiedBy,
+      verified_by_initials: verifiedBy,
       daily_entries,
     },
     observations_data: observations,

@@ -99,6 +99,8 @@ const toPmHistory = (checklists) =>
         submissionDate: c.submissionDate,
         checklistResult: hasFail ? 'Fail' : 'Pass',
         pmStatus: c.status,
+        rawStatus: c.rawStatus || '',
+        rejectedByRole: c.rejectedByRole || '',
         technicianRemarks: c.finalRemarks,
         reviewedBy: c.reviewedBy || '',
         reviewedAt: c.reviewedAt || '',
@@ -417,9 +419,9 @@ export const MaintenanceProvider = ({ children }) => {
           engineer_remarks: encodedRemarks,
           ...(serializedRevs.length > 0
             ? {
-                revision_details: serializedRevs,
-                revision_history: serializedRevs,
-              }
+              revision_details: serializedRevs,
+              revision_history: serializedRevs,
+            }
             : {}),
         };
         if (String(model || '').trim()) {
@@ -462,9 +464,9 @@ export const MaintenanceProvider = ({ children }) => {
         admin_remarks: encodedAdminRemarks || baseRemarks,
         ...(serializedRevs.length > 0
           ? {
-              revision_details: serializedRevs,
-              revision_history: serializedRevs,
-            }
+            revision_details: serializedRevs,
+            revision_history: serializedRevs,
+          }
           : {}),
       };
       try {
@@ -519,18 +521,18 @@ export const MaintenanceProvider = ({ children }) => {
         remarks: encodedRemarks || trimmedRemarks,
         ...(isAdminReject
           ? {
-              admin_remarks: encodedRemarks || trimmedRemarks,
-              verified_by: rejectedByName || null,
-            }
+            admin_remarks: encodedRemarks || trimmedRemarks,
+            verified_by: rejectedByName || null,
+          }
           : {
-              engineer_remarks: encodedRemarks || trimmedRemarks,
-              verified_by: rejectedByName || null,
-            }),
+            engineer_remarks: encodedRemarks || trimmedRemarks,
+            verified_by: rejectedByName || null,
+          }),
         ...(serializedRevs.length > 0
           ? {
-              revision_details: serializedRevs,
-              revision_history: serializedRevs,
-            }
+            revision_details: serializedRevs,
+            revision_history: serializedRevs,
+          }
           : {}),
       };
       try {

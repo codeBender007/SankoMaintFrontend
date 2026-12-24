@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Eye,
   RotateCcw,
   ShieldCheck,
+  ClipboardCheck,
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
@@ -80,11 +81,68 @@ const HISTORY_STATUS_VARIANTS = {
   Closed: 'green',
 };
 
+const isPendingEngineerCheck = (rec) => {
+  const raw = String(rec?.rawStatus || '').trim().toUpperCase();
+  const status = String(rec?.pmStatus || '').trim().toLowerCase();
+  const rejectedByRole = String(rec?.rejectedByRole || '').trim().toLowerCase();
+  if (raw === 'PENDING_ENGINEER_REVIEW') return true;
+  if (
+    raw === 'PENDING_ADMIN_APPROVAL' ||
+    raw === 'PENDING_ADMIN_REVIEW' ||
+    raw === 'FAILED_PENDING_ADMIN' ||
+    raw === 'APPROVED' ||
+    raw === 'CLOSED' ||
+    raw === 'COMPLETED' ||
+    raw === 'REJECTED'
+  ) {
+    return false;
+  }
+  return (
+    status === 'submitted for engineer review' ||
+    (status === 'submitted' && rejectedByRole !== 'admin')
+  );
+};
+
+const isPendingAdminApproval = (rec) => {
+  const raw = String(rec?.rawStatus || '').trim().toUpperCase();
+  const status = String(rec?.pmStatus || '').trim().toLowerCase();
+  const rejectedByRole = String(rec?.rejectedByRole || '').trim().toLowerCase();
+  if (
+    raw === 'PENDING_ADMIN_APPROVAL' ||
+    raw === 'PENDING_ADMIN_REVIEW' ||
+    raw === 'FAILED_PENDING_ADMIN'
+  ) {
+    return true;
+  }
+  if (
+    raw === 'PENDING_ENGINEER_REVIEW' ||
+    raw === 'APPROVED' ||
+    raw === 'CLOSED' ||
+    raw === 'COMPLETED' ||
+    raw === 'REJECTED'
+  ) {
+    return false;
+  }
+  return (
+    status === 'engineer approved' ||
+    status === 'pending admin approval' ||
+    status === 'failed / pending admin review' ||
+    (status === 'submitted' && rejectedByRole === 'admin')
+  );
+};
+
 const PMHistory = () => {
   const navigate = useNavigate();
-  const { pmHistory = [] } = useMaintenance();
-  const { machineChecksheets = [] } = useMachines();
+  const { pmHistory = [], refreshPmChecklists } = useMaintenance();
+  const { machineChecksheets = [], refreshInspections } = useMachines();
   const { activeRole: globalRole, user } = useAuth();
+
+  // Re-fetch live PM and Daily/Weekly/Monthly checksheets on mount so returning
+  // from checksheet review/approval reflects updated statuses immediately.
+  useEffect(() => {
+    refreshPmChecklists?.();
+    refreshInspections?.();
+  }, [refreshPmChecklists, refreshInspections]);
 
   // Merge submitted/reviewed/closed Daily/Weekly/Monthly checksheets (/api/inspections)
   // with Quarterly/Half-Yearly/Yearly PM history (/api/pm) into one unified PM History list
@@ -123,6 +181,8 @@ const PMHistory = () => {
           submissionDate: rec.submissionDate || rec.submittedAt || '',
           checklistResult: hasNg ? 'Fail' : 'Pass',
           pmStatus: rec.status || 'Closed',
+          rawStatus: rec.rawStatus || '',
+          rejectedByRole: rec.rejectedByRole || '',
           technicianRemarks: rec.technicianRemarks || rec.remarks || '',
           reviewedBy: rec.reviewedBy || '',
           reviewedAt: rec.reviewedAt || '',
@@ -252,6 +312,27 @@ const PMHistory = () => {
     setResultFilter('All Results');
     setStatusFilter('All Status');
     setSearchQuery('');
+  };
+
+  const handleOpenChecksheet = (rec) => {
+    if (rec.source === 'inspection') {
+      const raw = rec._inspectionRecord || {};
+      const params = new URLSearchParams();
+      params.set('id', rec.machineId || '');
+      if (raw.recordId) params.set('recordId', raw.recordId);
+      if (raw.scheduleId) params.set('scheduleId', raw.scheduleId);
+      if (raw.taskId) params.set('taskId', raw.taskId);
+      if (rec.pmType) params.set('frequency', rec.pmType);
+      if (rec.scheduledDate) params.set('dueDate', rec.scheduledDate);
+      params.set('from', 'history');
+      navigate(`/machines/checksheet?${params.toString()}`);
+      return;
+    }
+    navigate(
+      `/machines/pm-checksheet?pmId=${encodeURIComponent(
+        rec.pmId
+      )}&from=history`
+    );
   };
 
   return (
@@ -449,36 +530,34 @@ const PMHistory = () => {
                     />
                   </td>
                   <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (rec.source === 'inspection') {
-                          const raw = rec._inspectionRecord || {};
-                          const params = new URLSearchParams();
-                          params.set('id', rec.machineId || '');
-                          if (raw.recordId) params.set('recordId', raw.recordId);
-                          if (raw.scheduleId) {
-                            params.set('scheduleId', raw.scheduleId);
-                          }
-                          if (rec.pmType) params.set('frequency', rec.pmType);
-                          if (rec.scheduledDate) {
-                            params.set('dueDate', rec.scheduledDate);
-                          }
-                          params.set('from', 'history');
-                          navigate(`/machines/checksheet?${params.toString()}`);
-                          return;
-                        }
-                        navigate(
-                          `/machines/pm-checksheet?pmId=${encodeURIComponent(
-                            rec.pmId
-                          )}&from=history`
-                        );
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>View Checksheet</span>
-                    </button>
+                    {activeRole === 'Engineer' && isPendingEngineerCheck(rec) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenChecksheet(rec)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                        <span>Check Checksheet</span>
+                      </button>
+                    ) : activeRole === 'Admin' && isPendingAdminApproval(rec) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenChecksheet(rec)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Approve Checksheet</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenChecksheet(rec)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View Checksheet</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
