@@ -485,9 +485,9 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     items,
     ...(serializedRevisions.length > 0
       ? {
-          revision_details: serializedRevisions,
-          revision_history: serializedRevisions,
-        }
+        revision_details: serializedRevisions,
+        revision_history: serializedRevisions,
+      }
       : {}),
   };
 };
@@ -538,10 +538,10 @@ export const normalizePmRecord = (raw) => {
 
   const directApiRevs = normalizePmRevisionList(
     raw.revision_details ||
-      raw.revision_history ||
-      raw.revisions ||
-      raw.revision_rows ||
-      []
+    raw.revision_history ||
+    raw.revisions ||
+    raw.revision_rows ||
+    []
   );
   const resolvedRevisionDetails =
     normalizePmRevisionList(adminRevs).length > 0

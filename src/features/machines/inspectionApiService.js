@@ -179,24 +179,24 @@ export const serializeFlatObservationsToRows = (obsMap = {}) => {
     const nested = obsMap[rowNum] || obsMap[String(rowNum)];
     const dateVal = String(
       obsMap[`${rowNum}-date`] ??
-        nested?.obs_date ??
-        nested?.date ??
-        nested?.entry_date ??
-        ''
+      nested?.obs_date ??
+      nested?.date ??
+      nested?.entry_date ??
+      ''
     ).trim();
     const cpNoVal = String(
       obsMap[`${rowNum}-cpNo`] ??
-        nested?.cp_no ??
-        nested?.cpNo ??
-        ''
+      nested?.cp_no ??
+      nested?.cpNo ??
+      ''
     ).trim();
     const obsVal = String(
       obsMap[`${rowNum}-obs`] ??
-        nested?.observation_and_action ??
-        nested?.observation_and_actions ??
-        nested?.observation ??
-        nested?.action ??
-        ''
+      nested?.observation_and_action ??
+      nested?.observation_and_actions ??
+      nested?.observation ??
+      nested?.action ??
+      ''
     ).trim();
 
     if (!dateVal && !cpNoVal && !obsVal) continue;
@@ -338,10 +338,10 @@ const hydrateObservationsSourceIntoFlatMap = (source, targetMap) => {
       const cpNoVal = String(item.cp_no ?? item.cpNo ?? '').trim();
       const obsVal = String(
         item.observation_and_action ??
-          item.observation_and_actions ??
-          item.observation ??
-          item.action ??
-          ''
+        item.observation_and_actions ??
+        item.observation ??
+        item.action ??
+        ''
       ).trim();
       if (dateVal) targetMap[`${rowNum}-date`] = dateVal;
       if (cpNoVal) targetMap[`${rowNum}-cpNo`] = cpNoVal;
@@ -373,10 +373,10 @@ const hydrateObservationsSourceIntoFlatMap = (source, targetMap) => {
       const cpNoVal = String(val.cp_no ?? val.cpNo ?? '').trim();
       const obsVal = String(
         val.observation_and_action ??
-          val.observation_and_actions ??
-          val.observation ??
-          val.action ??
-          ''
+        val.observation_and_actions ??
+        val.observation ??
+        val.action ??
+        ''
       ).trim();
       if (dateVal) targetMap[`${rowNum}-date`] = dateVal;
       if (cpNoVal) targetMap[`${rowNum}-cpNo`] = cpNoVal;

@@ -11,8 +11,6 @@ import { useAuth } from './AuthContext';
 import {
   inspectionApiService,
   buildInspectionFillPayload,
-  encodeEngineerRemarksWithObservations,
-  encodeAdminRemarksWithTables,
   serializeFlatObservationsToRows,
   serializeRevisionHistoryRows,
   getInitials,
@@ -561,25 +559,16 @@ export const MachineProvider = ({ children }) => {
       const actorName = actor?.fullName || actor?.name || 'Engineer';
       const initial = getInitials(actorName);
       const serializedObsRows = serializeFlatObservationsToRows(observationsMap || {});
-      const encodedRemarks = encodeEngineerRemarksWithObservations(
-        engineerRemarks,
-        observationsMap,
-        verifiedByMap
-      );
+      const cleanRemarks = String(engineerRemarks || '').trim() || null;
       const res = await inspectionApiService.reviewInspectionChecksheet(
         recordId,
         {
-          engineer_remarks: encodedRemarks,
+          engineer_remarks: cleanRemarks,
           verified_by_initial: initial || null,
           ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
             ? { verified_by_initials: verifiedByMap }
             : {}),
-          ...(serializedObsRows.length > 0
-            ? {
-                observations_data: serializedObsRows,
-                observations: serializedObsRows,
-              }
-            : {}),
+          observations_data: serializedObsRows,
         }
       );
       if (res.inspection) upsertLocalInspection(res.inspection);
@@ -609,26 +598,11 @@ export const MachineProvider = ({ children }) => {
         observationsMap || {}
       );
       const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
-      const encodedAdminRemarks = encodeAdminRemarksWithTables(
-        baseAdminRemarks,
-        observationsMap,
-        revisions
-      );
       const payload = {
         approved_by: actor?.fullName || actor?.name || 'Admin',
-        admin_remarks: encodedAdminRemarks || baseAdminRemarks,
-        ...(serializedObsRows.length > 0
-          ? {
-              observations_data: serializedObsRows,
-              observations: serializedObsRows,
-            }
-          : {}),
-        ...(serializedRevRows.length > 0
-          ? {
-              revision_history: serializedRevRows,
-              revisions: serializedRevRows,
-            }
-          : {}),
+        admin_remarks: baseAdminRemarks,
+        observations_data: serializedObsRows,
+        revisions: serializedRevRows,
       };
       let res;
       try {
@@ -679,37 +653,17 @@ export const MachineProvider = ({ children }) => {
         observationsMap || {}
       );
       const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
-      const encodedRemarks = isAdminReject
-        ? encodeAdminRemarksWithTables(
-            trimmedRemarks,
-            observationsMap,
-            revisions
-          )
-        : encodeEngineerRemarksWithObservations(
-            trimmedRemarks,
-            observationsMap
-          );
       const payload = {
-        rejection_reason: encodedRemarks || trimmedRemarks,
-        remarks: encodedRemarks || trimmedRemarks,
+        rejection_reason: trimmedRemarks,
+        remarks: trimmedRemarks,
+        observations_data: serializedObsRows,
         ...(isAdminReject
           ? {
-              admin_remarks: encodedRemarks || trimmedRemarks,
+              admin_remarks: trimmedRemarks,
               approved_by: actorName,
-            }
-          : { engineer_remarks: encodedRemarks || trimmedRemarks }),
-        ...(serializedObsRows.length > 0
-          ? {
-              observations_data: serializedObsRows,
-              observations: serializedObsRows,
-            }
-          : {}),
-        ...(isAdminReject && serializedRevRows.length > 0
-          ? {
-              revision_history: serializedRevRows,
               revisions: serializedRevRows,
             }
-          : {}),
+          : { engineer_remarks: trimmedRemarks }),
       };
       const res = await inspectionApiService.rejectInspectionChecksheet(
         recordId,
@@ -719,9 +673,9 @@ export const MachineProvider = ({ children }) => {
       const freshDetail = await inspectionApiService
         .fetchInspectionById(recordId)
         .catch(() => null);
-      if (freshDetail) upsertLocalInspection(freshDetail);
       await refreshInspections();
-      return res.inspection;
+      if (freshDetail) upsertLocalInspection(freshDetail);
+      return freshDetail || res.inspection;
     },
     [upsertLocalInspection, refreshInspections]
   );
