@@ -18,6 +18,8 @@ import {
   findDuplicatePmSchedule,
   getNextCycleDate,
 } from './pmScheduleRecurrence';
+import { getPmChecksheetRowsForFrequency } from '../machines/pmChecksheetData';
+import { getSupportedFrequenciesForAuxiliary } from '../machines/checksheetData';
 import { CHECKLIST_STATUS_VARIANTS } from './pmChecklistData';
 
 const INSPECTION_FREQUENCY_OPTIONS = ['Daily', 'Weekly', 'Monthly'];
@@ -132,7 +134,11 @@ const PMCalendar = () => {
         pmId: scheduleCode,
         machineId: String(sched.machineId ?? ''),
         machineName: sched.machineName || '',
+        mainMachine: sched.main_machine || sched.line || '',
         line: sched.line || 'Production Line',
+        subMachineId: sched.sub_machine_id ?? sched.subMachineId ?? null,
+        subMachineName: sched.sub_machine_name || sched.subMachineName || '',
+        subCategory: sched.sub_category || sched.subCategory || '',
         frequency: sched.frequency || 'Daily',
         scheduledDate:
           sched.startDate ||
@@ -234,21 +240,74 @@ const PMCalendar = () => {
     }));
   };
 
+  // Include HRTC as an auxiliary option alongside live sub-machines (MTC, Twin Loader, Hopper Dryer, Robot Arm)
+  const addPmAuxiliaryOptions = useMemo(() => {
+    const base = Array.isArray(matchingAuxiliaryMachines)
+      ? matchingAuxiliaryMachines
+      : [];
+    if (!isImmSelected || !selectedFilter2Machine) return base;
+    const hasHrtc = base.some((item) =>
+      /\bhrtc\b|hot runner/i.test(
+        `${item?.name || ''} ${item?.subCategory || ''}`
+      )
+    );
+    if (hasHrtc) return base;
+    return [
+      ...base,
+      {
+        filterKey: 'aux-virtual-hrtc',
+        name: 'HRTC',
+        subCategory: 'Hot Runner Temp Controller',
+        isVirtualHrtc: true,
+      },
+    ];
+  }, [matchingAuxiliaryMachines, isImmSelected, selectedFilter2Machine]);
+
+  const isVirtualHrtcSelected = filter3SubMachineId === 'aux-virtual-hrtc';
+
+  const selectedAddPmAuxItem = useMemo(
+    () =>
+      addPmAuxiliaryOptions.find((a) => a.filterKey === filter3SubMachineId) ||
+      null,
+    [addPmAuxiliaryOptions, filter3SubMachineId]
+  );
+
+  const allowedAddPmFrequencies = useMemo(() => {
+    if (!selectedAddPmAuxItem) return PM_FREQUENCY_OPTIONS;
+    return getSupportedFrequenciesForAuxiliary(
+      selectedAddPmAuxItem.name,
+      selectedAddPmAuxItem.subCategory,
+      selectedAddPmAuxItem.filterKey
+    );
+  }, [selectedAddPmAuxItem]);
+
   const handleCascadeFilter3Change = (nextAuxKey) => {
     setFilter3SubMachineId(nextAuxKey);
-    if (!nextAuxKey) {
+    const matchedAux = nextAuxKey
+      ? addPmAuxiliaryOptions.find((a) => a.filterKey === nextAuxKey) || null
+      : null;
+    const nextAllowedFreqs = matchedAux
+      ? getSupportedFrequenciesForAuxiliary(
+          matchedAux.name,
+          matchedAux.subCategory,
+          matchedAux.filterKey
+        )
+      : PM_FREQUENCY_OPTIONS;
+
+    if (!nextAuxKey || nextAuxKey === 'aux-virtual-hrtc') {
       setFormData((prev) => ({
         ...prev,
         machineId: selectedFilter2Machine
           ? String(selectedFilter2Machine.id)
           : filter2MachineId,
         subMachineId: null,
+        frequency: nextAllowedFreqs.includes(prev.frequency)
+          ? prev.frequency
+          : nextAllowedFreqs[0],
       }));
       return;
     }
 
-    const matchedAux =
-      matchingAuxiliaryMachines.find((a) => a.filterKey === nextAuxKey) || null;
     if (matchedAux) {
       if (matchedAux.isSubMachine) {
         setFormData((prev) => ({
@@ -257,12 +316,18 @@ const PMCalendar = () => {
             ? String(selectedFilter2Machine.id)
             : filter2MachineId,
           subMachineId: matchedAux.subMachineId ?? matchedAux.id ?? null,
+          frequency: nextAllowedFreqs.includes(prev.frequency)
+            ? prev.frequency
+            : nextAllowedFreqs[0],
         }));
       } else {
         setFormData((prev) => ({
           ...prev,
           machineId: String(matchedAux.id),
           subMachineId: null,
+          frequency: nextAllowedFreqs.includes(prev.frequency)
+            ? prev.frequency
+            : nextAllowedFreqs[0],
         }));
       }
     }
@@ -305,9 +370,9 @@ const PMCalendar = () => {
       setScheduleError('Please select Machine Name and the specific Machine.');
       return;
     }
-    if (!PM_FREQUENCY_OPTIONS.includes(formData.frequency)) {
+    if (!allowedAddPmFrequencies.includes(formData.frequency)) {
       setScheduleError(
-        'PM frequency must be Daily, Weekly, Monthly, Quarterly, Half-Yearly, or Yearly.'
+        `${formData.frequency} maintenance is not supported for ${selectedAddPmAuxItem?.name || 'this equipment'}. Available: ${allowedAddPmFrequencies.join(', ')}.`
       );
       return;
     }
@@ -340,7 +405,9 @@ const PMCalendar = () => {
 
     const duplicateCheck = findDuplicatePmSchedule(roleScopedPmTasks, {
       machineId: selectedMachine.id,
-      subMachineId: selectedMachine.subMachineId,
+      subMachineId: isVirtualHrtcSelected
+        ? 'virtual-hrtc'
+        : selectedMachine.subMachineId,
       frequency: formData.frequency,
       startDate: formData.scheduledDate,
     });
@@ -362,6 +429,8 @@ const PMCalendar = () => {
         const result = await addInspectionSchedule({
           machineId: selectedMachine.id,
           subMachineId: selectedMachine.subMachineId,
+          subMachineName: selectedAddPmAuxItem?.name || '',
+          subCategory: selectedAddPmAuxItem?.subCategory || '',
           machineName: selectedMachine.name,
           frequency: formData.frequency,
           startDate: formData.scheduledDate,
@@ -405,6 +474,20 @@ const PMCalendar = () => {
         return;
       }
 
+      const hrtcSeedItems = isVirtualHrtcSelected
+        ? getPmChecksheetRowsForFrequency(formData.frequency, {
+            areaGroup: 'hrtc',
+          }).map((r) => ({
+            s_no: String(r.no),
+            area: 'HRTC',
+            check_point: r.checkpoint,
+            procedure_text: r.procedure || null,
+            checking_method: r.method || null,
+            specification: r.specification || null,
+            frequency: r.freq || 'Q',
+          }))
+        : [];
+
       const newTask = {
         machineId: selectedMachine.id,
         subMachineId: selectedMachine.subMachineId,
@@ -422,6 +505,7 @@ const PMCalendar = () => {
         assignedTechnicianCode: '',
         status: 'Scheduled',
         notes: formData.notes.trim(),
+        ...(hrtcSeedItems.length > 0 ? { items: hrtcSeedItems } : {}),
       };
 
       const result = await addPmTask(newTask);
@@ -593,6 +677,9 @@ const PMCalendar = () => {
           'recordId',
           linkedTask.checksheetRecordId || schedule.recordId
         );
+      }
+      if (schedule.isAuxiliaryPm) {
+        params.set('aux', '1');
       }
       navigate(`/machines/checksheet?${params.toString()}`);
       return;
@@ -778,7 +865,7 @@ const PMCalendar = () => {
                   !isImmSelected ||
                   !selectedFilter2Machine ||
                   isSubLoading ||
-                  matchingAuxiliaryMachines.length === 0
+                  addPmAuxiliaryOptions.length === 0
                 }
                 className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
@@ -788,15 +875,15 @@ const PMCalendar = () => {
                   <option value="">Auxiliary Machine</option>
                 ) : isSubLoading ? (
                   <option value="">Loading auxiliary machines...</option>
-                ) : matchingAuxiliaryMachines.length === 0 ? (
+                ) : addPmAuxiliaryOptions.length === 0 ? (
                   <option value="">No matching auxiliary machines</option>
                 ) : (
                   <>
                     <option value="">
-                      Select Auxiliary Machine ({matchingAuxiliaryMachines.length}{' '}
+                      Select Auxiliary Machine ({addPmAuxiliaryOptions.length}{' '}
                       matching SR No: {getMachineSrNo(selectedFilter2Machine)})
                     </option>
-                    {matchingAuxiliaryMachines.map((item) => (
+                    {addPmAuxiliaryOptions.map((item) => (
                       <option key={item.filterKey} value={item.filterKey}>
                         {item.name}
                         {item.subCategory ? ` — ${item.subCategory}` : ''}
@@ -813,18 +900,31 @@ const PMCalendar = () => {
               PM Frequency *
             </label>
             <select
-              value={formData.frequency}
+              value={
+                allowedAddPmFrequencies.includes(formData.frequency)
+                  ? formData.frequency
+                  : allowedAddPmFrequencies[0]
+              }
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, frequency: e.target.value }))
               }
               className="w-full h-10 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
             >
-              {PM_FREQUENCY_OPTIONS.map((freq) => (
+              {allowedAddPmFrequencies.map((freq) => (
                 <option key={freq} value={freq}>
                   {freq}
                 </option>
               ))}
             </select>
+            {selectedAddPmAuxItem &&
+              allowedAddPmFrequencies.length < PM_FREQUENCY_OPTIONS.length && (
+                <p className="mt-1 text-[11px] font-semibold text-[#475569]">
+                  Available for {selectedAddPmAuxItem.name}:{' '}
+                  <span className="text-[#0c1bd6]">
+                    {allowedAddPmFrequencies.join(', ')}
+                  </span>
+                </p>
+              )}
             {formData.scheduledDate && (
               <p className="mt-1.5 text-[11px] font-semibold text-[#64748b]">
                 Next cycle projection:{' '}

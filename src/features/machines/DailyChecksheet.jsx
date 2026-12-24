@@ -391,10 +391,13 @@ const DailyChecksheet = () => {
   const [validationError, setValidationError] = useState('');
 
   const targetInspectionId = recordIdParam || scheduleIdParam || taskIdParam || '';
+  const isAuxiliaryParam = searchParams.get('aux') === '1';
   useEffect(() => {
     if (!targetInspectionId) return undefined;
     let active = true;
-    fetchInspectionById(targetInspectionId).catch((err) => {
+    fetchInspectionById(targetInspectionId, {
+      isAuxiliaryPm: isAuxiliaryParam,
+    }).catch((err) => {
       if (active) {
         setValidationError(
           extractInspectionApiError(
@@ -407,7 +410,7 @@ const DailyChecksheet = () => {
     return () => {
       active = false;
     };
-  }, [targetInspectionId, fetchInspectionById]);
+  }, [targetInspectionId, isAuxiliaryParam, fetchInspectionById]);
 
   const baseSheet =
     persistedRecord ||

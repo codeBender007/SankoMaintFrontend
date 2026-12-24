@@ -116,7 +116,11 @@ const PMScheduleManagerModal = ({
         [
           task.pmId,
           task.machineId,
+          task.mainMachine,
+          task.line,
           task.machineName,
+          task.subMachineName,
+          task.subCategory,
           task.frequency,
           task.startDate,
           task.scheduledDate,
@@ -129,26 +133,45 @@ const PMScheduleManagerModal = ({
     });
   }, [pmTasks, frequencyFilter, statusFilter, searchQuery]);
 
-  // Group filtered schedules by machine into ONE row per machine (newest-first by latest createdAt)
+  // Group filtered schedules by machine + auxiliary machine into ONE row per equipment (newest-first)
   const groupedMachineRows = useMemo(() => {
     const groupMap = new Map();
 
     filteredSchedules.forEach((task) => {
-      const machineKey = String(
+      const baseMachineKey = String(
         task.machineId || task.machineName || task.pmId || ''
       )
         .trim()
         .toLowerCase();
-      if (!machineKey) return;
+      if (!baseMachineKey) return;
+      const auxKey = String(
+        task.subMachineId ?? task.sub_machine_id ?? task.subMachineName ?? task.sub_machine_name ?? ''
+      )
+        .trim()
+        .toLowerCase();
+      const machineKey = auxKey ? `${baseMachineKey}::aux::${auxKey}` : baseMachineKey;
 
       const createdTs = Number(task.createdAt || task.pm_id || task.daily_pm_id || 0) || 0;
       const freqKey = normalizeFrequencyKey(task.frequency);
+      const resolvedMainMachine = String(
+        task.mainMachine || task.main_machine || task.line || ''
+      ).trim();
+      const resolvedSubMachineName = String(
+        task.subMachineName || task.sub_machine_name || ''
+      ).trim();
+      const resolvedSubCategory = String(
+        task.subCategory || task.sub_category || ''
+      ).trim();
 
       if (!groupMap.has(machineKey)) {
         groupMap.set(machineKey, {
           machineKey,
           machineId: task.machineId || '',
+          mainMachine: resolvedMainMachine,
           machineName: task.machineName || '',
+          subMachineId: task.subMachineId ?? task.sub_machine_id ?? null,
+          subMachineName: resolvedSubMachineName,
+          subCategory: resolvedSubCategory,
           line: task.line || '',
           latestCreatedAt: createdTs,
           tasks: [],
@@ -168,8 +191,17 @@ const PMScheduleManagerModal = ({
       if (createdTs > group.latestCreatedAt) {
         group.latestCreatedAt = createdTs;
       }
+      if (!group.mainMachine && resolvedMainMachine) {
+        group.mainMachine = resolvedMainMachine;
+      }
       if (!group.machineName && task.machineName) {
         group.machineName = task.machineName;
+      }
+      if (!group.subMachineName && resolvedSubMachineName) {
+        group.subMachineName = resolvedSubMachineName;
+      }
+      if (!group.subCategory && resolvedSubCategory) {
+        group.subCategory = resolvedSubCategory;
       }
       if (!group.line && task.line) {
         group.line = task.line;
@@ -256,7 +288,7 @@ const PMScheduleManagerModal = ({
           <SearchInput
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by Machine ID, Machine Name, PM ID, or Frequency..."
+            placeholder="Search by Main Machine, Machine ID, Machine Name, Auxiliary Machine, PM ID, or Frequency..."
           />
         </div>
 
@@ -337,7 +369,9 @@ const PMScheduleManagerModal = ({
               <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
                 <th className="py-3 px-3 text-center whitespace-nowrap w-14">S.No</th>
                 <th className="py-3 px-4 whitespace-nowrap">Machine ID</th>
+                <th className="py-3 px-4 whitespace-nowrap">Main Machine</th>
                 <th className="py-3 px-4 whitespace-nowrap">Machine Name</th>
+                <th className="py-3 px-4 whitespace-nowrap">Auxiliary Machine</th>
                 <th className="py-3 px-3 text-center whitespace-nowrap">Daily</th>
                 <th className="py-3 px-3 text-center whitespace-nowrap">Weekly</th>
                 <th className="py-3 px-3 text-center whitespace-nowrap">Monthly</th>
@@ -351,26 +385,55 @@ const PMScheduleManagerModal = ({
             <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
               {pagination.paginatedItems.map((group, rowIdx) => {
                 const serialNo = (pagination.startItem || 1) + rowIdx;
+                const auxiliaryLabel = group.subMachineName
+                  ? group.subCategory
+                    ? `${group.subMachineName} — ${group.subCategory}`
+                    : group.subMachineName
+                  : '—';
                 return (
-                <tr key={group.machineKey} className="h-[76px] hover:bg-[#f8fafc] transition-colors align-middle">
-                  <td className="py-1.5 px-3 text-center font-bold text-[#64748b] whitespace-nowrap">
-                    {serialNo}
-                  </td>
-                  <td className="py-1.5 px-4 whitespace-nowrap">
-                    <div className="h-[64px] max-h-[64px] overflow-hidden flex flex-col justify-center">
-                      <p className="font-bold text-[#0c1bd6] leading-tight">{group.machineId || '-'}</p>
-                      {group.tasks.length > 1 && (
-                        <span className="inline-block w-fit mt-1 px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[10px] font-bold leading-none">
-                          {group.tasks.length} schedules
-                        </span>
-                      )}
+                  <tr key={group.machineKey} className="h-[76px] hover:bg-[#f8fafc] transition-colors align-middle">
+                    <td className="py-1.5 px-3 text-center font-bold text-[#64748b] whitespace-nowrap">
+                      {serialNo}
+                    </td>
+                    <td className="py-1.5 px-4 whitespace-nowrap">
+                      <div className="h-[64px] max-h-[64px] overflow-hidden flex flex-col justify-center">
+                        <p className="font-bold text-[#0c1bd6] leading-tight">{group.machineId || '-'}</p>
+                        {group.tasks.length > 1 && (
+                          <span className="inline-block w-fit mt-1 px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[10px] font-bold leading-none">
+                            {group.tasks.length} schedules
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-4 font-semibold text-[#334155] whitespace-nowrap">
+                    <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
+                      <span
+                        className="truncate max-w-[180px]"
+                        title={group.mainMachine || '—'}
+                      >
+                        {group.mainMachine || '—'}
+                      </span>
                     </div>
                   </td>
                   <td className="py-1.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
                     <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
-                      <span className="truncate max-w-[220px]" title={group.machineName || '-'}>
-                        {group.machineName || '-'}
+                      <span className="truncate max-w-[220px]" title={group.machineName || '—'}>
+                        {group.machineName || '—'}
                       </span>
+                    </div>
+                  </td>
+                  <td className="py-1.5 px-4 whitespace-nowrap">
+                    <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
+                      {group.subMachineName ? (
+                        <span
+                          className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold truncate max-w-[210px]"
+                          title={auxiliaryLabel}
+                        >
+                          {auxiliaryLabel}
+                        </span>
+                      ) : (
+                        <span className="text-[#94a3b8] font-medium">—</span>
+                      )}
                     </div>
                   </td>
                   {PM_FREQUENCIES.map((freqCol) => {
@@ -444,38 +507,38 @@ const PMScheduleManagerModal = ({
                                     <Trash2 className="w-3 h-3" />
                                   </button>
                                 )}
-                              </div>
-                            );
-                          })() : (
-                            <span className="text-[#cbd5e1] font-bold">-</span>
-                          )}
-                        </div>
-                      </td>
-                    );
-                  })}
-                  <td className="py-1.5 px-4 text-[#475569] font-medium whitespace-nowrap">
-                    {group.startDateDisplay}
-                  </td>
-                  <td className="py-1.5 px-4 whitespace-nowrap align-middle">
-                    <div className="h-[64px] max-h-[64px] overflow-y-auto pr-1 [scrollbar-width:thin] flex flex-col justify-center items-start gap-1">
-                      {group.statuses.map((st) => (
-                        <StatusBadge
-                          key={st}
-                          status={st}
-                          variant={CHECKLIST_STATUS_VARIANTS[st] || 'blue'}
-                          showDot
-                          className="px-2.5 py-0.5 text-xs shrink-0"
-                        />
-                      ))}
-                    </div>
-                  </td>
-                </tr>
+                                </div>
+                              );
+                            })() : (
+                              <span className="text-[#cbd5e1] font-bold">-</span>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
+                    <td className="py-1.5 px-4 text-[#475569] font-medium whitespace-nowrap">
+                      {group.startDateDisplay}
+                    </td>
+                    <td className="py-1.5 px-4 whitespace-nowrap align-middle">
+                      <div className="h-[64px] max-h-[64px] overflow-y-auto pr-1 [scrollbar-width:thin] flex flex-col justify-center items-start gap-1">
+                        {group.statuses.map((st) => (
+                          <StatusBadge
+                            key={st}
+                            status={st}
+                            variant={CHECKLIST_STATUS_VARIANTS[st] || 'blue'}
+                            showDot
+                            className="px-2.5 py-0.5 text-xs shrink-0"
+                          />
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
                 );
               })}
 
               {isLoading && groupedMachineRows.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="py-10 text-center text-sm text-[#64748b]">
+                  <td colSpan={13} className="py-10 text-center text-sm text-[#64748b]">
                     <span className="inline-flex items-center gap-2 font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
                       Loading PM schedules from server...
@@ -487,7 +550,7 @@ const PMScheduleManagerModal = ({
               {!isLoading && groupedMachineRows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={11}
+                    colSpan={13}
                     className="py-10 text-center text-sm text-[#64748b]"
                   >
                     <CalendarClock className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />

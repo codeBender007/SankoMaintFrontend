@@ -18,27 +18,40 @@ import {
 const MaintenanceContext = createContext(null);
 
 const toCalendarTasks = (checklists) =>
-  checklists.map((c) => ({
-    pm_id: c.pm_id,
-    pmId: c.pmId,
-    createdAt: c.createdAt || 0,
-    machineId: c.machineId,
-    machineName: c.machineName,
-    line: c.line,
-    frequency: c.frequency,
-    scheduledDate: c.scheduledDate,
-    startDate: c.startDate || c.scheduledDate || '',
-    scheduledTime: c.scheduledTime || '10:00',
-    stopDate: c.stopDate || c.endDate || '',
-    endDate: c.endDate || c.stopDate || '',
-    engineer: c.assignedEngineer,
-    assignedEngineerId: c.assignedEngineerId || null,
-    assignedTechnician: c.assignedTechnician,
-    assignedTechnicianId: c.assignedTechnicianId || null,
-    assignedTechnicianCode: c.assignedTechnicianCode || '',
-    status: c.status,
-    notes: c.finalRemarks || '',
-  }));
+  checklists.map((c) => {
+    const isHrtcItemsOnly =
+      !c.sub_machine_name &&
+      Array.isArray(c.items) &&
+      c.items.length > 0 &&
+      c.items.every(
+        (it) => String(it?.area || '').trim().toUpperCase() === 'HRTC'
+      );
+    return {
+      pm_id: c.pm_id,
+      pmId: c.pmId,
+      createdAt: c.createdAt || 0,
+      machineId: c.machineId,
+      machineName: c.machineName,
+      mainMachine: c.main_machine || c.line || '',
+      line: c.line,
+      subMachineId: c.sub_machine_id ?? (isHrtcItemsOnly ? 'virtual-hrtc' : null),
+      subMachineName: c.sub_machine_name || (isHrtcItemsOnly ? 'HRTC' : ''),
+      subCategory: c.sub_category || (isHrtcItemsOnly ? 'Hot Runner Temp Controller' : ''),
+      frequency: c.frequency,
+      scheduledDate: c.scheduledDate,
+      startDate: c.startDate || c.scheduledDate || '',
+      scheduledTime: c.scheduledTime || '10:00',
+      stopDate: c.stopDate || c.endDate || '',
+      endDate: c.endDate || c.stopDate || '',
+      engineer: c.assignedEngineer,
+      assignedEngineerId: c.assignedEngineerId || null,
+      assignedTechnician: c.assignedTechnician,
+      assignedTechnicianId: c.assignedTechnicianId || null,
+      assignedTechnicianCode: c.assignedTechnicianCode || '',
+      status: c.status,
+      notes: c.finalRemarks || '',
+    };
+  });
 
 const toAdminFailureRecord = (checklist) => {
   const failedItems = (checklist.checklistItems || []).filter(
@@ -264,6 +277,9 @@ export const MaintenanceProvider = ({ children }) => {
             newTask.assignedTechnicianId ?? newTask.assigned_to ?? null,
           assigned_engineer_id: newTask.engineerId ?? null,
           other_abnormalities: newTask.notes || null,
+          ...(Array.isArray(newTask.items) && newTask.items.length > 0
+            ? { items: newTask.items }
+            : {}),
         };
         const res = await pmApiService.createPm(payload);
         if (res.pm) upsertLocalPm(res.pm);

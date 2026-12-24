@@ -29,6 +29,13 @@ import {
 } from '../maintenance/pmScheduleRecurrence';
 import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
 import {
+  isMtcEquipment,
+  isHopperDryerEquipment,
+  isTwinLoaderEquipment,
+  isHrtcEquipment,
+  isRobotEquipment,
+} from './checksheetData';
+import {
   PM_CHECKSHEET_META,
   PM_MONTHS_TOP,
   PM_MONTHS_BOTTOM,
@@ -585,7 +592,59 @@ const PMChecksheet = () => {
     ? buildSheetFromPmRecord(pmRecord, matchedMachine)
     : standaloneSheet;
 
-  const visibleRows = getPmChecksheetRowsForFrequency(activeFrequency);
+  const resolvedSubMachineName =
+    pmRecord?.sub_machine_name || pmRecord?.subMachineName || '';
+  const resolvedSubCategory =
+    pmRecord?.sub_category || pmRecord?.subCategory || '';
+  const isHrtcItemsOnly =
+    !resolvedSubMachineName &&
+    Array.isArray(pmRecord?.items) &&
+    pmRecord.items.length > 0 &&
+    pmRecord.items.every(
+      (it) => String(it?.area || '').trim().toUpperCase() === 'HRTC'
+    );
+  const auxiliaryAreaGroup =
+    isMtcEquipment(
+      resolvedSubMachineName,
+      resolvedSubCategory,
+      pmRecord?.machineName,
+      pmRecord?.machine_name
+    )
+      ? 'mtc'
+      : isHrtcEquipment(
+            resolvedSubMachineName,
+            resolvedSubCategory,
+            pmRecord?.machineName,
+            pmRecord?.machine_name
+          ) || isHrtcItemsOnly
+        ? 'hrtc'
+        : isRobotEquipment(
+              resolvedSubMachineName,
+              resolvedSubCategory,
+              pmRecord?.machineName,
+              pmRecord?.machine_name
+            )
+          ? 'robot'
+          : isHopperDryerEquipment(
+                resolvedSubMachineName,
+                resolvedSubCategory,
+                pmRecord?.machineName,
+                pmRecord?.machine_name
+              ) ||
+              isTwinLoaderEquipment(
+                resolvedSubMachineName,
+                resolvedSubCategory,
+                pmRecord?.machineName,
+                pmRecord?.machine_name
+              )
+            ? 'matl'
+            : null;
+  const displayedAuxName =
+    resolvedSubMachineName || (isHrtcItemsOnly ? 'HRTC' : '');
+
+  const visibleRows = getPmChecksheetRowsForFrequency(activeFrequency, {
+    areaGroup: auxiliaryAreaGroup,
+  });
   const areaStartsByRow = buildAreaStartsByRow(visibleRows);
   const hasHrtcRows = visibleRows.some((r) => r.areaGroup === 'hrtc');
 
@@ -1157,7 +1216,11 @@ const PMChecksheet = () => {
           status={pmRecord.status}
           statusVariant={CHECKLIST_STATUS_VARIANTS[pmRecord.status] || 'blue'}
           machineId={pmRecord.machineId}
-          machineName={pmRecord.machineName}
+          machineName={
+            displayedAuxName
+              ? `${pmRecord.machineName} — ${displayedAuxName}`
+              : pmRecord.machineName
+          }
           frequency={pmRecord.frequency}
           scheduledDate={pmRecord.scheduledDate}
           checkpointCount={visibleRows.length}

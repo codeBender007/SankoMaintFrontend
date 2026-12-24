@@ -81,6 +81,79 @@ export const isHopperDryerEquipment = (...candidates) => {
   );
 };
 
+export const isHrtcEquipment = (...candidates) => {
+  const combined = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return false;
+  return (
+    /\bhrtc\b/.test(combined) ||
+    combined.includes('hot runner')
+  );
+};
+
+export const isRobotEquipment = (...candidates) => {
+  const combined = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return false;
+  return /\brobot\b/.test(combined);
+};
+
+export const ALL_PM_FREQUENCIES = [
+  'Daily',
+  'Weekly',
+  'Monthly',
+  'Quarterly',
+  'Half-Yearly',
+  'Yearly',
+];
+
+export const AUXILIARY_SUPPORTED_FREQUENCIES = {
+  mtc: ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half-Yearly'],
+  twin_loader: ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half-Yearly'],
+  hopper_dryer: ['Daily', 'Weekly', 'Quarterly', 'Half-Yearly'],
+  hrtc: ['Quarterly', 'Half-Yearly'],
+  robot: ['Quarterly'],
+  matl: ['Quarterly', 'Half-Yearly'],
+};
+
+export const getSupportedFrequenciesForAuxiliary = (...candidates) => {
+  const cleaned = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+  if (cleaned.length === 0) return ALL_PM_FREQUENCIES;
+  if (isMtcEquipment(...candidates) || cleaned.includes('mtc')) {
+    return AUXILIARY_SUPPORTED_FREQUENCIES.mtc;
+  }
+  if (isTwinLoaderEquipment(...candidates) || cleaned.includes('twin_loader')) {
+    return AUXILIARY_SUPPORTED_FREQUENCIES.twin_loader;
+  }
+  if (
+    isHopperDryerEquipment(...candidates) ||
+    cleaned.includes('hopper_dryer')
+  ) {
+    return AUXILIARY_SUPPORTED_FREQUENCIES.hopper_dryer;
+  }
+  if (
+    isHrtcEquipment(...candidates) ||
+    cleaned.includes('hrtc') ||
+    cleaned.includes('virtual-hrtc') ||
+    cleaned.includes('aux-virtual-hrtc')
+  ) {
+    return AUXILIARY_SUPPORTED_FREQUENCIES.hrtc;
+  }
+  if (isRobotEquipment(...candidates) || cleaned.includes('robot')) {
+    return AUXILIARY_SUPPORTED_FREQUENCIES.robot;
+  }
+  if (cleaned.includes('matl')) {
+    return AUXILIARY_SUPPORTED_FREQUENCIES.matl;
+  }
+  return ALL_PM_FREQUENCIES;
+};
+
 export const resolveAuxiliaryChecksheetTemplate = (...candidates) => {
   if (isMtcEquipment(...candidates)) return 'mtc';
   if (isTwinLoaderEquipment(...candidates)) return 'twin_loader';

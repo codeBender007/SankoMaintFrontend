@@ -49,6 +49,7 @@ export const extractPmApiError = (
       'You do not have permission to perform this PM action.'
     );
   }
+
   const detail = err?.data?.detail;
   if (typeof detail === 'string' && detail.trim()) return detail.trim();
   if (Array.isArray(detail) && detail.length > 0) {
@@ -82,6 +83,7 @@ const formatDateTimeShort = (val) => {
   }
   return text;
 };
+
 
 const toSheetResultSymbol = (val) => {
   if (!val) return '';
@@ -643,6 +645,7 @@ export const pmApiService = {
       Math.max(Number(params?.page_size ?? 200) || 200, 1),
       200
     );
+
     const requestedPage = params?.page ?? 1;
     const queryBase = {
       ...params,

@@ -608,9 +608,13 @@ export const PM_FREQUENCY_CODE_MAP = {
   yearly: 'Y',
 };
 
-export const getPmChecksheetRowsForFrequency = (frequency) => {
-  if (!frequency) return PM_CHECKSHEET_ROWS;
+export const getPmChecksheetRowsForFrequency = (frequency, options = {}) => {
+  const areaGroup = options?.areaGroup || null;
+  const scopedRows = areaGroup
+    ? PM_CHECKSHEET_ROWS.filter((row) => row.areaGroup === areaGroup)
+    : PM_CHECKSHEET_ROWS;
+  if (!frequency) return scopedRows;
   const code = PM_FREQUENCY_CODE_MAP[String(frequency).trim().toLowerCase()];
   if (!code) return [];
-  return PM_CHECKSHEET_ROWS.filter((row) => row.freq === code);
+  return scopedRows.filter((row) => row.freq === code);
 };

@@ -324,6 +324,7 @@ const PMHistory = () => {
       if (raw.taskId) params.set('taskId', raw.taskId);
       if (rec.pmType) params.set('frequency', rec.pmType);
       if (rec.scheduledDate) params.set('dueDate', rec.scheduledDate);
+      if (raw.isAuxiliaryPm) params.set('aux', '1');
       params.set('from', 'history');
       navigate(`/machines/checksheet?${params.toString()}`);
       return;

@@ -634,6 +634,310 @@ export const normalizeInspectionRecord = (raw) => {
   };
 };
 
+// Resolve backend auxiliary_type ONLY for the 3 supported D/W/M auxiliaries
+export const resolveAuxiliaryApiType = (...candidates) => {
+  const combined = candidates
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return null;
+  if (
+    /\bmtc\b/.test(combined) ||
+    combined.includes('mould temperature controller') ||
+    combined.includes('mold temperature controller')
+  ) {
+    return 'MTC';
+  }
+  if (
+    combined.includes('hopper dryer') ||
+    combined.includes('hopper-dryer') ||
+    combined.includes('hopperdryer') ||
+    combined.includes('hopper_dryer') ||
+    combined.includes('hopper air dryer') ||
+    combined.includes('hot air dryer') ||
+    (combined.includes('hopper') && combined.includes('dryer'))
+  ) {
+    return 'HOPPER_DRYER';
+  }
+  if (
+    combined.includes('twin loader') ||
+    combined.includes('twin-loader') ||
+    combined.includes('twinloader') ||
+    combined.includes('twin_loader') ||
+    combined.includes('vacuum loader') ||
+    combined.includes('vacuum-loader') ||
+    combined.includes('vacuumloader') ||
+    combined.includes('vacuum_loader')
+  ) {
+    return 'VACUUM_LOADER';
+  }
+  return null;
+};
+
+// Normalize AuxiliaryPMOut (/api/pm/auxiliary) into the unified Schedule & Checksheet record shape
+export const normalizeAuxiliaryPmRecord = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const numericId = raw.aux_pm_id ?? null;
+  const code =
+    raw.aux_pm_code ||
+    raw.pm_code ||
+    (numericId != null ? String(numericId) : '');
+  const rawStatus = String(raw.status || 'OPEN').toUpperCase();
+  const uiStatus = INSPECTION_STATUS_TO_UI[rawStatus] || 'Draft';
+
+  const marks = {};
+  const dataValues = {};
+  const performedBy = {};
+  const verifiedBy = {};
+  const dayStatuses = {};
+
+  const checkpoints = Array.isArray(raw.checkpoints) ? raw.checkpoints : [];
+  checkpoints.forEach((cp) => {
+    const sNo = cp?.s_no ?? cp?.sNo;
+    if (sNo == null) return;
+    let daysObj = parseJsonIfString(cp?.days_data ?? cp?.daysData);
+    if (!daysObj || typeof daysObj !== 'object' || Array.isArray(daysObj)) {
+      return;
+    }
+    Object.entries(daysObj).forEach(([dayKey, val]) => {
+      const cleanDay = String(dayKey).trim();
+      if (!/^\d+$/.test(cleanDay)) return;
+      const upper = String(val ?? '').trim().toUpperCase();
+      if (!upper) return;
+      const mapped =
+        ENTRY_STATUS_TO_MARK[upper] ??
+        (upper === 'NG' || upper === 'X' || upper === '✗' || upper === '✕'
+          ? 'NG'
+          : upper === 'OK' || upper === '✓'
+            ? 'OK'
+            : upper === 'NA' || upper === 'N/A' || upper === '—'
+              ? 'NA'
+              : '');
+      if (mapped) {
+        marks[`${sNo}-${cleanDay}`] = mapped;
+      } else {
+        dataValues[`${sNo}-${cleanDay}`] = String(val).trim();
+      }
+    });
+  });
+
+  const rawPerf = parseJsonIfString(raw.performed_by_initials);
+  if (rawPerf && typeof rawPerf === 'object' && !Array.isArray(rawPerf)) {
+    Object.entries(rawPerf).forEach(([k, v]) => {
+      if (k === '_dayStatuses' && v && typeof v === 'object') {
+        Object.entries(v).forEach(([dk, st]) => {
+          if (String(dk).trim() && String(st || '').trim()) {
+            dayStatuses[String(dk).trim()] = String(st).trim().toUpperCase();
+          }
+        });
+        return;
+      }
+      if (String(v || '').trim()) {
+        performedBy[String(k).trim()] = String(v).trim();
+      }
+    });
+  }
+
+  const rawVer = parseJsonIfString(raw.verified_by_initials);
+  if (rawVer && typeof rawVer === 'object' && !Array.isArray(rawVer)) {
+    Object.entries(rawVer).forEach(([k, v]) => {
+      if (String(v || '').trim()) {
+        verifiedBy[String(k).trim()] = String(v).trim();
+      }
+    });
+  }
+
+  const rawDayStatuses = parseJsonIfString(raw.day_statuses ?? raw.dayStatuses);
+  if (rawDayStatuses && typeof rawDayStatuses === 'object' && !Array.isArray(rawDayStatuses)) {
+    Object.entries(rawDayStatuses).forEach(([dk, st]) => {
+      if (String(dk).trim() && String(st || '').trim()) {
+        dayStatuses[String(dk).trim()] = String(st).trim().toUpperCase();
+      }
+    });
+  }
+
+  const observations = {};
+  hydrateObservationsSourceIntoFlatMap(raw.observations, observations);
+  hydrateObservationsSourceIntoFlatMap(raw.observations_data, observations);
+
+  const revisions = hydrateRevisionHistory(
+    raw.revisions_data,
+    raw.revisions,
+    raw.revision_history
+  );
+
+  const techName =
+    raw.assigned_technician_user?.full_name ||
+    raw.prepared_by ||
+    'All Technicians';
+  const techCode = raw.assigned_technician_user?.employee_code || '';
+  const engName =
+    raw.assigned_engineer_user?.full_name ||
+    raw.created_by_user?.full_name ||
+    '';
+  const monthYear = raw.month_year || '';
+  const extractIsoYmd = (val) => {
+    if (!val) return '';
+    const match = String(val)
+      .trim()
+      .match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : '';
+  };
+  const createdAtYmd = extractIsoYmd(raw.created_at);
+  const createdAtMatchesMonth =
+    Boolean(createdAtYmd) && (!monthYear || createdAtYmd.startsWith(monthYear));
+  const startDate =
+    extractIsoYmd(raw.start_date) ||
+    extractIsoYmd(raw.scheduled_date) ||
+    (createdAtMatchesMonth ? createdAtYmd : '') ||
+    (monthYear ? `${monthYear}-01` : '');
+  const endDate = extractIsoYmd(raw.end_date) || '';
+
+  return {
+    ...raw,
+    isAuxiliaryPm: true,
+    aux_pm_id: numericId,
+    aux_pm_code: code,
+    auxiliaryType: raw.auxiliary_type || '',
+    equipmentName: raw.equipment_name || '',
+    pm_code: code,
+    inspection_id: numericId,
+    createdAt: raw.created_at
+      ? new Date(raw.created_at).getTime() || Number(numericId) || 0
+      : Number(numericId) || 0,
+    inspection_code: code,
+    scheduleId: code,
+    recordId: code,
+    taskId: code,
+    machineId: raw.machine_id != null ? String(raw.machine_id) : '',
+    machineName: raw.machine_name || '',
+    subMachineId: raw.sub_machine_id ?? null,
+    subMachineName:
+      raw.sub_machine_name || raw.equipment_name || raw.auxiliary_type || '',
+    subCategory: raw.sub_category || raw.equipment_name || '',
+    equipmentType: raw.main_machine || 'Injection Moulding Machine',
+    line: raw.main_machine || '',
+    monthYear,
+    inspectionDate: startDate,
+    scheduledDueDate: startDate,
+    startDate,
+    stopDate: endDate,
+    endDate,
+    frequency: raw.frequency || 'Daily',
+    isActive: rawStatus !== 'CLOSED',
+    technicianId: raw.assigned_technician_id ?? null,
+    technicianCode: techCode,
+    technicianName: techName,
+    assignedTechnician: techName,
+    assignedTechnicianCode: techCode,
+    assignedTechnicianId: raw.assigned_technician_id ?? null,
+    engineerId: raw.assigned_engineer_id ?? null,
+    engineerName: engName,
+    rawStatus,
+    status: uiStatus,
+    rejectedByRole:
+      raw.rejected_by_role ||
+      raw.rejectedByRole ||
+      (rawStatus === 'REJECTED_BY_ADMIN'
+        ? 'Admin'
+        : rawStatus === 'REJECTED_BY_ENGINEER'
+          ? 'Engineer'
+          : ''),
+    statusDisplay: raw.status_display || uiStatus,
+    marks,
+    dataValues,
+    performedBy,
+    verifiedBy,
+    dayStatuses,
+    observations,
+    revisions,
+    checkpoints,
+    preparedBy: raw.prepared_by || '',
+    approvedBy: raw.approved_by || raw.approved_by_user?.full_name || '',
+    submittedBy:
+      raw.submitted_by_user?.full_name || raw.prepared_by || techName,
+    submittedByCode: raw.submitted_by_user?.employee_code || techCode,
+    submittedAt: formatDateTimeShort(raw.submitted_at),
+    technicianRemarks: raw.technician_remarks || '',
+    reviewedBy: raw.reviewed_by_user?.full_name || '',
+    reviewedAt: formatDateTimeShort(raw.reviewed_at),
+    engineerRemarks: raw.engineer_remarks || '',
+    adminRemarks: raw.admin_remarks || '',
+    rejectionReason: raw.rejection_reason || '',
+    closedBy:
+      raw.closed_by_user?.full_name || raw.approved_by_user?.full_name || '',
+    closedAt: formatDateTimeShort(raw.closed_at || raw.approved_at),
+  };
+};
+
+// Convert DailyChecksheet working sheet into AuxiliaryPMFillSubmitRequest payload
+export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
+  const marks = sheet?.marks || {};
+  const dataValues = sheet?.dataValues || {};
+  const performedBy = sheet?.performedBy || {};
+  const verifiedBy = sheet?.verifiedBy || {};
+
+  // Group marks & dataValues by s_no into checkpoints[].days_data
+  const daysBySNo = {};
+  Object.entries(marks).forEach(([key, markVal]) => {
+    const [sNoStr, dayStr] = key.split('-');
+    const sNo = Number(sNoStr);
+    const day = Number(dayStr);
+    if (!Number.isFinite(sNo) || !Number.isFinite(day) || day < 1 || day > 31) {
+      return;
+    }
+    const apiVal =
+      MARK_TO_ENTRY_STATUS[String(markVal || '').toUpperCase()] || 'NOT_CHECKED';
+    if (!daysBySNo[sNo]) daysBySNo[sNo] = {};
+    daysBySNo[sNo][String(day)] = apiVal;
+  });
+
+  Object.entries(dataValues).forEach(([key, rawVal]) => {
+    const [sNoStr, dayStr] = key.split('-');
+    const sNo = Number(sNoStr);
+    const day = Number(dayStr);
+    const textVal = String(rawVal ?? '').trim();
+    if (
+      !Number.isFinite(sNo) ||
+      !Number.isFinite(day) ||
+      day < 1 ||
+      day > 31 ||
+      !textVal
+    ) {
+      return;
+    }
+    if (!daysBySNo[sNo]) daysBySNo[sNo] = {};
+    daysBySNo[sNo][String(day)] = textVal;
+  });
+
+  const checkpoints = Object.entries(daysBySNo).map(([sNoStr, daysData]) => ({
+    s_no: Number(sNoStr),
+    days_data: daysData,
+  }));
+
+  const observations = serializeFlatObservationsToRows(
+    sheet?.observations || {}
+  ).map((row) => ({
+    row_no: row.row,
+    obs_date: row.obs_date || null,
+    cp_no: row.cp_no || null,
+    observation_and_actions: row.observation_and_action || '',
+  }));
+
+  const revisions = serializeRevisionHistoryRows(sheet?.revisions || []);
+
+  return {
+    checkpoints,
+    marks,
+    observations,
+    performed_by_initials: performedBy,
+    verified_by_initials: verifiedBy,
+    revisions_data: revisions,
+    prepared_by: sheet?.preparedBy || actorName || null,
+    technician_remarks: sheet?.technicianRemarks || null,
+  };
+};
+
 // Convert DailyChecksheet working sheet into DailyPMFillSubmitRequest payload
 export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
   const daily_entries = [];
@@ -884,6 +1188,175 @@ export const inspectionApiService = {
       inspection: normalizeInspectionRecord(
         data?.daily_pm ?? data?.inspection ?? data
       ),
+    };
+  },
+
+  // =========================================================================
+  // Auxiliary PM APIs (/api/pm/auxiliary/...) — MTC, HOPPER_DRYER, VACUUM_LOADER
+  // =========================================================================
+
+  // GET /api/pm/auxiliary/checkpoints
+  async fetchAuxiliaryCheckpoints(params = {}) {
+    const qs = buildQueryString(params);
+    const data = await apiClient.get(`/api/pm/auxiliary/checkpoints${qs}`);
+    const rawList = Array.isArray(data?.checkpoints)
+      ? data.checkpoints
+      : Array.isArray(data)
+        ? data
+        : [];
+    return rawList.map(normalizeInspectionCheckpoint).filter(Boolean);
+  },
+
+  // GET /api/pm/auxiliary (auto-paginate when total_pages > 1)
+  async fetchAuxiliaryPms(params = {}) {
+    const requestedPageSize = Math.min(
+      Math.max(Number(params?.page_size ?? 200) || 200, 1),
+      200
+    );
+    const requestedPage = params?.page ?? 1;
+    const queryBase = {
+      ...params,
+      page: requestedPage,
+      page_size: requestedPageSize,
+    };
+
+    const unwrapItems = (res) => {
+      if (Array.isArray(res?.items)) return res.items;
+      if (Array.isArray(res?.data?.items)) return res.data.items;
+      if (Array.isArray(res?.results)) return res.results;
+      if (Array.isArray(res?.data)) return res.data;
+      if (Array.isArray(res)) return res;
+      return [];
+    };
+
+    const qs = buildQueryString(queryBase);
+    const firstData = await apiClient.get(`/api/pm/auxiliary${qs}`);
+    const collected = [...unwrapItems(firstData)];
+    const totalPages = Math.min(Number(firstData?.total_pages ?? 1) || 1, 20);
+
+    if (!params?.page && totalPages > 1) {
+      for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
+        const nextQs = buildQueryString({ ...queryBase, page: nextPage });
+        const nextData = await apiClient.get(`/api/pm/auxiliary${nextQs}`);
+        const nextItems = unwrapItems(nextData);
+        if (nextItems.length > 0) {
+          collected.push(...nextItems);
+        }
+      }
+    }
+
+    const items = collected.map(normalizeAuxiliaryPmRecord).filter(Boolean);
+    return {
+      items,
+      total: firstData?.total ?? items.length,
+      page: firstData?.page ?? requestedPage,
+      page_size: firstData?.page_size ?? requestedPageSize,
+      total_pages: totalPages,
+    };
+  },
+
+  // GET /api/pm/auxiliary/{aux_pm_identifier}
+  async fetchAuxiliaryPmById(auxPmIdentifier) {
+    const data = await apiClient.get(
+      `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}`
+    );
+    return normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data);
+  },
+
+  // POST /api/pm/auxiliary
+  async createAuxiliaryPm(payload) {
+    const data = await apiClient.post('/api/pm/auxiliary', payload);
+    return {
+      message: data?.message || 'Auxiliary PM schedule created successfully.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // PUT /api/pm/auxiliary/{aux_pm_identifier}
+  async updateAuxiliaryPmSchedule(auxPmIdentifier, payload) {
+    const data = await apiClient.put(
+      `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}`,
+      payload
+    );
+    return {
+      message: data?.message || 'Auxiliary PM schedule updated successfully.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // DELETE /api/pm/auxiliary/{aux_pm_identifier}
+  async deleteAuxiliaryPmSchedule(auxPmIdentifier) {
+    const data = await apiClient.delete(
+      `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}`
+    );
+    return {
+      message: data?.message || 'Auxiliary PM schedule deleted successfully.',
+      deletedInspectionId: data?.deleted_aux_pm_id ?? null,
+      deletedInspectionCode:
+        data?.deleted_aux_pm_code ?? String(auxPmIdentifier),
+    };
+  },
+
+  // PATCH / PUT / POST /api/pm/auxiliary/{aux_pm_identifier}/fill
+  async fillAuxiliaryPmChecksheet(auxPmIdentifier, payload) {
+    const endpoint = `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}/fill`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'Auxiliary PM checksheet draft saved.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // PATCH / PUT / POST /api/pm/auxiliary/{aux_pm_identifier}/submit
+  async submitAuxiliaryPmChecksheet(auxPmIdentifier, payload) {
+    const endpoint = `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}/submit`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message:
+        data?.message || 'Auxiliary PM checksheet submitted for Engineer review.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // PATCH / PUT / POST /api/pm/auxiliary/{aux_pm_identifier}/review
+  async reviewAuxiliaryPmChecksheet(auxPmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}/review`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message:
+        data?.message ||
+        'Auxiliary PM checksheet reviewed and forwarded to Admin.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // PATCH / PUT / POST /api/pm/auxiliary/{aux_pm_identifier}/reject
+  async rejectAuxiliaryPmChecksheet(auxPmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}/reject`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'Auxiliary PM checksheet rejected.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // PATCH / PUT / POST /api/pm/auxiliary/{aux_pm_identifier}/close
+  async closeAuxiliaryPmChecksheet(auxPmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}/close`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'Auxiliary PM checksheet approved and closed.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
+    };
+  },
+
+  // PATCH / PUT / POST /api/pm/auxiliary/{aux_pm_identifier}/approve
+  async approveAuxiliaryPmChecksheet(auxPmIdentifier, payload = {}) {
+    const endpoint = `/api/pm/auxiliary/${encodeURIComponent(String(auxPmIdentifier))}/approve`;
+    const data = await callWithMethodFallback(endpoint, payload, ['patch', 'put', 'post']);
+    return {
+      message: data?.message || 'Auxiliary PM checksheet approved and closed.',
+      inspection: normalizeAuxiliaryPmRecord(data?.auxiliary_pm ?? data),
     };
   },
 };
