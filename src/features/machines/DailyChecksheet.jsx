@@ -823,6 +823,9 @@ const DailyChecksheet = () => {
     if (activeScheduleMeta?.scheduledDueDate) {
       nextParams.dueDate = activeScheduleMeta.scheduledDueDate;
     }
+    if (persistedRecord?.isAuxiliaryPm || isAuxiliaryParam) {
+      nextParams.aux = '1';
+    }
     return nextParams;
   };
 

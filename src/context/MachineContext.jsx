@@ -283,8 +283,13 @@ export const MachineProvider = ({ children }) => {
       (canAccessInspections ? inspections : []).map((rec) => ({
         taskId: rec.recordId,
         scheduleId: rec.scheduleId,
+        isAuxiliaryPm: Boolean(rec.isAuxiliaryPm),
+        auxiliaryType: rec.auxiliaryType || '',
         machineId: rec.machineId,
         machineName: rec.machineName,
+        subMachineId: rec.subMachineId ?? null,
+        subMachineName: rec.subMachineName || '',
+        subCategory: rec.subCategory || '',
         frequency: rec.frequency,
         scheduledDueDate: rec.scheduledDueDate,
         technicianId: rec.technicianId,
@@ -489,6 +494,14 @@ export const MachineProvider = ({ children }) => {
             month_year: monthYear,
             ...(startDate ? { start_date: startDate } : {}),
             ...(endDate ? { end_date: endDate } : {}),
+            ...(startDate || endDate
+              ? {
+                  performed_by_initials: {
+                    ...(startDate ? { _startDate: startDate } : {}),
+                    ...(endDate ? { _endDate: endDate } : {}),
+                  },
+                }
+              : {}),
             frequency: schedulePayload.frequency || 'Daily',
             assigned_technician_id:
               schedulePayload.technicianId ?? schedulePayload.assigned_to ?? null,

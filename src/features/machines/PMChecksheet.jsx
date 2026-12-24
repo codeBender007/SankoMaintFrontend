@@ -1307,10 +1307,11 @@ const PMChecksheet = () => {
 
       {/* Exact Printable PM Checksheet Document (Unified 14-Column Excel Table) */}
       <section className="bg-white rounded-2xl border border-[#e8eef5] shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-4 sm:p-5 overflow-x-auto">
-        <fieldset
-          disabled={!isEditable}
-          className="w-full min-w-[1328px] text-[#000000] select-none border-0 p-0 m-0"
-        >
+        <div className="inline-block min-w-full align-top">
+          <fieldset
+            disabled={!isEditable}
+            className="w-full min-w-[1328px] text-[#000000] select-none border-0 p-0 m-0"
+          >
           {/* Unified Header, Machine Info, Main Checksheet & Footer Table */}
           <table className="w-full min-w-[1328px] table-auto border-collapse border border-[#1e293b] text-[10.5px]">
             <colgroup>
@@ -2100,122 +2101,123 @@ const PMChecksheet = () => {
               </tr>
             </tbody>
           </table>
-        </fieldset>
+          </fieldset>
 
-        {/* Revision Details Table (Editable for ALL roles: Technician, Engineer, Admin) + Checked/Verified By */}
-        <table className="w-full min-w-[1160px] table-fixed border-collapse border-x border-b border-[#1e293b] text-[11px] text-[#000000]">
-          <colgroup>
-            <col className="w-[10%]" />
-            <col className="w-[56%]" />
-            <col className="w-[14%]" />
-            <col className="w-[20%]" />
-          </colgroup>
-          <tbody>
-            {/* Revision Header Row */}
-            <tr className="bg-white text-center font-bold text-xs">
-              <td className="border-r border-b border-[#1e293b] px-1.5 py-2">
-                Rev. No.
-              </td>
-              <td className="border-r border-b border-[#1e293b] px-2 py-2">
-                Revision Detail
-              </td>
-              <td className="border-r border-b border-[#1e293b] px-2 py-2">
-                Rev. Date
-              </td>
-              <td className="border-b border-[#1e293b] px-2 py-1.5 text-right">
-                <button
-                  type="button"
-                  onClick={handleAddRevisionRow}
-                  className="print:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Add Row</span>
-                </button>
-              </td>
-            </tr>
-
-            {/* Editable Revision History Rows */}
-            {currentRevisionRows.map((rev, idx) => (
-              <tr key={`rev-row-${idx}`} className="bg-white">
-                <td className="border-r border-b border-[#1e293b] p-0 text-center">
-                  <input
-                    type="text"
-                    value={rev.revNo}
-                    onChange={(e) =>
-                      handleRevisionFieldChange(idx, 'revNo', e.target.value)
-                    }
-                    aria-label={`Revision row ${idx + 1} Rev. No.`}
-                    className="w-full h-8 px-1.5 bg-transparent text-center text-[11px] font-medium text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
-                  />
+          {/* Revision Details Table (Editable for ALL roles: Technician, Engineer, Admin) + Checked/Verified By */}
+          <table className="w-full min-w-[1328px] table-fixed border-collapse border-x border-b border-[#1e293b] text-[11px] text-[#000000]">
+            <colgroup>
+              <col className="w-[10%]" />
+              <col className="w-[58%]" />
+              <col className="w-[16%]" />
+              <col className="w-[16%]" />
+            </colgroup>
+            <tbody>
+              {/* Revision Header Row */}
+              <tr className="bg-white text-center font-bold text-xs">
+                <td className="border-r border-b border-[#1e293b] px-1.5 py-2 whitespace-nowrap">
+                  Rev. No.
                 </td>
-                <td className="border-r border-b border-[#1e293b] p-0">
-                  <input
-                    type="text"
-                    value={rev.detail}
-                    onChange={(e) =>
-                      handleRevisionFieldChange(idx, 'detail', e.target.value)
-                    }
-                    aria-label={`Revision row ${idx + 1} Revision Detail`}
-                    placeholder="Enter revision detail..."
-                    className="w-full h-8 px-2.5 bg-transparent text-[11px] text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
-                  />
+                <td className="border-r border-b border-[#1e293b] px-2 py-2">
+                  Revision Detail
                 </td>
-                <td className="border-r border-b border-[#1e293b] p-0 text-center">
-                  <IconOnlyRevDateCell
-                    value={rev.revDate}
-                    onChange={(val) =>
-                      handleRevisionFieldChange(idx, 'revDate', val)
-                    }
-                    ariaLabel={`Revision row ${idx + 1} Rev. Date`}
-                  />
+                <td className="border-r border-b border-[#1e293b] px-2 py-2 whitespace-nowrap">
+                  Rev. Date
                 </td>
-                <td className="border-b border-[#1e293b] px-2 py-1 text-right">
-                  {currentRevisionRows.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRevisionRow(idx)}
-                      aria-label={`Remove revision row ${idx + 1}`}
-                      title="Remove revision row"
-                      className="print:hidden inline-flex items-center justify-center p-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                <td className="border-b border-[#1e293b] px-3 py-1.5 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={handleAddRevisionRow}
+                    className="print:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add Row</span>
+                  </button>
                 </td>
               </tr>
-            ))}
 
-            {/* Checked By / Verified By Footer Row */}
-            <tr className="bg-white">
-              <td colSpan={2} className="border-r border-[#1e293b] px-2.5 py-2">
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  <span className="shrink-0">Checked By :</span>
-                  <input
-                    type="text"
-                    readOnly={!isEditable}
-                    value={displayedCheckedBy}
-                    onChange={(e) => setField('checkedBy', e.target.value)}
-                    aria-label="Checked By"
-                    className="flex-1 bg-transparent text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
-                  />
-                </div>
-              </td>
-              <td colSpan={2} className="px-2.5 py-2">
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  <span className="shrink-0">Verified By :</span>
-                  <input
-                    type="text"
-                    readOnly={!isEditable && !canEngineerReview && !canAdminClose}
-                    value={displayedVerifiedBy}
-                    onChange={(e) => setField('verifiedBy', e.target.value)}
-                    aria-label="Verified By"
-                    className="flex-1 bg-transparent text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
-                  />
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              {/* Editable Revision History Rows */}
+              {currentRevisionRows.map((rev, idx) => (
+                <tr key={`rev-row-${idx}`} className="bg-white">
+                  <td className="border-r border-b border-[#1e293b] p-0 text-center">
+                    <input
+                      type="text"
+                      value={rev.revNo}
+                      onChange={(e) =>
+                        handleRevisionFieldChange(idx, 'revNo', e.target.value)
+                      }
+                      aria-label={`Revision row ${idx + 1} Rev. No.`}
+                      className="w-full h-8 px-1.5 bg-transparent text-center text-[11px] font-medium text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                    />
+                  </td>
+                  <td className="border-r border-b border-[#1e293b] p-0">
+                    <input
+                      type="text"
+                      value={rev.detail}
+                      onChange={(e) =>
+                        handleRevisionFieldChange(idx, 'detail', e.target.value)
+                      }
+                      aria-label={`Revision row ${idx + 1} Revision Detail`}
+                      placeholder="Enter revision detail..."
+                      className="w-full h-8 px-2.5 bg-transparent text-[11px] text-[#0f172a] focus:outline-none focus:bg-[#eef4ff]"
+                    />
+                  </td>
+                  <td className="border-r border-b border-[#1e293b] p-0 text-center">
+                    <IconOnlyRevDateCell
+                      value={rev.revDate}
+                      onChange={(val) =>
+                        handleRevisionFieldChange(idx, 'revDate', val)
+                      }
+                      ariaLabel={`Revision row ${idx + 1} Rev. Date`}
+                    />
+                  </td>
+                  <td className="border-b border-[#1e293b] px-3 py-1 text-right">
+                    {currentRevisionRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRevisionRow(idx)}
+                        aria-label={`Remove revision row ${idx + 1}`}
+                        title="Remove revision row"
+                        className="print:hidden inline-flex items-center justify-center p-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+
+              {/* Checked By / Verified By Footer Row */}
+              <tr className="bg-white">
+                <td colSpan={2} className="border-r border-[#1e293b] px-2.5 py-2">
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <span className="shrink-0">Checked By :</span>
+                    <input
+                      type="text"
+                      readOnly={!isEditable}
+                      value={displayedCheckedBy}
+                      onChange={(e) => setField('checkedBy', e.target.value)}
+                      aria-label="Checked By"
+                      className="flex-1 bg-transparent text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
+                    />
+                  </div>
+                </td>
+                <td colSpan={2} className="px-2.5 py-2">
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <span className="shrink-0">Verified By :</span>
+                    <input
+                      type="text"
+                      readOnly={!isEditable && !canEngineerReview && !canAdminClose}
+                      value={displayedVerifiedBy}
+                      onChange={(e) => setField('verifiedBy', e.target.value)}
+                      aria-label="Verified By"
+                      className="flex-1 bg-transparent text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-[#f8fafc] px-1 py-0.5"
+                    />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* Engineer Review Section (Mandatory Stage before Admin Final Approval) */}

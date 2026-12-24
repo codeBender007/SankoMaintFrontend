@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, Loader2, Table2 } from 'lucide-react';
+import { CalendarDays, Loader2, RotateCcw, Table2 } from 'lucide-react';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
@@ -30,6 +30,28 @@ const PM_FREQUENCY_OPTIONS = [
 ];
 const isInspectionFrequency = (freq) =>
   INSPECTION_FREQUENCY_OPTIONS.includes(String(freq || '').trim());
+
+const buildAuxiliaryOptionsWithHrtc = (
+  baseList,
+  isImmSelected,
+  selectedMachine
+) => {
+  const base = Array.isArray(baseList) ? baseList : [];
+  if (!isImmSelected || !selectedMachine) return base;
+  const hasHrtc = base.some((item) =>
+    /\bhrtc\b|hot runner/i.test(`${item?.name || ''} ${item?.subCategory || ''}`)
+  );
+  if (hasHrtc) return base;
+  return [
+    ...base,
+    {
+      filterKey: 'aux-virtual-hrtc',
+      name: 'HRTC',
+      subCategory: 'Hot Runner Temp Controller',
+      isVirtualHrtc: true,
+    },
+  ];
+};
 const TECHNICIANS_POOL_LABEL = 'All Technicians';
 
 const buildInitialPmForm = (defaultMachineId = '') => ({
@@ -240,28 +262,145 @@ const PMCalendar = () => {
     }));
   };
 
-  // Include HRTC as an auxiliary option alongside live sub-machines (MTC, Twin Loader, Hopper Dryer, Robot Arm)
-  const addPmAuxiliaryOptions = useMemo(() => {
-    const base = Array.isArray(matchingAuxiliaryMachines)
-      ? matchingAuxiliaryMachines
-      : [];
-    if (!isImmSelected || !selectedFilter2Machine) return base;
-    const hasHrtc = base.some((item) =>
-      /\bhrtc\b|hot runner/i.test(
-        `${item?.name || ''} ${item?.subCategory || ''}`
-      )
+  // Shared 3-level cascading filters for Schedule Maintenance views (Calendar + Table)
+  const {
+    filter1MainMachine: viewFilter1,
+    setFilter1MainMachine: setViewFilter1,
+    filter2MachineId: viewFilter2,
+    setFilter2MachineId: setViewFilter2,
+    filter3SubMachineId: viewFilter3,
+    setFilter3SubMachineId: setViewFilter3,
+    mainGroupFilterOptions: viewMainGroupOptions,
+    machinesForFilter1: viewMachinesForFilter1,
+    matchingAuxiliaryMachines: viewMatchingAux,
+    selectedFilter2Machine: viewSelectedMachine,
+    isImmSelected: isViewImmSelected,
+    isFilter1Loading: isViewFilter1Loading,
+    isSubLoading: isViewSubLoading,
+  } = useMachineCascadeFilters({ enabled: canViewPm });
+
+  const viewAuxiliaryOptions = useMemo(
+    () =>
+      buildAuxiliaryOptionsWithHrtc(
+        viewMatchingAux,
+        isViewImmSelected,
+        viewSelectedMachine
+      ),
+    [viewMatchingAux, isViewImmSelected, viewSelectedMachine]
+  );
+
+  const selectedViewAuxItem = useMemo(
+    () => viewAuxiliaryOptions.find((a) => a.filterKey === viewFilter3) || null,
+    [viewAuxiliaryOptions, viewFilter3]
+  );
+
+  const handleViewFilter1Change = (nextMain) => {
+    setViewFilter1(nextMain);
+    setViewFilter2('');
+    setViewFilter3('');
+  };
+
+  const handleViewFilter2Change = (nextMachineId) => {
+    setViewFilter2(nextMachineId);
+    setViewFilter3('');
+  };
+
+  const handleResetViewFilters = () => {
+    setViewFilter1('');
+    setViewFilter2('');
+    setViewFilter3('');
+  };
+
+  const hasActiveViewFilters = Boolean(
+    viewFilter1 || viewFilter2 || viewFilter3
+  );
+
+  // Apply the 3 cascading toolbar filters identically to BOTH Calendar View and Table View
+  const filteredPmTasks = useMemo(() => {
+    if (!hasActiveViewFilters) return roleScopedPmTasks;
+
+    const filter1Norm = viewFilter1.trim().toLowerCase();
+    const filter1MachineIdSet = new Set(
+      viewMachinesForFilter1.map((m) => String(m.id))
     );
-    if (hasHrtc) return base;
-    return [
-      ...base,
-      {
-        filterKey: 'aux-virtual-hrtc',
-        name: 'HRTC',
-        subCategory: 'Hot Runner Temp Controller',
-        isVirtualHrtc: true,
-      },
-    ];
-  }, [matchingAuxiliaryMachines, isImmSelected, selectedFilter2Machine]);
+
+    return roleScopedPmTasks.filter((task) => {
+      // Level 1: Main Machine
+      if (filter1Norm) {
+        const taskMainNorm = String(task.mainMachine || task.line || '')
+          .trim()
+          .toLowerCase();
+        const matchesMainText =
+          taskMainNorm === filter1Norm ||
+          taskMainNorm.includes(filter1Norm) ||
+          filter1Norm.includes(taskMainNorm);
+        const matchesMainId = filter1MachineIdSet.has(String(task.machineId));
+        if (!matchesMainText && !matchesMainId) return false;
+      }
+
+      // Level 3 (when a standalone auxiliary machine in MachineList is selected)
+      if (
+        selectedViewAuxItem &&
+        !selectedViewAuxItem.isSubMachine &&
+        !selectedViewAuxItem.isVirtualHrtc
+      ) {
+        return String(task.machineId) === String(selectedViewAuxItem.id);
+      }
+
+      // Level 2: Machine Name
+      if (viewFilter2) {
+        if (String(task.machineId) !== String(viewFilter2)) return false;
+      }
+
+      // Level 3: Sub-machine / Virtual HRTC auxiliary
+      if (selectedViewAuxItem) {
+        if (selectedViewAuxItem.isVirtualHrtc) {
+          const isHrtcTask =
+            String(task.subMachineId || '') === 'virtual-hrtc' ||
+            /\bhrtc\b|hot runner/i.test(
+              `${task.subMachineName || ''} ${task.subCategory || ''}`
+            );
+          if (!isHrtcTask) return false;
+        } else {
+          const targetSubId = String(
+            selectedViewAuxItem.subMachineId ?? selectedViewAuxItem.id ?? ''
+          );
+          const taskSubId =
+            task.subMachineId != null ? String(task.subMachineId) : '';
+          const matchesSubId = Boolean(targetSubId) && taskSubId === targetSubId;
+          const auxNameNorm = String(selectedViewAuxItem.name || '')
+            .trim()
+            .toLowerCase();
+          const taskSubNameNorm = String(task.subMachineName || '')
+            .trim()
+            .toLowerCase();
+          const matchesSubName =
+            Boolean(auxNameNorm) && taskSubNameNorm === auxNameNorm;
+          if (!matchesSubId && !matchesSubName) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    roleScopedPmTasks,
+    hasActiveViewFilters,
+    viewFilter1,
+    viewFilter2,
+    viewMachinesForFilter1,
+    selectedViewAuxItem,
+  ]);
+
+  // Include HRTC as an auxiliary option alongside live sub-machines (MTC, Twin Loader, Hopper Dryer, Robot Arm)
+  const addPmAuxiliaryOptions = useMemo(
+    () =>
+      buildAuxiliaryOptionsWithHrtc(
+        matchingAuxiliaryMachines,
+        isImmSelected,
+        selectedFilter2Machine
+      ),
+    [matchingAuxiliaryMachines, isImmSelected, selectedFilter2Machine]
+  );
 
   const isVirtualHrtcSelected = filter3SubMachineId === 'aux-virtual-hrtc';
 
@@ -695,30 +834,131 @@ const PMCalendar = () => {
     <div className="space-y-5">
       {/* Calendar View / Table View Tab Switcher (Calendar first, then Table) */}
       {canViewPm && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveViewTab('calendar')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'calendar'
-                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
-                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
-                }`}
-            >
-              <CalendarDays className="w-4 h-4" />
-              <span>Calendar View</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveViewTab('table')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'table'
-                ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
-                : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
-                }`}
-            >
-              <Table2 className="w-4 h-4" />
-              <span>Table View</span>
-            </button>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center bg-white border border-[#edf1f7] p-1 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.03)] gap-1">
+              <button
+                type="button"
+                onClick={() => setActiveViewTab('calendar')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'calendar'
+                  ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                  : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
+                  }`}
+              >
+                <CalendarDays className="w-4 h-4" />
+                <span>Calendar View</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveViewTab('table')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${activeViewTab === 'table'
+                  ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+                  : 'text-[#475569] hover:text-[#0c1bd6] hover:bg-[#f3f6fb]'
+                  }`}
+              >
+                <Table2 className="w-4 h-4" />
+                <span>Table View</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Shared 3-Level Machine Hierarchy Filters (applies to BOTH Calendar & Table Views) */}
+          <div className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_10px_rgba(15,23,42,0.03)] px-4 py-3">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                {/* 1st Filter: Select Machine Name (Main Machine group) */}
+                <select
+                  aria-label="Filter by Main Machine"
+                  value={viewFilter1}
+                  onChange={(e) => handleViewFilter1Change(e.target.value)}
+                  className="w-full h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+                >
+                  <option value="">All Machine Names</option>
+                  {viewMainGroupOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+
+                {/* 2nd Filter: Machine within selected Main Machine */}
+                <select
+                  aria-label="Filter by Machine"
+                  value={viewFilter2}
+                  onChange={(e) => handleViewFilter2Change(e.target.value)}
+                  disabled={!viewFilter1 || isViewFilter1Loading}
+                  className="w-full h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {!viewFilter1 ? (
+                    <option value="">Select Machine Name First</option>
+                  ) : isViewFilter1Loading ? (
+                    <option value="">Loading machines...</option>
+                  ) : (
+                    <>
+                      <option value="">
+                        All {viewFilter1} ({viewMachinesForFilter1.length})
+                      </option>
+                      {viewMachinesForFilter1.map((m) => {
+                        const srNo = getMachineSrNo(m);
+                        return (
+                          <option key={m.id} value={String(m.id)}>
+                            {m.name}
+                            {srNo ? ` (SR No: ${srNo})` : ''}
+                          </option>
+                        );
+                      })}
+                    </>
+                  )}
+                </select>
+
+                {/* 3rd Filter: Auxiliary Machine matching SR No (Injection Moulding only) */}
+                <select
+                  aria-label="Filter by Auxiliary Machine"
+                  value={viewFilter3}
+                  onChange={(e) => setViewFilter3(e.target.value)}
+                  disabled={
+                    !isViewImmSelected ||
+                    !viewSelectedMachine ||
+                    isViewSubLoading ||
+                    viewAuxiliaryOptions.length === 0
+                  }
+                  className="w-full h-9 px-3 bg-[#f3f6fb] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {viewFilter1 && !isViewImmSelected ? (
+                    <option value="">Not Applicable</option>
+                  ) : !isViewImmSelected || !viewSelectedMachine ? (
+                    <option value="">All Auxiliary Machines</option>
+                  ) : isViewSubLoading ? (
+                    <option value="">Loading auxiliary machines...</option>
+                  ) : viewAuxiliaryOptions.length === 0 ? (
+                    <option value="">No matching auxiliary machines</option>
+                  ) : (
+                    <>
+                      <option value="">
+                        All Auxiliary Machines ({viewAuxiliaryOptions.length})
+                      </option>
+                      {viewAuxiliaryOptions.map((item) => (
+                        <option key={item.filterKey} value={item.filterKey}>
+                          {item.name}
+                          {item.subCategory ? ` — ${item.subCategory}` : ''}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+              </div>
+
+              {hasActiveViewFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetViewFilters}
+                  className="h-9 px-3.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e8effa] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Filters</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -726,7 +966,7 @@ const PMCalendar = () => {
       {/* Tab 1: Calendar View */}
       {canViewPm && activeViewTab === 'calendar' && (
         <PMCalendarView
-          pmTasks={roleScopedPmTasks}
+          pmTasks={filteredPmTasks}
           canSchedulePm={canManagePmSchedules}
           onOpenAddPm={handleOpenAddPm}
           onOpenPmChecksheet={handleOpenChecksheet}
@@ -737,7 +977,7 @@ const PMCalendar = () => {
       {canViewPm && activeViewTab === 'table' && (
         <PMScheduleManagerModal
           inline
-          pmTasks={roleScopedPmTasks}
+          pmTasks={filteredPmTasks}
           isLoading={combinedLoading}
           errorMessage={combinedError}
           onRefresh={handleRefreshAll}

@@ -589,7 +589,7 @@ export const MTC_TRACKING_GROUPS = [
       { sNo: 9, checkpoint: 'Check motor amp by clamp meter' },
       { sNo: 10, checkpoint: 'Check and clean all relay and contractor point' },
       { sNo: 11, checkpoint: 'Check and tight all nuts and bolts in machine' },
-      { sNo: 12, checkpoint: 'Check and clean Y stainer of the machine' },
+      { sNo: 12, checkpoint: 'Check Solenoid valve condition' },
     ],
   },
   {

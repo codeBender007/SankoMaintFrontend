@@ -721,6 +721,8 @@ export const normalizeAuxiliaryPmRecord = (raw) => {
     });
   });
 
+  let metaStartDate = '';
+  let metaEndDate = '';
   const rawPerf = parseJsonIfString(raw.performed_by_initials);
   if (rawPerf && typeof rawPerf === 'object' && !Array.isArray(rawPerf)) {
     Object.entries(rawPerf).forEach(([k, v]) => {
@@ -732,6 +734,15 @@ export const normalizeAuxiliaryPmRecord = (raw) => {
         });
         return;
       }
+      if (k === '_startDate' || k === '_start_date') {
+        if (v) metaStartDate = String(v).trim();
+        return;
+      }
+      if (k === '_endDate' || k === '_end_date') {
+        if (v) metaEndDate = String(v).trim();
+        return;
+      }
+      if (k.startsWith('_')) return;
       if (String(v || '').trim()) {
         performedBy[String(k).trim()] = String(v).trim();
       }
@@ -788,10 +799,17 @@ export const normalizeAuxiliaryPmRecord = (raw) => {
     Boolean(createdAtYmd) && (!monthYear || createdAtYmd.startsWith(monthYear));
   const startDate =
     extractIsoYmd(raw.start_date) ||
+    extractIsoYmd(raw.startDate) ||
     extractIsoYmd(raw.scheduled_date) ||
+    extractIsoYmd(raw.scheduledDate) ||
+    extractIsoYmd(metaStartDate) ||
     (createdAtMatchesMonth ? createdAtYmd : '') ||
     (monthYear ? `${monthYear}-01` : '');
-  const endDate = extractIsoYmd(raw.end_date) || '';
+  const endDate =
+    extractIsoYmd(raw.end_date) ||
+    extractIsoYmd(raw.stop_date) ||
+    extractIsoYmd(metaEndDate) ||
+    '';
 
   return {
     ...raw,
@@ -925,12 +943,39 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
   }));
 
   const revisions = serializeRevisionHistoryRows(sheet?.revisions || []);
+  const preservedStartDate = String(
+    sheet?.startDate ||
+      sheet?.start_date ||
+      sheet?.scheduledDueDate ||
+      sheet?.inspectionDate ||
+      ''
+  )
+    .trim()
+    .slice(0, 10);
+  const preservedEndDate = String(
+    sheet?.endDate || sheet?.stopDate || sheet?.end_date || ''
+  )
+    .trim()
+    .slice(0, 10);
+  const performedByWithMeta = { ...performedBy };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(preservedStartDate)) {
+    performedByWithMeta._startDate = preservedStartDate;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(preservedEndDate)) {
+    performedByWithMeta._endDate = preservedEndDate;
+  }
+  if (
+    sheet?.dayStatuses &&
+    typeof sheet.dayStatuses === 'object' &&
+    Object.keys(sheet.dayStatuses).length > 0
+  ) {
+    performedByWithMeta._dayStatuses = sheet.dayStatuses;
+  }
 
   return {
     checkpoints,
-    marks,
     observations,
-    performed_by_initials: performedBy,
+    performed_by_initials: performedByWithMeta,
     verified_by_initials: verifiedBy,
     revisions_data: revisions,
     prepared_by: sheet?.preparedBy || actorName || null,
