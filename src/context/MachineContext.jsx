@@ -620,7 +620,7 @@ export const MachineProvider = ({ children }) => {
           };
           const res = await inspectionApiService.createAuxiliaryPm(auxPayload);
           if (res.inspection) upsertLocalInspection(res.inspection);
-          await refreshInspections();
+          refreshInspections().catch(() => {});
           return { ok: true, schedule: res.inspection, message: res.message };
         }
 
@@ -651,7 +651,7 @@ export const MachineProvider = ({ children }) => {
         };
         const res = await inspectionApiService.createInspection(payload);
         if (res.inspection) upsertLocalInspection(res.inspection);
-        await refreshInspections();
+        refreshInspections().catch(() => {});
         return { ok: true, schedule: res.inspection, message: res.message };
       } catch (err) {
         return {
@@ -754,10 +754,10 @@ export const MachineProvider = ({ children }) => {
 
       const startDate = String(
         payload.startDate ||
-          payload.start_date ||
-          payload.scheduledDueDate ||
-          payload.inspectionDate ||
-          ''
+        payload.start_date ||
+        payload.scheduledDueDate ||
+        payload.inspectionDate ||
+        ''
       ).trim();
       const monthYear = String(
         payload.monthYear || payload.month_year || startDate || ''
@@ -776,9 +776,9 @@ export const MachineProvider = ({ children }) => {
             machine_id: Number(payload.machineId) || payload.machineId,
             ...(payload.subMachineId
               ? {
-                  sub_machine_id:
-                    Number(payload.subMachineId) || payload.subMachineId,
-                }
+                sub_machine_id:
+                  Number(payload.subMachineId) || payload.subMachineId,
+              }
               : {}),
             auxiliary_type: auxApiType || 'MTC',
             month_year: monthYear,
@@ -803,9 +803,9 @@ export const MachineProvider = ({ children }) => {
           machine_id: Number(payload.machineId) || payload.machineId,
           ...(payload.subMachineId
             ? {
-                sub_machine_id:
-                  Number(payload.subMachineId) || payload.subMachineId,
-              }
+              sub_machine_id:
+                Number(payload.subMachineId) || payload.subMachineId,
+            }
             : {}),
           month_year: monthYear,
           ...(startDate ? { start_date: startDate } : {}),
@@ -849,14 +849,15 @@ export const MachineProvider = ({ children }) => {
       const res = isAux
         ? await inspectionApiService.fillAuxiliaryPmChecksheet(targetId, apiPayload)
         : await inspectionApiService.fillInspectionChecksheet(targetId, apiPayload);
-      if (res.inspection) upsertLocalInspection(res.inspection);
-      const freshDetail = await (isAux
-        ? inspectionApiService.fetchAuxiliaryPmById(targetId)
-        : inspectionApiService.fetchInspectionById(targetId)
-      ).catch(() => null);
-      await refreshInspections();
-      if (freshDetail) upsertLocalInspection(freshDetail);
-      return freshDetail || res.inspection;
+      const updated =
+        res.inspection ||
+        (await (isAux
+          ? inspectionApiService.fetchAuxiliaryPmById(targetId)
+          : inspectionApiService.fetchInspectionById(targetId)
+        ).catch(() => null));
+      if (updated) upsertLocalInspection(updated);
+      refreshInspections().catch(() => {});
+      return updated;
     },
     [ensurePeriodInspectionRecord, upsertLocalInspection, refreshInspections]
   );
@@ -875,14 +876,15 @@ export const MachineProvider = ({ children }) => {
       const res = isAux
         ? await inspectionApiService.submitAuxiliaryPmChecksheet(targetId, apiPayload)
         : await inspectionApiService.submitInspectionChecksheet(targetId, apiPayload);
-      if (res.inspection) upsertLocalInspection(res.inspection);
-      const freshDetail = await (isAux
-        ? inspectionApiService.fetchAuxiliaryPmById(targetId)
-        : inspectionApiService.fetchInspectionById(targetId)
-      ).catch(() => null);
-      await refreshInspections();
-      if (freshDetail) upsertLocalInspection(freshDetail);
-      return freshDetail || res.inspection;
+      const updated =
+        res.inspection ||
+        (await (isAux
+          ? inspectionApiService.fetchAuxiliaryPmById(targetId)
+          : inspectionApiService.fetchInspectionById(targetId)
+        ).catch(() => null));
+      if (updated) upsertLocalInspection(updated);
+      refreshInspections().catch(() => {});
+      return updated;
     },
     [ensurePeriodInspectionRecord, upsertLocalInspection, refreshInspections]
   );
@@ -925,14 +927,15 @@ export const MachineProvider = ({ children }) => {
       const res = isAux
         ? await inspectionApiService.reviewAuxiliaryPmChecksheet(recordId, reviewPayload)
         : await inspectionApiService.reviewInspectionChecksheet(recordId, reviewPayload);
-      if (res.inspection) upsertLocalInspection(res.inspection);
-      const freshDetail = await (isAux
-        ? inspectionApiService.fetchAuxiliaryPmById(recordId)
-        : inspectionApiService.fetchInspectionById(recordId)
-      ).catch(() => null);
-      await refreshInspections();
-      if (freshDetail) upsertLocalInspection(freshDetail);
-      return freshDetail || res.inspection;
+      const updated =
+        res.inspection ||
+        (await (isAux
+          ? inspectionApiService.fetchAuxiliaryPmById(recordId)
+          : inspectionApiService.fetchInspectionById(recordId)
+        ).catch(() => null));
+      if (updated) upsertLocalInspection(updated);
+      refreshInspections().catch(() => {});
+      return updated;
     },
     [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
   );
@@ -986,14 +989,15 @@ export const MachineProvider = ({ children }) => {
           throw closeErr;
         }
       }
-      if (res.inspection) upsertLocalInspection(res.inspection);
-      const freshDetail = await (isAux
-        ? inspectionApiService.fetchAuxiliaryPmById(recordId)
-        : inspectionApiService.fetchInspectionById(recordId)
-      ).catch(() => null);
-      await refreshInspections();
-      if (freshDetail) upsertLocalInspection(freshDetail);
-      return freshDetail || res.inspection;
+      const updated =
+        res.inspection ||
+        (await (isAux
+          ? inspectionApiService.fetchAuxiliaryPmById(recordId)
+          : inspectionApiService.fetchInspectionById(recordId)
+        ).catch(() => null));
+      if (updated) upsertLocalInspection(updated);
+      refreshInspections().catch(() => {});
+      return updated;
     },
     [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
   );
@@ -1048,14 +1052,15 @@ export const MachineProvider = ({ children }) => {
       const res = isAux
         ? await inspectionApiService.rejectAuxiliaryPmChecksheet(recordId, payload)
         : await inspectionApiService.rejectInspectionChecksheet(recordId, payload);
-      if (res.inspection) upsertLocalInspection(res.inspection);
-      const freshDetail = await (isAux
-        ? inspectionApiService.fetchAuxiliaryPmById(recordId)
-        : inspectionApiService.fetchInspectionById(recordId)
-      ).catch(() => null);
-      await refreshInspections();
-      if (freshDetail) upsertLocalInspection(freshDetail);
-      return freshDetail || res.inspection;
+      const updated =
+        res.inspection ||
+        (await (isAux
+          ? inspectionApiService.fetchAuxiliaryPmById(recordId)
+          : inspectionApiService.fetchInspectionById(recordId)
+        ).catch(() => null));
+      if (updated) upsertLocalInspection(updated);
+      refreshInspections().catch(() => {});
+      return updated;
     },
     [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
   );

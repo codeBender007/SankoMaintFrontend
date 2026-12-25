@@ -338,7 +338,8 @@ export const MaintenanceProvider = ({ children }) => {
         };
         const res = await pmApiService.createPm(payload);
         if (res.pm) upsertLocalPm(res.pm);
-        await refreshPmChecklists();
+        // Sync full list in background so Add PM closes immediately after POST 201
+        refreshPmChecklists().catch(() => {});
         return { ok: true, checklist: res.pm, message: res.message };
       } catch (err) {
         return {
@@ -370,7 +371,7 @@ export const MaintenanceProvider = ({ children }) => {
         };
         const res = await pmApiService.updatePmSchedule(pmId, payload);
         if (res.pm) upsertLocalPm(res.pm);
-        await refreshPmChecklists();
+        refreshPmChecklists().catch(() => {});
         return { ok: true, checklist: res.pm, message: res.message };
       } catch (err) {
         return {
@@ -418,10 +419,11 @@ export const MaintenanceProvider = ({ children }) => {
         const payload = buildPmFillPayloadFromSheet(sheet, remarks);
         const res = await pmApiService.fillPmChecksheet(pmId, payload);
         if (res.pm) upsertLocalPm(res.pm);
-        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
-        if (fresh) upsertLocalPm(fresh);
-        await refreshPmChecklists();
-        return { ok: true, checklist: fresh || res.pm, message: res.message };
+        const updated =
+          res.pm || (await pmApiService.fetchPmById(pmId).catch(() => null));
+        if (updated) upsertLocalPm(updated);
+        refreshPmChecklists().catch(() => {});
+        return { ok: true, checklist: updated, message: res.message };
       } catch (err) {
         return {
           ok: false,
@@ -448,11 +450,10 @@ export const MaintenanceProvider = ({ children }) => {
       );
 
       const res = await pmApiService.submitPmChecksheet(pmId, payload);
-      if (res.pm) upsertLocalPm(res.pm);
-      const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
-      if (fresh) upsertLocalPm(fresh);
-      await refreshPmChecklists();
-      const updated = fresh || res.pm;
+      const updated =
+        res.pm || (await pmApiService.fetchPmById(pmId).catch(() => null));
+      if (updated) upsertLocalPm(updated);
+      refreshPmChecklists().catch(() => {});
       const failedCount = (updated?.checklistItems || []).filter(
         (i) => i.result === 'Fail'
       ).length;
@@ -499,14 +500,14 @@ export const MaintenanceProvider = ({ children }) => {
           reviewPayload.model = String(model).trim();
         }
         const res = await pmApiService.reviewPmChecksheet(pmId, reviewPayload);
-        if (res.pm) upsertLocalPm(res.pm);
-        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
-        if (fresh) upsertLocalPm(fresh);
-        await refreshPmChecklists();
+        const updated =
+          res.pm || (await pmApiService.fetchPmById(pmId).catch(() => null));
+        if (updated) upsertLocalPm(updated);
+        refreshPmChecklists().catch(() => {});
         return {
           ok: true,
-          status: (fresh || res.pm)?.status || 'Pending Admin Approval',
-          checklist: fresh || res.pm,
+          status: updated?.status || 'Pending Admin Approval',
+          checklist: updated,
           message: res.message,
         };
       } catch (err) {
@@ -551,11 +552,12 @@ export const MaintenanceProvider = ({ children }) => {
             throw closeErr;
           }
         }
-        if (res.pm) upsertLocalPm(res.pm);
-        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
-        if (fresh) upsertLocalPm(fresh);
-        await refreshPmChecklists();
-        return { ok: true, checklist: fresh || res.pm, message: res.message };
+        const updated =
+          res.pm || (await pmApiService.fetchPmById(pmId).catch(() => null));
+        if (updated) upsertLocalPm(updated);
+        // Background sync picks up the auto-generated next cycle without blocking Approve
+        refreshPmChecklists().catch(() => {});
+        return { ok: true, checklist: updated, message: res.message };
       } catch (err) {
         return {
           ok: false,
@@ -608,11 +610,10 @@ export const MaintenanceProvider = ({ children }) => {
       };
       try {
         const res = await pmApiService.rejectPmChecksheet(pmId, payload);
-        if (res.pm) upsertLocalPm(res.pm);
-        const fresh = await pmApiService.fetchPmById(pmId).catch(() => null);
-        if (fresh) upsertLocalPm(fresh);
-        await refreshPmChecklists();
-        const updated = fresh || res.pm;
+        const updated =
+          res.pm || (await pmApiService.fetchPmById(pmId).catch(() => null));
+        if (updated) upsertLocalPm(updated);
+        refreshPmChecklists().catch(() => {});
         return {
           ok: true,
           status:

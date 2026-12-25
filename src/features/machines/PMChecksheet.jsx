@@ -1114,7 +1114,9 @@ const PMChecksheet = () => {
       setValidationError(res?.error || 'Unable to save PM draft to server.');
       return;
     }
-    await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+    if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
+      Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+    }
     if (!pmIdParam) {
       setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
     }
@@ -1254,7 +1256,9 @@ const PMChecksheet = () => {
       );
 
       if (!result) return;
-      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
+      Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+    }
       setSubmittedCycleSlots((prev) => ({
         ...prev,
         [cycleSlotKey]: true,

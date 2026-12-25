@@ -996,7 +996,9 @@ const DailyChecksheet = () => {
         },
       };
       const saved = await saveChecksheetDraft(payloadWithInitials, user);
-      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
+        Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      }
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -1100,7 +1102,9 @@ const DailyChecksheet = () => {
         },
       };
       const submitted = await submitMachineChecksheet(payloadWithInitials, user);
-      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
+        Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      }
       const nextSlotKey = submitted?.recordId
         ? `${submitted.recordId}|${activeTargetDay}`
         : activeDaySlotKey;
