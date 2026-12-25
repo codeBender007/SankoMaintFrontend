@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
-import { Calendar, CheckCircle2, XCircle } from 'lucide-react';
+import { Calendar, CheckCircle2, Lock as LockIcon, XCircle } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
 import { useInventory } from '../../context/InventoryContext';
@@ -250,7 +250,7 @@ const DailyChecksheet = () => {
     adminApproveChecksheet,
     rejectInspectionChecksheet,
   } = useMachines();
-  const { spareParts, deductSparePartsForPm } = useInventory();
+  const { spareParts, refreshSpareParts, refreshTransactions } = useInventory();
   const { activeRole, user, hasPermission } = useAuth();
 
   const perms = getMachineChecksheetPermissions(
@@ -454,6 +454,9 @@ const DailyChecksheet = () => {
   const [validationError, setValidationError] = useState('');
   const [actionBanner, setActionBanner] = useState(null);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [isSubmittingSheet, setIsSubmittingSheet] = useState(false);
+  const isSubmittingSheetRef = useRef(false);
+  const [submittedDaySlots, setSubmittedDaySlots] = useState({});
 
   const targetInspectionId = recordIdParam || scheduleIdParam || taskIdParam || '';
   const isAuxiliaryParam = searchParams.get('aux') === '1';
@@ -653,10 +656,19 @@ const DailyChecksheet = () => {
     activeTargetDate?.isoDate && activeTargetDate.isoDate > localTodayIso
   );
 
+  const activeDaySlotKey = `${draftSlotKey}|${activeTargetDay}`;
+  const isActiveDayPendingReview = isActiveDayRejected
+    ? false
+    : Boolean(submittedDaySlots[activeDaySlotKey]) ||
+      activeDayStatus === 'PENDING_ENGINEER_REVIEW' ||
+      activeDayStatus === 'PENDING_ADMIN_APPROVAL' ||
+      (!isMultiDayRecurringSheet &&
+        (currentStatus === 'Submitted' || currentStatus === 'Engineer Approved'));
+
   const isNewActiveDayReadyForFill =
     isMultiDayRecurringSheet &&
     !isActiveDayClosed &&
-    !isActiveDayAlreadyFilled &&
+    !isActiveDayPendingReview &&
     !isFutureTargetDate &&
     activeTargetDate.isoDate >= scheduleStartDateInfo.isoDate;
 
@@ -664,6 +676,7 @@ const DailyChecksheet = () => {
     perms.canFillAndSubmit &&
     isAssignedToCurrentTechnician &&
     !isActiveDayClosed &&
+    !isActiveDayPendingReview &&
     !isFutureTargetDate &&
     (currentStatus === 'Scheduled' ||
       currentStatus === 'Draft' ||
@@ -674,11 +687,11 @@ const DailyChecksheet = () => {
       isNewActiveDayReadyForFill);
 
   // For Daily/Weekly sheets, allow Technician Stage 1 submission whenever the active day
-  // itself is not CLOSED (including REJECTED or newly active days even if a prior day is CLOSED),
-  // as long as the target date is not in the future.
-  // For Monthly sheets, sheet-level CLOSED locks the cycle while REJECTED unlocks it.
+  // itself is not CLOSED and not already submitted/pending review (and not in the future).
+  // For Monthly sheets, sheet-level CLOSED / Submitted locks the cycle while REJECTED unlocks it.
   const isStage1SubmittableStatus =
     !isFutureTargetDate &&
+    !isActiveDayPendingReview &&
     (!persistedRecord ||
       isActiveDayRejected ||
       isSheetRejected ||
@@ -694,9 +707,13 @@ const DailyChecksheet = () => {
     !isActiveDayRejected &&
     !isSheetRejected &&
     !isStage1SubmittableStatus;
-  const closedForTechnicianMessage = isMultiDayRecurringSheet
-    ? `Day ${activeTargetDay} of checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`
-    : `Checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`;
+  const closedForTechnicianMessage = isActiveDayPendingReview
+    ? isMultiDayRecurringSheet
+      ? `Day ${activeTargetDay} of checksheet ${persistedRecord?.recordId || currentSheet.recordId || ''} has been submitted and is awaiting Engineer/Admin review.`
+      : `Checksheet ${persistedRecord?.recordId || currentSheet.recordId || ''} has been submitted and is awaiting Engineer/Admin review.`
+    : isMultiDayRecurringSheet
+      ? `Day ${activeTargetDay} of checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`
+      : `Checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`;
   const canPerformEngineerReview =
     perms.canEngineerReview && currentStatus === 'Submitted';
   const canPerformAdminApproval =
@@ -953,7 +970,6 @@ const DailyChecksheet = () => {
     const {
       error: spareError,
       normalized: normalizedSpareParts,
-      deltaToDeduct,
     } = validateAndComputeSparePartsDelta(
       currentSparePartsRows,
       committedSpareParts,
@@ -970,17 +986,17 @@ const DailyChecksheet = () => {
         ...currentSheet,
         sparePartsUsed: normalizedSpareParts,
         activeDay: activeTargetDay,
+        dayStatuses: {
+          ...(currentSheet.dayStatuses || {}),
+          [String(activeTargetDay)]: 'IN_PROGRESS',
+        },
         performedBy: {
           ...(currentSheet.performedBy || {}),
           ...(loggedInInitials ? { [activeTargetDay]: loggedInInitials } : {}),
         },
       };
       const saved = await saveChecksheetDraft(payloadWithInitials, user);
-      if (deltaToDeduct.length > 0) {
-        await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
-          () => {}
-        );
-      }
+      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -1001,8 +1017,18 @@ const DailyChecksheet = () => {
         route: '/pm/calendar?tab=inspection',
       });
     } catch (err) {
+      const rawErr = extractInspectionApiError(
+        err,
+        'Unable to save inspection draft.'
+      );
+      const isAuxClosedMultiDayBlock =
+        isMultiDayRecurringSheet &&
+        Boolean(persistedRecord?.isAuxiliaryPm || isAuxiliaryParam) &&
+        /is in 'CLOSED' status|is currently 'CLOSED'/i.test(rawErr);
       setValidationError(
-        extractInspectionApiError(err, 'Unable to save inspection draft.')
+        isAuxClosedMultiDayBlock
+          ? `Day ${activeTargetDay} (${activeTargetDate.isoDate}) is open on this ${activeFrequency} Auxiliary checksheet, but backend endpoint PATCH /api/pm/auxiliary/${currentSheet.recordId}/fill currently blocks edits once the sheet-level status is 'CLOSED' from an earlier approved day.`
+          : rawErr
       );
     } finally {
       setIsSavingDraft(false);
@@ -1010,7 +1036,7 @@ const DailyChecksheet = () => {
   };
 
   const handleSubmitChecksheet = async () => {
-    if (!isTechnicianEditable) return;
+    if (!isTechnicianEditable || isSubmittingSheetRef.current) return;
     if (!canTechnicianSubmitToApi) {
       setValidationError(closedForTechnicianMessage);
       return;
@@ -1024,7 +1050,6 @@ const DailyChecksheet = () => {
     const {
       error: spareError,
       normalized: normalizedSpareParts,
-      deltaToDeduct,
     } = validateAndComputeSparePartsDelta(
       currentSparePartsRows,
       committedSpareParts,
@@ -1056,23 +1081,34 @@ const DailyChecksheet = () => {
       return;
     }
 
+    isSubmittingSheetRef.current = true;
+    setIsSubmittingSheet(true);
     setValidationError('');
+    setActionBanner(null);
     try {
       const payloadWithInitials = {
         ...currentSheet,
         sparePartsUsed: normalizedSpareParts,
         activeDay: activeTargetDay,
+        dayStatuses: {
+          ...(currentSheet.dayStatuses || {}),
+          [String(activeTargetDay)]: 'PENDING_ENGINEER_REVIEW',
+        },
         performedBy: {
           ...(currentSheet.performedBy || {}),
           ...(loggedInInitials ? { [activeTargetDay]: loggedInInitials } : {}),
         },
       };
       const submitted = await submitMachineChecksheet(payloadWithInitials, user);
-      if (deltaToDeduct.length > 0) {
-        await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
-          () => {}
-        );
-      }
+      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      const nextSlotKey = submitted?.recordId
+        ? `${submitted.recordId}|${activeTargetDay}`
+        : activeDaySlotKey;
+      setSubmittedDaySlots((prev) => ({
+        ...prev,
+        [activeDaySlotKey]: true,
+        [nextSlotKey]: true,
+      }));
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -1081,6 +1117,11 @@ const DailyChecksheet = () => {
       if (submitted?.recordId) {
         setSearchParams(buildSheetSearchParams(submitted.recordId));
       }
+      setActionBanner({
+        tone: 'green',
+        title: `Checksheet Submitted (${submitted?.recordId || currentSheet.recordId || ''})`,
+        message: `Day ${activeTargetDay} (${activeTargetDate.isoDate}) has been submitted for Engineer review and is now locked.`,
+      });
       notify({
         type: 'success',
         title: 'Inspection Checksheet Submitted',
@@ -1089,9 +1130,22 @@ const DailyChecksheet = () => {
         route: '/maintenance/history?tab=inspection',
       });
     } catch (err) {
-      setValidationError(
-        extractInspectionApiError(err, 'Unable to submit inspection checksheet.')
+      const rawErr = extractInspectionApiError(
+        err,
+        'Unable to submit inspection checksheet.'
       );
+      const isAuxClosedMultiDayBlock =
+        isMultiDayRecurringSheet &&
+        Boolean(persistedRecord?.isAuxiliaryPm || isAuxiliaryParam) &&
+        /is in 'CLOSED' status|is currently 'CLOSED'/i.test(rawErr);
+      setValidationError(
+        isAuxClosedMultiDayBlock
+          ? `Day ${activeTargetDay} (${activeTargetDate.isoDate}) is open on this ${activeFrequency} Auxiliary checksheet, but backend endpoint PATCH /api/pm/auxiliary/${currentSheet.recordId}/submit currently blocks Stage 1 submission once the sheet-level status is 'CLOSED' from an earlier approved day.`
+          : rawErr
+      );
+    } finally {
+      isSubmittingSheetRef.current = false;
+      setIsSubmittingSheet(false);
     }
   };
 
@@ -1244,7 +1298,7 @@ const DailyChecksheet = () => {
       {/* Future-Dated Schedule Lock Banner */}
       {isFutureTargetDate && perms.canFillAndSubmit && (
         <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs text-[#334155] flex items-center gap-2.5 print:hidden">
-          <Lock className="w-4 h-4 text-[#64748b] shrink-0" />
+          <LockIcon className="w-4 h-4 text-[#64748b] shrink-0" />
           <p className="font-semibold">
             Future-dated schedule ({activeTargetDate.isoDate}) is read-only and cannot be filled before its scheduled date.
           </p>
@@ -1281,6 +1335,8 @@ const DailyChecksheet = () => {
         checkpointCount={visibleChecksheetItems.length}
         assignedTechnician={activeScheduleMeta?.technicianName || ''}
         isEditable={isTechnicianEditable}
+        isSavingDraft={isSavingDraft}
+        isSubmitting={isSubmittingSheet}
         onClear={handleResetSheet}
         onSaveDraft={handleSaveDraft}
         onSubmit={canTechnicianSubmitToApi ? handleSubmitChecksheet : undefined}

@@ -1,7 +1,6 @@
 import apiClient from '../../services/api';
 import { createInitialRevisions } from './checksheetService';
 import {
-  encodeTextWithPmSpareParts,
   extractTextAndPmSpareParts,
   normalizePmSparePartsList,
 } from './pmSparePartsUtils';
@@ -622,6 +621,10 @@ export const normalizeInspectionRecord = (raw) => {
     observations,
     revisions,
     sparePartsUsed: (() => {
+      const fromApi = normalizePmSparePartsList(
+        raw.spare_parts_used || raw.sparePartsUsed || []
+      );
+      if (fromApi.length > 0) return fromApi;
       const fromEntries = normalizePmSparePartsList(
         rawEntriesData?.sparePartsUsed || rawEntriesData?.spare_parts_used || []
       );
@@ -882,7 +885,13 @@ export const normalizeAuxiliaryPmRecord = (raw) => {
     observations,
     revisions,
     checkpoints,
-    sparePartsUsed: extractTextAndPmSpareParts(raw.technician_remarks || '').sparePartsUsed,
+    sparePartsUsed: (() => {
+      const fromApi = normalizePmSparePartsList(
+        raw.spare_parts_used || raw.sparePartsUsed || []
+      );
+      if (fromApi.length > 0) return fromApi;
+      return extractTextAndPmSpareParts(raw.technician_remarks || '').sparePartsUsed;
+    })(),
     preparedBy: raw.prepared_by || '',
     approvedBy: raw.approved_by || raw.approved_by_user?.full_name || '',
     submittedBy:
@@ -984,10 +993,14 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
     performedByWithMeta._dayStatuses = sheet.dayStatuses;
   }
 
-  const encodedAuxRemarks = encodeTextWithPmSpareParts(
-    sheet?.technicianRemarks || '',
+  const apiAuxSparePartsUsed = normalizePmSparePartsList(
     sheet?.sparePartsUsed || []
-  );
+  )
+    .filter((sp) => sp.partId != null && !Number.isNaN(Number(sp.partId)))
+    .map((sp) => ({
+      PartId: Number(sp.partId),
+      quantity_used: Number(sp.quantityUsed),
+    }));
 
   return {
     checkpoints,
@@ -996,7 +1009,10 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
     verified_by_initials: verifiedBy,
     revisions_data: revisions,
     prepared_by: sheet?.preparedBy || actorName || null,
-    technician_remarks: encodedAuxRemarks || null,
+    technician_remarks: sheet?.technicianRemarks || null,
+    ...(Array.isArray(sheet?.sparePartsUsed)
+      ? { spare_parts_used: apiAuxSparePartsUsed }
+      : {}),
   };
 };
 
@@ -1048,20 +1064,26 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
   const normalizedSpareParts = normalizePmSparePartsList(
     sheet?.sparePartsUsed || []
   );
+  const apiDailySparePartsUsed = normalizedSpareParts
+    .filter((sp) => sp.partId != null && !Number.isNaN(Number(sp.partId)))
+    .map((sp) => ({
+      PartId: Number(sp.partId),
+      quantity_used: Number(sp.quantityUsed),
+    }));
 
   return {
     prepared_by: sheet?.preparedBy || actorName || null,
     technician_remarks: sheet?.technicianRemarks || null,
     performed_by_initials: performedBy,
     verified_by_initials: verifiedBy,
+    ...(Array.isArray(sheet?.sparePartsUsed)
+      ? { spare_parts_used: apiDailySparePartsUsed }
+      : {}),
     entries_data: {
       ...(preservedStartDate ? { startDate: preservedStartDate } : {}),
       ...(activeDayVal != null ? { activeDay: activeDayVal } : {}),
       ...(existingDayStatuses && Object.keys(existingDayStatuses).length > 0
         ? { dayStatuses: existingDayStatuses }
-        : {}),
-      ...(normalizedSpareParts.length > 0
-        ? { sparePartsUsed: normalizedSpareParts }
         : {}),
       marks,
       dataValues,

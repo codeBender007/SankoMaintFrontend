@@ -5,7 +5,7 @@ import {
   Calendar,
   Printer,
   RotateCcw,
-  Lock,
+  Lock as LockIcon,
   CheckCircle2,
   XCircle,
   AlertTriangle,
@@ -467,7 +467,7 @@ const PMChecksheet = () => {
     rejectPmChecklist,
   } = useMaintenance();
   const { machines } = useMachines();
-  const { spareParts, deductSparePartsForPm } = useInventory();
+  const { spareParts, refreshSpareParts, refreshTransactions } = useInventory();
   const { activeRole, user, hasPermission } = useAuth();
 
   // Scope standalone/new-cycle sheet state by cycleSlotKey so switching between cycles
@@ -505,6 +505,8 @@ const PMChecksheet = () => {
   const [sparePartsEditsByKey, setSparePartsEditsByKey] = useState({});
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isSubmittingPm, setIsSubmittingPm] = useState(false);
+  const isSubmittingPmRef = useRef(false);
+  const [submittedCycleSlots, setSubmittedCycleSlots] = useState({});
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
   const [engineerRemarksByPm, setEngineerRemarksByPm] = useState({});
   const [fetchedMachinesByKey, setFetchedMachinesByKey] = useState({});
@@ -666,7 +668,12 @@ const PMChecksheet = () => {
     pmFillWindow.hasWindow &&
     !isWithinFillWindow;
 
+  const isOptimisticallySubmitted = Boolean(
+    submittedCycleSlots[pmRecord?.pmId || cycleSlotKey]
+  );
+
   const isTechnicianEditable =
+    !isOptimisticallySubmitted &&
     ((isScheduledPm &&
       isTechnician &&
       TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status)) ||
@@ -1081,7 +1088,6 @@ const PMChecksheet = () => {
     const {
       error: spareError,
       normalized: normalizedSpareParts,
-      deltaToDeduct,
     } = validateAndComputeSparePartsDelta(
       currentSparePartsRows,
       committedSpareParts,
@@ -1108,11 +1114,7 @@ const PMChecksheet = () => {
       setValidationError(res?.error || 'Unable to save PM draft to server.');
       return;
     }
-    if (deltaToDeduct.length > 0) {
-      await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
-        () => {}
-      );
-    }
+    await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
     if (!pmIdParam) {
       setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
     }
@@ -1157,7 +1159,11 @@ const PMChecksheet = () => {
   };
 
   const handleConfirmSubmit = async () => {
-    if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable || isSubmittingPm) {
+    if (
+      (!isScheduledPm && !isNewCyclePm) ||
+      !isTechnicianEditable ||
+      isSubmittingPmRef.current
+    ) {
       return;
     }
     if (!String(sheet.endTime || '').trim()) {
@@ -1176,19 +1182,20 @@ const PMChecksheet = () => {
       return;
     }
 
+    isSubmittingPmRef.current = true;
     setIsSubmittingPm(true);
     setValidationError('');
 
     const {
       error: spareError,
       normalized: normalizedSpareParts,
-      deltaToDeduct,
     } = validateAndComputeSparePartsDelta(
       currentSparePartsRows,
       committedSpareParts,
       spareParts
     );
     if (spareError) {
+      isSubmittingPmRef.current = false;
       setIsSubmittingPm(false);
       setIsSubmitConfirmOpen(false);
       setValidationError(spareError);
@@ -1247,11 +1254,12 @@ const PMChecksheet = () => {
       );
 
       if (!result) return;
-      if (deltaToDeduct.length > 0) {
-        await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
-          () => {}
-        );
-      }
+      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      setSubmittedCycleSlots((prev) => ({
+        ...prev,
+        [cycleSlotKey]: true,
+        [targetRecord.pmId]: true,
+      }));
       if (!pmIdParam) {
         setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
       }
@@ -1279,6 +1287,7 @@ const PMChecksheet = () => {
         extractPmApiError(err, 'Unable to submit PM checksheet to server.')
       );
     } finally {
+      isSubmittingPmRef.current = false;
       setIsSubmittingPm(false);
       setIsSubmitConfirmOpen(false);
     }
@@ -1495,6 +1504,7 @@ const PMChecksheet = () => {
           checkpointCount={visibleRows.length}
           assignedTechnician={pmRecord?.assignedTechnician || 'All Technicians'}
           isEditable={isTechnicianEditable}
+          isSubmitting={isSubmittingPm}
           onClear={handleClearSheet}
           onSaveDraft={handleSaveDraft}
           onSubmit={handleRequestSubmit}
@@ -1513,7 +1523,7 @@ const PMChecksheet = () => {
             </button>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f1f5f9] text-[#475569] text-xs font-bold">
-              <Lock className="w-3.5 h-3.5" />
+              <LockIcon className="w-3.5 h-3.5" />
               <span>Read-Only</span>
             </span>
           )}
@@ -1531,7 +1541,7 @@ const PMChecksheet = () => {
       {/* Future-Dated Schedule Lock Banner */}
       {isFutureScheduledPm && isTechnician && (
         <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs text-[#334155] flex items-center gap-2.5 print:hidden">
-          <Lock className="w-4 h-4 text-[#64748b] shrink-0" />
+          <LockIcon className="w-4 h-4 text-[#64748b] shrink-0" />
           <p className="font-semibold">
             Future-dated schedule ({pmFillWindow.startIso}) is read-only and cannot be filled before its scheduled date.
           </p>

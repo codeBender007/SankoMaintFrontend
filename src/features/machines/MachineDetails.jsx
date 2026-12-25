@@ -382,6 +382,45 @@ const MachineDetails = () => {
       return true;
     };
 
+    const nowLocal = new Date();
+    const localTodayIso = `${nowLocal.getFullYear()}-${String(
+      nowLocal.getMonth() + 1
+    ).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+
+    const toLocalIsoYmd = (raw) => {
+      if (!raw) return '';
+      const text = String(raw).trim();
+      const isoMatch = text.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3] || '01'}`;
+      }
+      const dmyMatch = text.match(/^(\d{2})[./-](\d{2})[./-](\d{4})/);
+      if (dmyMatch) {
+        return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+      }
+      return '';
+    };
+
+    const isEligiblePmForHistory = (rec, rawDate) => {
+      const uiStatusLower = String(rec?.status || '').trim().toLowerCase();
+      const rawStatusUpper = String(rec?.rawStatus || '').trim().toUpperCase();
+      if (
+        uiStatusLower === 'scheduled' ||
+        uiStatusLower === 'pending' ||
+        uiStatusLower === 'upcoming' ||
+        rawStatusUpper === 'OPEN' ||
+        rawStatusUpper === 'SCHEDULED' ||
+        rawStatusUpper === 'PENDING'
+      ) {
+        return false;
+      }
+      const isoYmd = toLocalIsoYmd(rawDate);
+      if (isoYmd && isoYmd > localTodayIso) {
+        return false;
+      }
+      return true;
+    };
+
     // 1. Breakdown records from GET /api/machines/{id}/history-card
     const apiItems = Array.isArray(historyCard?.items) ? historyCard.items : [];
     const breakdownRows = apiItems.map((item, idx) => {
@@ -417,8 +456,18 @@ const MachineDetails = () => {
     });
 
     // 2. Quarterly / Half-Yearly / Yearly PM records from GET /api/pm
+    //    (only filled/completed/approved records with date <= today; exclude future/unfilled Scheduled)
     const pmRows = (pmHistoryRecords || [])
-      .filter(matchesTargetScope)
+      .filter((rec) => {
+        if (!matchesTargetScope(rec)) return false;
+        const rawDate =
+          rec.inspectionDate ||
+          rec.startDate ||
+          rec.scheduledDate ||
+          rec.submissionDate ||
+          '';
+        return isEligiblePmForHistory(rec, rawDate);
+      })
       .map((rec, idx) => {
         const freq = normalizePmFrequencyDisplay(rec.frequency);
         const rawDate =
@@ -457,8 +506,19 @@ const MachineDetails = () => {
       });
 
     // 3. Daily / Weekly / Monthly (including Auxiliary) PM records from GET /api/pm/daily & /api/pm/auxiliary
+    //    (only filled/completed/approved records with date <= today; exclude future/unfilled Scheduled)
     const inspectionRows = (inspectionHistoryRecords || [])
-      .filter(matchesTargetScope)
+      .filter((rec) => {
+        if (!matchesTargetScope(rec)) return false;
+        const rawDate =
+          rec.startDate ||
+          rec.scheduledDueDate ||
+          rec.inspectionDate ||
+          rec.submissionDate ||
+          rec.monthYear ||
+          '';
+        return isEligiblePmForHistory(rec, rawDate);
+      })
       .map((rec, idx) => {
         const freq = normalizePmFrequencyDisplay(rec.frequency);
         const rawDate =

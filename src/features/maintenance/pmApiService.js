@@ -1,7 +1,6 @@
 import apiClient from '../../services/api';
 import { PM_CHECKSHEET_ROWS } from '../machines/pmChecksheetData';
 import {
-  encodeTextWithPmSpareParts,
   extractTextAndPmSpareParts,
   normalizePmSparePartsList,
 } from '../machines/pmSparePartsUtils';
@@ -447,14 +446,18 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
   const serializedRevisions = serializePmRevisionDetails(
     sheet?.revisionDetails || []
   );
-  const otherAbnWithSpareParts = encodeTextWithPmSpareParts(
-    sheet?.otherAbnormalities || '',
-    sheet?.sparePartsUsed || []
-  );
   const encodedOtherAbn = encodeTextWithPmRevisions(
-    otherAbnWithSpareParts,
+    sheet?.otherAbnormalities || '',
     sheet?.revisionDetails || []
   );
+  const apiSparePartsUsed = normalizePmSparePartsList(
+    sheet?.sparePartsUsed || []
+  )
+    .filter((sp) => sp.partId != null && !Number.isNaN(Number(sp.partId)))
+    .map((sp) => ({
+      PartId: Number(sp.partId),
+      quantity_used: Number(sp.quantityUsed),
+    }));
 
   const cleanCell = (key) => String(cells[key] || '').trim() || null;
 
@@ -494,6 +497,9 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
     checked_by: sheet?.checkedBy || null,
     technician_remarks: remarks || sheet?.otherAbnormalities || null,
     items,
+    ...(Array.isArray(sheet?.sparePartsUsed)
+      ? { spare_parts_used: apiSparePartsUsed }
+      : {}),
     ...(serializedRevisions.length > 0
       ? {
         revision_details: serializedRevisions,

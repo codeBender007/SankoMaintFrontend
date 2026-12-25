@@ -14,6 +14,8 @@ const MaintenanceChecksheetHeader = ({
   checkpointCount = 0,
   assignedTechnician = '',
   isEditable = false,
+  isSavingDraft = false,
+  isSubmitting = false,
   onClear,
   onSaveDraft,
   onSubmit,
@@ -77,8 +79,9 @@ const MaintenanceChecksheetHeader = ({
             {onClear && (
               <button
                 type="button"
+                disabled={isSavingDraft || isSubmitting}
                 onClick={onClear}
-                className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="h-9 px-3 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f3f6fb] disabled:opacity-60 text-[#334155] hover:text-[#0c1bd6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Clear</span>
@@ -87,21 +90,23 @@ const MaintenanceChecksheetHeader = ({
             {onSaveDraft && (
               <button
                 type="button"
+                disabled={isSavingDraft || isSubmitting}
                 onClick={onSaveDraft}
-                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f8fafc] text-[#334155] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-white border border-[#d6deeb] hover:bg-[#f8fafc] disabled:opacity-60 text-[#334155] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-wait"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>Save Draft</span>
+                <span>{isSavingDraft ? 'Saving...' : 'Save Draft'}</span>
               </button>
             )}
             {onSubmit && (
               <button
                 type="button"
+                disabled={isSubmitting || isSavingDraft}
                 onClick={onSubmit}
-                className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+                className="h-9 px-4 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(12,27,214,0.22)] transition-all cursor-pointer disabled:cursor-wait"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Submit Checksheet</span>
+                <span>{isSubmitting ? 'Submitting...' : 'Submit Checksheet'}</span>
               </button>
             )}
           </>
