@@ -639,8 +639,8 @@ const callWithMethodFallback = async (endpoint, payload, methods = ['patch', 'pu
 };
 
 export const pmApiService = {
-  // GET /api/pm (backend caps page_size at le=200; auto-paginate when total_pages > 1)
-  async fetchPmList(params = {}) {
+  // GET /api/pm (backend caps page_size at le=200; auto-paginate remaining pages in parallel)
+  async fetchPmList(params = {}, requestOptions = {}) {
     const requestedPageSize = Math.min(
       Math.max(Number(params?.page_size ?? 200) || 200, 1),
       200
@@ -663,19 +663,25 @@ export const pmApiService = {
     };
 
     const qs = buildQueryString(queryBase);
-    const firstData = await apiClient.get(`/api/pm${qs}`);
+    const firstData = await apiClient.get(`/api/pm${qs}`, requestOptions);
     const collected = [...unwrapItems(firstData)];
     const totalPages = Math.min(Number(firstData?.total_pages ?? 1) || 1, 20);
 
     if (!params?.page && totalPages > 1) {
+      const pagePromises = [];
       for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
         const nextQs = buildQueryString({ ...queryBase, page: nextPage });
-        const nextData = await apiClient.get(`/api/pm${nextQs}`);
-        const nextItems = unwrapItems(nextData);
-        if (nextItems.length > 0) {
-          collected.push(...nextItems);
-        }
+        pagePromises.push(apiClient.get(`/api/pm${nextQs}`, requestOptions));
       }
+      const pageResults = await Promise.allSettled(pagePromises);
+      pageResults.forEach((result) => {
+        if (result.status === 'fulfilled') {
+          const nextItems = unwrapItems(result.value);
+          if (nextItems.length > 0) {
+            collected.push(...nextItems);
+          }
+        }
+      });
     }
 
     const items = collected.map(normalizePmRecord).filter(Boolean);

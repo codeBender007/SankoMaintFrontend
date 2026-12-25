@@ -4,6 +4,7 @@ import {
   useState,
   useEffect,
   useMemo,
+  useRef,
   useCallback,
 } from 'react';
 import { machineService } from '../features/machines/machineService';
@@ -50,6 +51,17 @@ export const MachineProvider = ({ children }) => {
   const [isInspectionsLoading, setIsInspectionsLoading] = useState(false);
   const [inspectionsError, setInspectionsError] = useState('');
 
+  // Scope loads per authenticated user/role so switching IDs aborts stale requests
+  // and deduplicates concurrent in-flight fetches (in-memory only, zero storage).
+  const authSessionKey = isAuthenticated
+    ? `${user?.id ?? user?.employeeCode ?? user?.email ?? 'auth'}|${normRole}`
+    : '';
+  const inspectionRequestSeqRef = useRef(0);
+  const inFlightInspectionsRef = useRef({ key: '', promise: null });
+  const activeInspectionsAbortRef = useRef(null);
+  const inFlightMainMachinesRef = useRef({ key: '', promise: null });
+  const inFlightSubMachinesRef = useRef({ key: '', promise: null });
+
   const upsertLocalInspection = useCallback((record) => {
     if (!record) return;
     setInspections((prev) => {
@@ -62,8 +74,8 @@ export const MachineProvider = ({ children }) => {
       if (exists) {
         return prev.map((r) =>
           r.recordId === record.recordId ||
-          (record.inspection_id != null &&
-            r.inspection_id === record.inspection_id)
+            (record.inspection_id != null &&
+              r.inspection_id === record.inspection_id)
             ? record
             : r
         );
@@ -112,52 +124,114 @@ export const MachineProvider = ({ children }) => {
         return [];
       }
 
+      const dedupeKey = `${authSessionKey}|${JSON.stringify(params || {})}`;
+      if (
+        inFlightInspectionsRef.current.promise &&
+        inFlightInspectionsRef.current.key === dedupeKey
+      ) {
+        return inFlightInspectionsRef.current.promise;
+      }
+
+      const reqSeq = ++inspectionRequestSeqRef.current;
+      if (activeInspectionsAbortRef.current) {
+        activeInspectionsAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      activeInspectionsAbortRef.current = controller;
+
       setIsInspectionsLoading(true);
       setInspectionsError('');
-      try {
-        const [dailyRes, auxRes] = await Promise.allSettled([
-          inspectionApiService.fetchInspections(params),
-          inspectionApiService.fetchAuxiliaryPms(params),
-        ]);
-        const merged = [];
-        const errors = [];
-        if (dailyRes.status === 'fulfilled') {
-          merged.push(...(dailyRes.value.items || []));
-        } else {
-          errors.push(
-            extractInspectionApiError(
-              dailyRes.reason,
-              'Unable to load daily PM schedules from server.'
-            )
-          );
+
+      const fetchPromise = (async () => {
+        try {
+          let dailyItems = [];
+          let auxItems = [];
+          const errors = [];
+
+          const dailyTask = inspectionApiService
+            .fetchInspections(params, { signal: controller.signal })
+            .then((res) => {
+              if (reqSeq !== inspectionRequestSeqRef.current || controller.signal.aborted) {
+                return;
+              }
+              dailyItems = res?.items || [];
+              // Stream daily schedules to Calendar immediately without waiting on auxiliary endpoint
+              setInspections([...dailyItems, ...auxItems]);
+            })
+            .catch((err) => {
+              if (!err?.isAborted && err?.name !== 'AbortError') {
+                errors.push(
+                  extractInspectionApiError(
+                    err,
+                    'Unable to load daily PM schedules from server.'
+                  )
+                );
+              }
+            });
+
+          const auxTask = inspectionApiService
+            .fetchAuxiliaryPms(params, { signal: controller.signal })
+            .then((res) => {
+              if (reqSeq !== inspectionRequestSeqRef.current || controller.signal.aborted) {
+                return;
+              }
+              auxItems = res?.items || [];
+              // Stream auxiliary schedules to Calendar immediately without waiting on daily endpoint
+              setInspections([...dailyItems, ...auxItems]);
+            })
+            .catch((err) => {
+              if (
+                err?.statusCode !== 404 &&
+                !err?.isAborted &&
+                err?.name !== 'AbortError'
+              ) {
+                errors.push(
+                  extractInspectionApiError(
+                    err,
+                    'Unable to load auxiliary PM schedules from server.'
+                  )
+                );
+              }
+            });
+
+          await Promise.allSettled([dailyTask, auxTask]);
+
+          if (reqSeq !== inspectionRequestSeqRef.current || controller.signal.aborted) {
+            return [];
+          }
+
+          const merged = [...dailyItems, ...auxItems];
+          setInspections(merged);
+          if (errors.length > 0 && merged.length === 0) {
+            setInspectionsError(errors.join(' • '));
+          }
+          return merged;
+        } catch (err) {
+          if (err?.isAborted || err?.name === 'AbortError' || controller.signal.aborted) {
+            return [];
+          }
+          if (reqSeq === inspectionRequestSeqRef.current) {
+            const msg = extractInspectionApiError(
+              err,
+              'Unable to load machine inspections from server.'
+            );
+            setInspectionsError(msg);
+          }
+          return [];
+        } finally {
+          if (inFlightInspectionsRef.current.key === dedupeKey) {
+            inFlightInspectionsRef.current = { key: '', promise: null };
+          }
+          if (reqSeq === inspectionRequestSeqRef.current) {
+            setIsInspectionsLoading(false);
+          }
         }
-        if (auxRes.status === 'fulfilled') {
-          merged.push(...(auxRes.value.items || []));
-        } else if (auxRes.reason?.statusCode !== 404) {
-          errors.push(
-            extractInspectionApiError(
-              auxRes.reason,
-              'Unable to load auxiliary PM schedules from server.'
-            )
-          );
-        }
-        setInspections(merged);
-        if (errors.length > 0 && merged.length === 0) {
-          setInspectionsError(errors.join(' • '));
-        }
-        return merged;
-      } catch (err) {
-        const msg = extractInspectionApiError(
-          err,
-          'Unable to load machine inspections from server.'
-        );
-        setInspectionsError(msg);
-        return [];
-      } finally {
-        setIsInspectionsLoading(false);
-      }
+      })();
+
+      inFlightInspectionsRef.current = { key: dedupeKey, promise: fetchPromise };
+      return fetchPromise;
     },
-    [canAccessInspections]
+    [canAccessInspections, authSessionKey]
   );
 
   const refreshInspectionCheckpoints = useCallback(
@@ -178,13 +252,20 @@ export const MachineProvider = ({ children }) => {
   );
 
   useEffect(() => {
-    if (!isAuthenticated || !canViewMachines) {
-      return undefined;
-    }
+    inFlightMainMachinesRef.current = { key: '', promise: null };
+    inFlightSubMachinesRef.current = { key: '', promise: null };
 
     let isMounted = true;
 
     const loadMachines = async () => {
+      if (!isAuthenticated || !canViewMachines) {
+        setMachines([]);
+        setMachineFilterOptions({ main_machines: [], categories: [], makes: [] });
+        setMachinesError('');
+        setIsMachinesLoading(false);
+        return;
+      }
+
       try {
         const { machines: fetched, filters } = await machineService.fetchMachines({
           page_size: 500,
@@ -214,60 +295,63 @@ export const MachineProvider = ({ children }) => {
     return () => {
       isMounted = false;
     };
-  }, [isAuthenticated, canViewMachines]);
+  }, [isAuthenticated, canViewMachines, authSessionKey]);
 
   useEffect(() => {
-    if (!canAccessInspections) {
-      return undefined;
-    }
-
     let isMounted = true;
-    const loadInspections = async () => {
-      setIsInspectionsLoading(true);
+    const cpController = new AbortController();
+
+    const syncInspections = async () => {
+      if (!canAccessInspections || !authSessionKey) {
+        if (activeInspectionsAbortRef.current) {
+          activeInspectionsAbortRef.current.abort();
+          activeInspectionsAbortRef.current = null;
+        }
+        inFlightInspectionsRef.current = { key: '', promise: null };
+        inspectionRequestSeqRef.current += 1;
+        setInspections([]);
+        setInspectionCheckpoints([]);
+        setInspectionsError('');
+        setIsInspectionsLoading(false);
+        return;
+      }
+
+      // Clear previous user's list immediately on user/role switch
+      setInspections([]);
       setInspectionsError('');
-      const [dailyRes, auxRes, cpRes] = await Promise.allSettled([
-        inspectionApiService.fetchInspections(),
-        inspectionApiService.fetchAuxiliaryPms(),
-        inspectionApiService.fetchCheckpoints(),
-      ]);
-      if (!isMounted) return;
-      const merged = [];
-      const errors = [];
-      if (dailyRes.status === 'fulfilled') {
-        merged.push(...(dailyRes.value.items || []));
-      } else {
-        errors.push(
-          extractInspectionApiError(
-            dailyRes.reason,
-            'Unable to load machine inspections from server.'
-          )
-        );
+      inFlightInspectionsRef.current = { key: '', promise: null };
+
+      // Load Daily + Auxiliary PM schedules in parallel and stream each as soon as it resolves
+      await refreshInspections();
+
+      // Fetch checkpoints only after primary PM schedules resolve so they never compete
+      // for browser HTTP/1.1 connection slots during login
+      if (isMounted && !cpController.signal.aborted) {
+        inspectionApiService
+          .fetchCheckpoints({}, { signal: cpController.signal })
+          .then((list) => {
+            if (isMounted && !cpController.signal.aborted) {
+              setInspectionCheckpoints(list);
+            }
+          })
+          .catch(() => {
+            // Non-blocking: DailyChecksheet has its own template definitions
+          });
       }
-      if (auxRes.status === 'fulfilled') {
-        merged.push(...(auxRes.value.items || []));
-      } else if (auxRes.reason?.statusCode !== 404) {
-        errors.push(
-          extractInspectionApiError(
-            auxRes.reason,
-            'Unable to load auxiliary PM checksheets from server.'
-          )
-        );
-      }
-      setInspections(merged);
-      if (errors.length > 0 && merged.length === 0) {
-        setInspectionsError(errors.join(' • '));
-      }
-      if (cpRes.status === 'fulfilled') {
-        setInspectionCheckpoints(cpRes.value);
-      }
-      setIsInspectionsLoading(false);
     };
 
-    loadInspections();
+    syncInspections();
+
     return () => {
       isMounted = false;
+      cpController.abort();
+      if (activeInspectionsAbortRef.current) {
+        activeInspectionsAbortRef.current.abort();
+        activeInspectionsAbortRef.current = null;
+      }
+      inFlightInspectionsRef.current = { key: '', promise: null };
     };
-  }, [canAccessInspections]);
+  }, [canAccessInspections, authSessionKey, refreshInspections]);
 
   // Derived views from single API-backed `inspections` list
   const inspectionSchedules = useMemo(
@@ -343,10 +427,22 @@ export const MachineProvider = ({ children }) => {
     return res;
   };
 
-  const fetchMainMachines = useCallback(
-    () => machineService.fetchMainMachines(),
-    []
-  );
+  const fetchMainMachines = useCallback(() => {
+    const key = authSessionKey || 'anon';
+    if (
+      inFlightMainMachinesRef.current.promise &&
+      inFlightMainMachinesRef.current.key === key
+    ) {
+      return inFlightMainMachinesRef.current.promise;
+    }
+    const promise = machineService.fetchMainMachines().finally(() => {
+      if (inFlightMainMachinesRef.current.key === key) {
+        inFlightMainMachinesRef.current = { key: '', promise: null };
+      }
+    });
+    inFlightMainMachinesRef.current = { key, promise };
+    return promise;
+  }, [authSessionKey]);
 
   const fetchMachinesByMainMachine = useCallback(
     (mainMachine, opts) =>
@@ -355,8 +451,23 @@ export const MachineProvider = ({ children }) => {
   );
 
   const fetchSubMachines = useCallback(
-    (params) => machineService.fetchSubMachines(params),
-    []
+    (params) => {
+      const key = `${authSessionKey || 'anon'}|${JSON.stringify(params || {})}`;
+      if (
+        inFlightSubMachinesRef.current.promise &&
+        inFlightSubMachinesRef.current.key === key
+      ) {
+        return inFlightSubMachinesRef.current.promise;
+      }
+      const promise = machineService.fetchSubMachines(params).finally(() => {
+        if (inFlightSubMachinesRef.current.key === key) {
+          inFlightSubMachinesRef.current = { key: '', promise: null };
+        }
+      });
+      inFlightSubMachinesRef.current = { key, promise };
+      return promise;
+    },
+    [authSessionKey]
   );
 
   const fetchMachineSubMachines = useCallback(
@@ -485,10 +596,10 @@ export const MachineProvider = ({ children }) => {
               Number(schedulePayload.machineId) || schedulePayload.machineId,
             ...(schedulePayload.subMachineId
               ? {
-                  sub_machine_id:
-                    Number(schedulePayload.subMachineId) ||
-                    schedulePayload.subMachineId,
-                }
+                sub_machine_id:
+                  Number(schedulePayload.subMachineId) ||
+                  schedulePayload.subMachineId,
+              }
               : {}),
             auxiliary_type: auxApiType,
             month_year: monthYear,
@@ -496,11 +607,11 @@ export const MachineProvider = ({ children }) => {
             ...(endDate ? { end_date: endDate } : {}),
             ...(startDate || endDate
               ? {
-                  performed_by_initials: {
-                    ...(startDate ? { _startDate: startDate } : {}),
-                    ...(endDate ? { _endDate: endDate } : {}),
-                  },
-                }
+                performed_by_initials: {
+                  ...(startDate ? { _startDate: startDate } : {}),
+                  ...(endDate ? { _endDate: endDate } : {}),
+                },
+              }
               : {}),
             frequency: schedulePayload.frequency || 'Daily',
             assigned_technician_id:
@@ -517,21 +628,21 @@ export const MachineProvider = ({ children }) => {
           machine_id: Number(schedulePayload.machineId) || schedulePayload.machineId,
           ...(schedulePayload.subMachineId
             ? {
-                sub_machine_id:
-                  Number(schedulePayload.subMachineId) ||
-                  schedulePayload.subMachineId,
-              }
+              sub_machine_id:
+                Number(schedulePayload.subMachineId) ||
+                schedulePayload.subMachineId,
+            }
             : {}),
           month_year: monthYear,
           ...(startDate ? { start_date: startDate } : {}),
           ...(endDate ? { end_date: endDate } : {}),
           ...(startDate
             ? {
-                entries_data: {
-                  startDate,
-                  ...(endDate ? { endDate } : {}),
-                },
-              }
+              entries_data: {
+                startDate,
+                ...(endDate ? { endDate } : {}),
+              },
+            }
             : {}),
           frequency: schedulePayload.frequency || 'Daily',
           assigned_technician_id:
@@ -700,25 +811,25 @@ export const MachineProvider = ({ children }) => {
       const cleanRemarks = String(engineerRemarks || '').trim() || null;
       const reviewPayload = isAux
         ? {
-            engineer_remarks: cleanRemarks,
-            ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
-              ? { verified_by_initials: verifiedByMap }
-              : {}),
-            observations: serializedObsRows.map((row) => ({
-              row_no: row.row,
-              obs_date: row.obs_date || null,
-              cp_no: row.cp_no || null,
-              observation_and_actions: row.observation_and_action || '',
-            })),
-          }
+          engineer_remarks: cleanRemarks,
+          ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
+            ? { verified_by_initials: verifiedByMap }
+            : {}),
+          observations: serializedObsRows.map((row) => ({
+            row_no: row.row,
+            obs_date: row.obs_date || null,
+            cp_no: row.cp_no || null,
+            observation_and_actions: row.observation_and_action || '',
+          })),
+        }
         : {
-            engineer_remarks: cleanRemarks,
-            verified_by_initial: initial || null,
-            ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
-              ? { verified_by_initials: verifiedByMap }
-              : {}),
-            observations_data: serializedObsRows,
-          };
+          engineer_remarks: cleanRemarks,
+          verified_by_initial: initial || null,
+          ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
+            ? { verified_by_initials: verifiedByMap }
+            : {}),
+          observations_data: serializedObsRows,
+        };
       const res = isAux
         ? await inspectionApiService.reviewAuxiliaryPmChecksheet(recordId, reviewPayload)
         : await inspectionApiService.reviewInspectionChecksheet(recordId, reviewPayload);
@@ -753,22 +864,22 @@ export const MachineProvider = ({ children }) => {
       const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
       const payload = isAux
         ? {
-            approved_by: actor?.fullName || actor?.name || 'Admin',
-            admin_remarks: baseAdminRemarks,
-            observations: serializedObsRows.map((row) => ({
-              row_no: row.row,
-              obs_date: row.obs_date || null,
-              cp_no: row.cp_no || null,
-              observation_and_actions: row.observation_and_action || '',
-            })),
-            revisions_data: serializedRevRows,
-          }
+          approved_by: actor?.fullName || actor?.name || 'Admin',
+          admin_remarks: baseAdminRemarks,
+          observations: serializedObsRows.map((row) => ({
+            row_no: row.row,
+            obs_date: row.obs_date || null,
+            cp_no: row.cp_no || null,
+            observation_and_actions: row.observation_and_action || '',
+          })),
+          revisions_data: serializedRevRows,
+        }
         : {
-            approved_by: actor?.fullName || actor?.name || 'Admin',
-            admin_remarks: baseAdminRemarks,
-            observations_data: serializedObsRows,
-            revisions: serializedRevRows,
-          };
+          approved_by: actor?.fullName || actor?.name || 'Admin',
+          admin_remarks: baseAdminRemarks,
+          observations_data: serializedObsRows,
+          revisions: serializedRevRows,
+        };
       let res;
       try {
         res = isAux
@@ -820,28 +931,28 @@ export const MachineProvider = ({ children }) => {
       const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
       const payload = isAux
         ? {
-            rejection_reason: trimmedRemarks,
-            remarks: trimmedRemarks,
-            observations: serializedObsRows.map((row) => ({
-              row_no: row.row,
-              obs_date: row.obs_date || null,
-              cp_no: row.cp_no || null,
-              observation_and_actions: row.observation_and_action || '',
-            })),
-            ...(isAdminReject ? { revisions_data: serializedRevRows } : {}),
-          }
+          rejection_reason: trimmedRemarks,
+          remarks: trimmedRemarks,
+          observations: serializedObsRows.map((row) => ({
+            row_no: row.row,
+            obs_date: row.obs_date || null,
+            cp_no: row.cp_no || null,
+            observation_and_actions: row.observation_and_action || '',
+          })),
+          ...(isAdminReject ? { revisions_data: serializedRevRows } : {}),
+        }
         : {
-            rejection_reason: trimmedRemarks,
-            remarks: trimmedRemarks,
-            observations_data: serializedObsRows,
-            ...(isAdminReject
-              ? {
-                  admin_remarks: trimmedRemarks,
-                  approved_by: actorName,
-                  revisions: serializedRevRows,
-                }
-              : { engineer_remarks: trimmedRemarks }),
-          };
+          rejection_reason: trimmedRemarks,
+          remarks: trimmedRemarks,
+          observations_data: serializedObsRows,
+          ...(isAdminReject
+            ? {
+              admin_remarks: trimmedRemarks,
+              approved_by: actorName,
+              revisions: serializedRevRows,
+            }
+            : { engineer_remarks: trimmedRemarks }),
+        };
       const res = isAux
         ? await inspectionApiService.rejectAuxiliaryPmChecksheet(recordId, payload)
         : await inspectionApiService.rejectInspectionChecksheet(recordId, payload);

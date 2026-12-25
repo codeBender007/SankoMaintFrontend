@@ -10,7 +10,7 @@ export { AUTH_TOKEN_KEY };
 // Core fetch wrapper used by GET, POST, PUT, PATCH, and DELETE helpers
 const request = async (
   endpoint,
-  { method = 'GET', body, headers = {}, token } = {}
+  { method = 'GET', body, headers = {}, token, signal } = {}
 ) => {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${API_BASE_URL}${cleanEndpoint}`;
@@ -35,8 +35,15 @@ const request = async (
       method,
       headers: requestHeaders,
       body: hasJsonBody ? JSON.stringify(body) : body,
+      ...(signal ? { signal } : {}),
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) {
+      const abortError = new Error('Request was cancelled.');
+      abortError.name = 'AbortError';
+      abortError.isAborted = true;
+      throw abortError;
+    }
     const networkError = new Error(
       'Unable to connect to the server. Please make sure the backend is running.'
     );

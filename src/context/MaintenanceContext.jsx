@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useAuth } from './AuthContext';
@@ -144,6 +145,15 @@ export const MaintenanceProvider = ({ children }) => {
   const [isPmLoading, setIsPmLoading] = useState(false);
   const [pmError, setPmError] = useState('');
 
+  // Scope loads per authenticated user/role so switching IDs aborts stale requests
+  // and deduplicates concurrent in-flight PM list fetches (in-memory only, zero storage).
+  const authSessionKey = isAuthenticated
+    ? `${user?.id ?? user?.employeeCode ?? user?.email ?? 'auth'}|${normRole}`
+    : '';
+  const pmRequestSeqRef = useRef(0);
+  const inFlightPmFetchRef = useRef({ key: '', promise: null });
+  const activePmAbortRef = useRef(null);
+
   const upsertLocalPm = useCallback((record) => {
     if (!record) return;
     setPmChecklists((prev) => {
@@ -172,50 +182,95 @@ export const MaintenanceProvider = ({ children }) => {
         setIsPmLoading(false);
         return [];
       }
+
+      const dedupeKey = `${authSessionKey}|${JSON.stringify(params || {})}`;
+      if (
+        inFlightPmFetchRef.current.promise &&
+        inFlightPmFetchRef.current.key === dedupeKey
+      ) {
+        return inFlightPmFetchRef.current.promise;
+      }
+
+      const reqSeq = ++pmRequestSeqRef.current;
+      if (activePmAbortRef.current) {
+        activePmAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      activePmAbortRef.current = controller;
+
       setIsPmLoading(true);
       setPmError('');
-      try {
-        const res = await pmApiService.fetchPmList(params);
-        setPmChecklists(res.items);
-        return res.items;
-      } catch (err) {
-        const msg = extractPmApiError(
-          err,
-          'Unable to load PM schedules from server.'
-        );
-        setPmError(msg);
-        return [];
-      } finally {
-        setIsPmLoading(false);
-      }
+
+      const fetchPromise = (async () => {
+        try {
+          const res = await pmApiService.fetchPmList(params, {
+            signal: controller.signal,
+          });
+          if (reqSeq === pmRequestSeqRef.current && !controller.signal.aborted) {
+            setPmChecklists(res.items);
+          }
+          return res.items;
+        } catch (err) {
+          if (err?.isAborted || err?.name === 'AbortError' || controller.signal.aborted) {
+            return [];
+          }
+          if (reqSeq === pmRequestSeqRef.current) {
+            const msg = extractPmApiError(
+              err,
+              'Unable to load PM schedules from server.'
+            );
+            setPmError(msg);
+          }
+          return [];
+        } finally {
+          if (inFlightPmFetchRef.current.key === dedupeKey) {
+            inFlightPmFetchRef.current = { key: '', promise: null };
+          }
+          if (reqSeq === pmRequestSeqRef.current) {
+            setIsPmLoading(false);
+          }
+        }
+      })();
+
+      inFlightPmFetchRef.current = { key: dedupeKey, promise: fetchPromise };
+      return fetchPromise;
     },
-    [canAccessPm]
+    [canAccessPm, authSessionKey]
   );
 
   useEffect(() => {
-    if (!canAccessPm) return undefined;
-    let active = true;
-    const load = async () => {
-      setIsPmLoading(true);
-      setPmError('');
-      try {
-        const res = await pmApiService.fetchPmList();
-        if (active) setPmChecklists(res.items);
-      } catch (err) {
-        if (active) {
-          setPmError(
-            extractPmApiError(err, 'Unable to load PM schedules from server.')
-          );
+    const syncSession = async () => {
+      if (!canAccessPm || !authSessionKey) {
+        if (activePmAbortRef.current) {
+          activePmAbortRef.current.abort();
+          activePmAbortRef.current = null;
         }
-      } finally {
-        if (active) setIsPmLoading(false);
+        inFlightPmFetchRef.current = { key: '', promise: null };
+        pmRequestSeqRef.current += 1;
+        setPmChecklists([]);
+        setPmError('');
+        setIsPmLoading(false);
+        return;
       }
+
+      // Clear previous user's in-memory list immediately on user/role switch
+      setPmChecklists([]);
+      setPmError('');
+      inFlightPmFetchRef.current = { key: '', promise: null };
+
+      await refreshPmChecklists();
     };
-    load();
+
+    syncSession();
+
     return () => {
-      active = false;
+      if (activePmAbortRef.current) {
+        activePmAbortRef.current.abort();
+        activePmAbortRef.current = null;
+      }
+      inFlightPmFetchRef.current = { key: '', promise: null };
     };
-  }, [canAccessPm]);
+  }, [canAccessPm, authSessionKey, refreshPmChecklists]);
 
   const pmTasks = useMemo(
     () => (canAccessPm ? toCalendarTasks(pmChecklists) : []),

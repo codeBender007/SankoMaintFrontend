@@ -703,7 +703,7 @@ export const normalizeAuxiliaryPmRecord = (raw) => {
       const cleanDay = String(dayKey).trim();
       if (!/^\d+$/.test(cleanDay)) return;
       const upper = String(val ?? '').trim().toUpperCase();
-      if (!upper) return;
+      if (!upper || upper === 'NOT_CHECKED') return;
       const mapped =
         ENTRY_STATUS_TO_MARK[upper] ??
         (upper === 'NG' || upper === 'X' || upper === '✗' || upper === '✕'
@@ -919,13 +919,12 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
       !Number.isFinite(sNo) ||
       !Number.isFinite(day) ||
       day < 1 ||
-      day > 31 ||
-      !textVal
+      day > 31
     ) {
       return;
     }
     if (!daysBySNo[sNo]) daysBySNo[sNo] = {};
-    daysBySNo[sNo][String(day)] = textVal;
+    daysBySNo[sNo][String(day)] = textVal || 'NOT_CHECKED';
   });
 
   const checkpoints = Object.entries(daysBySNo).map(([sNoStr, daysData]) => ({
@@ -945,10 +944,10 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
   const revisions = serializeRevisionHistoryRows(sheet?.revisions || []);
   const preservedStartDate = String(
     sheet?.startDate ||
-      sheet?.start_date ||
-      sheet?.scheduledDueDate ||
-      sheet?.inspectionDate ||
-      ''
+    sheet?.start_date ||
+    sheet?.scheduledDueDate ||
+    sheet?.inspectionDate ||
+    ''
   )
     .trim()
     .slice(0, 10);
@@ -1053,9 +1052,12 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
 
 export const inspectionApiService = {
   // GET /api/pm/daily/checkpoints
-  async fetchCheckpoints(params = {}) {
+  async fetchCheckpoints(params = {}, requestOptions = {}) {
     const qs = buildQueryString(params);
-    const data = await apiClient.get(`/api/pm/daily/checkpoints${qs}`);
+    const data = await apiClient.get(
+      `/api/pm/daily/checkpoints${qs}`,
+      requestOptions
+    );
     const rawList = Array.isArray(data?.checkpoints)
       ? data.checkpoints
       : Array.isArray(data)
@@ -1064,8 +1066,8 @@ export const inspectionApiService = {
     return rawList.map(normalizeInspectionCheckpoint).filter(Boolean);
   },
 
-  // GET /api/pm/daily (backend caps page_size at le=200; auto-paginate when total_pages > 1)
-  async fetchInspections(params = {}) {
+  // GET /api/pm/daily (backend caps page_size at le=200; auto-paginate remaining pages in parallel)
+  async fetchInspections(params = {}, requestOptions = {}) {
     const requestedPageSize = Math.min(
       Math.max(Number(params?.page_size ?? 200) || 200, 1),
       200
@@ -1087,19 +1089,27 @@ export const inspectionApiService = {
     };
 
     const qs = buildQueryString(queryBase);
-    const firstData = await apiClient.get(`/api/pm/daily${qs}`);
+    const firstData = await apiClient.get(`/api/pm/daily${qs}`, requestOptions);
     const collected = [...unwrapItems(firstData)];
     const totalPages = Math.min(Number(firstData?.total_pages ?? 1) || 1, 20);
 
     if (!params?.page && totalPages > 1) {
+      const pagePromises = [];
       for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
         const nextQs = buildQueryString({ ...queryBase, page: nextPage });
-        const nextData = await apiClient.get(`/api/pm/daily${nextQs}`);
-        const nextItems = unwrapItems(nextData);
-        if (nextItems.length > 0) {
-          collected.push(...nextItems);
-        }
+        pagePromises.push(
+          apiClient.get(`/api/pm/daily${nextQs}`, requestOptions)
+        );
       }
+      const pageResults = await Promise.allSettled(pagePromises);
+      pageResults.forEach((result) => {
+        if (result.status === 'fulfilled') {
+          const nextItems = unwrapItems(result.value);
+          if (nextItems.length > 0) {
+            collected.push(...nextItems);
+          }
+        }
+      });
     }
 
     const items = collected.map(normalizeInspectionRecord).filter(Boolean);
@@ -1252,8 +1262,8 @@ export const inspectionApiService = {
     return rawList.map(normalizeInspectionCheckpoint).filter(Boolean);
   },
 
-  // GET /api/pm/auxiliary (auto-paginate when total_pages > 1)
-  async fetchAuxiliaryPms(params = {}) {
+  // GET /api/pm/auxiliary (auto-paginate remaining pages in parallel)
+  async fetchAuxiliaryPms(params = {}, requestOptions = {}) {
     const requestedPageSize = Math.min(
       Math.max(Number(params?.page_size ?? 200) || 200, 1),
       200
@@ -1275,19 +1285,30 @@ export const inspectionApiService = {
     };
 
     const qs = buildQueryString(queryBase);
-    const firstData = await apiClient.get(`/api/pm/auxiliary${qs}`);
+    const firstData = await apiClient.get(
+      `/api/pm/auxiliary${qs}`,
+      requestOptions
+    );
     const collected = [...unwrapItems(firstData)];
     const totalPages = Math.min(Number(firstData?.total_pages ?? 1) || 1, 20);
 
     if (!params?.page && totalPages > 1) {
+      const pagePromises = [];
       for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
         const nextQs = buildQueryString({ ...queryBase, page: nextPage });
-        const nextData = await apiClient.get(`/api/pm/auxiliary${nextQs}`);
-        const nextItems = unwrapItems(nextData);
-        if (nextItems.length > 0) {
-          collected.push(...nextItems);
-        }
+        pagePromises.push(
+          apiClient.get(`/api/pm/auxiliary${nextQs}`, requestOptions)
+        );
       }
+      const pageResults = await Promise.allSettled(pagePromises);
+      pageResults.forEach((result) => {
+        if (result.status === 'fulfilled') {
+          const nextItems = unwrapItems(result.value);
+          if (nextItems.length > 0) {
+            collected.push(...nextItems);
+          }
+        }
+      });
     }
 
     const items = collected.map(normalizeAuxiliaryPmRecord).filter(Boolean);

@@ -73,10 +73,12 @@ const parseTaskDateParts = (dateStr) => {
 
 const PMCalendarView = ({
   pmTasks = [],
+  isLoading = false,
   canSchedulePm = false,
   onOpenAddPm,
   onOpenPmChecksheet,
 }) => {
+  const showInitialSkeleton = isLoading && (pmTasks || []).length === 0;
   const today = useMemo(() => new Date(), []);
   const todayYear = today.getFullYear();
   const todayMonth = today.getMonth();
@@ -250,11 +252,28 @@ const PMCalendarView = ({
           <h3 className="text-lg sm:text-xl font-extrabold text-[#0f172a] tracking-tight">
             {monthHeading}
           </h3>
-          <p className="text-xs font-medium text-[#64748b] mt-0.5">
-            Showing {tasksInSelectedMonth.length} scheduled PM task
-            {tasksInSelectedMonth.length === 1 ? '' : 's'}
-            {frequencyFilter !== 'All' ? ` (${frequencyFilter})` : ''} — click
-            any chip to view or manage schedule
+          <p className="text-xs font-medium text-[#64748b] mt-0.5 flex items-center gap-2">
+            {showInitialSkeleton ? (
+              <span className="inline-flex items-center gap-1.5 text-[#0c1bd6] font-semibold">
+                <span className="w-2 h-2 rounded-full bg-[#0c1bd6] animate-pulse" />
+                Loading scheduled PM tasks...
+              </span>
+            ) : (
+              <>
+                <span>
+                  Showing {tasksInSelectedMonth.length} scheduled PM task
+                  {tasksInSelectedMonth.length === 1 ? '' : 's'}
+                  {frequencyFilter !== 'All' ? ` (${frequencyFilter})` : ''} — click
+                  any chip to view or manage schedule
+                </span>
+                {isLoading && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0c1bd6] bg-[#eef4ff] px-2 py-0.5 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#0c1bd6] animate-pulse" />
+                    Syncing...
+                  </span>
+                )}
+              </>
+            )}
           </p>
         </div>
 
@@ -393,19 +412,17 @@ const PMCalendarView = ({
               return (
                 <div
                   key={cell.key}
-                  className={`h-[132px] rounded-2xl p-2.5 flex flex-col gap-1.5 overflow-hidden transition-colors ${
-                    cell.isToday
-                      ? 'bg-[#f8fbff] border-2 border-[#0c1bd6] shadow-[0_4px_14px_rgba(12,27,214,0.08)]'
-                      : 'bg-white border border-[#eef2f7] hover:border-[#cbd5e1]'
-                  }`}
+                  className={`h-[132px] rounded-2xl p-2.5 flex flex-col gap-1.5 overflow-hidden transition-colors ${cell.isToday
+                    ? 'bg-[#f8fbff] border-2 border-[#0c1bd6] shadow-[0_4px_14px_rgba(12,27,214,0.08)]'
+                    : 'bg-white border border-[#eef2f7] hover:border-[#cbd5e1]'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-1 shrink-0">
                     <span
-                      className={`text-xs font-extrabold leading-none ${
-                        cell.isToday
-                          ? 'w-6 h-6 rounded-lg bg-[#0c1bd6] text-white inline-flex items-center justify-center'
-                          : 'text-[#0f172a] pl-0.5 pt-0.5'
-                      }`}
+                      className={`text-xs font-extrabold leading-none ${cell.isToday
+                        ? 'w-6 h-6 rounded-lg bg-[#0c1bd6] text-white inline-flex items-center justify-center'
+                        : 'text-[#0f172a] pl-0.5 pt-0.5'
+                        }`}
                     >
                       {cell.day}
                     </span>
@@ -417,34 +434,45 @@ const PMCalendarView = ({
                   </div>
 
                   <div className="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
-                    {cell.tasks.map((task) => {
-                      const style = getChipStyleForStatus(task.status);
-                      const label = `${task.machineId || task.pmId}${
-                        task.scheduledTime ? ` (${task.scheduledTime})` : ''
-                      } • ${task.frequency || 'PM'}`;
-                      return (
-                        <button
-                          key={task._occurrenceKey || `${task.source || 'pm'}-${task.pmId}`}
-                          type="button"
-                          title={`${task.pmId} — ${task.machineId}${
-                            task.machineName ? ` (${task.machineName})` : ''
-                          } | ${task.frequency} Maintenance | Status: ${task.status}${
-                            task._isProjected
-                              ? ` | Next Cycle Projection (${task._calendarIsoDate})`
-                              : ''
-                          }`}
-                          onClick={() => onOpenPmChecksheet(task)}
-                          className={`w-full shrink-0 text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                            task._isProjected ? 'border-dashed opacity-90' : ''
-                          } ${style.chip}`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`}
-                          />
-                          <span className="truncate">{label}</span>
-                        </button>
-                      );
-                    })}
+                    {showInitialSkeleton ? (
+                      cell.day % 3 === 0 || cell.isToday ? (
+                        <>
+                          <div className="h-6 w-full rounded-lg bg-[#eef2f7] animate-pulse" />
+                          {cell.isToday && (
+                            <div className="h-6 w-4/5 rounded-lg bg-[#eef2f7] animate-pulse" />
+                          )}
+                        </>
+                      ) : null
+                    ) : (
+                      cell.tasks.map((task) => {
+                        const style = getChipStyleForStatus(task.status);
+                        const label = `${task.machineId || task.pmId}${
+                          task.scheduledTime ? ` (${task.scheduledTime})` : ''
+                        } • ${task.frequency || 'PM'}`;
+                        return (
+                          <button
+                            key={task._occurrenceKey || `${task.source || 'pm'}-${task.pmId}`}
+                            type="button"
+                            title={`${task.pmId} — ${task.machineId}${
+                              task.machineName ? ` (${task.machineName})` : ''
+                            } | ${task.frequency} Maintenance | Status: ${task.status}${
+                              task._isProjected
+                                ? ` | Next Cycle Projection (${task._calendarIsoDate})`
+                                : ''
+                            }`}
+                            onClick={() => onOpenPmChecksheet(task)}
+                            className={`w-full shrink-0 text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                              task._isProjected ? 'border-dashed opacity-90' : ''
+                            } ${style.chip}`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`}
+                            />
+                            <span className="truncate">{label}</span>
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               );

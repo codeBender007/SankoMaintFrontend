@@ -133,12 +133,18 @@ const PMCalendar = () => {
       createdAt: Number(t.createdAt ?? t.pm_id ?? 0) || 0,
     }));
 
+    const taskByScheduleId = new Map();
+    const taskByRecordId = new Map();
+    (inspectionTasks || []).forEach((t) => {
+      if (t?.scheduleId) taskByScheduleId.set(t.scheduleId, t);
+      if (t?.checksheetRecordId) taskByRecordId.set(t.checksheetRecordId, t);
+    });
+
     const normalizedInspections = (inspectionSchedules || []).map((sched) => {
-      const linkedTask = (inspectionTasks || []).find(
-        (t) =>
-          t.scheduleId === sched.scheduleId ||
-          (sched.recordId && t.checksheetRecordId === sched.recordId)
-      );
+      const linkedTask =
+        (sched.scheduleId ? taskByScheduleId.get(sched.scheduleId) : null) ||
+        (sched.recordId ? taskByRecordId.get(sched.recordId) : null) ||
+        null;
       const scheduleCode =
         sched.scheduleId ||
         sched.recordId ||
@@ -223,7 +229,7 @@ const PMCalendar = () => {
     notes: '',
   });
 
-  // Shared 3-level cascading machine selection filters (same live APIs as Machine Status)
+  // Shared 3-level cascading machine selection filters for Add PM modal (lazy-enabled only when modal is open)
   const {
     filter1MainMachine,
     setFilter1MainMachine,
@@ -239,7 +245,7 @@ const PMCalendar = () => {
     isImmSelected,
     isFilter1Loading,
     isSubLoading,
-  } = useMachineCascadeFilters({ enabled: canManagePmSchedules });
+  } = useMachineCascadeFilters({ enabled: canManagePmSchedules && isAddPmOpen });
 
   const handleCascadeFilter1Change = (nextMainMachine) => {
     setFilter1MainMachine(nextMainMachine);
@@ -427,10 +433,10 @@ const PMCalendar = () => {
       : null;
     const nextAllowedFreqs = matchedAux
       ? getSupportedFrequenciesForAuxiliary(
-          matchedAux.name,
-          matchedAux.subCategory,
-          matchedAux.filterKey
-        )
+        matchedAux.name,
+        matchedAux.subCategory,
+        matchedAux.filterKey
+      )
       : PM_FREQUENCY_OPTIONS;
 
     if (!nextAuxKey || nextAuxKey === 'aux-virtual-hrtc') {
@@ -615,16 +621,16 @@ const PMCalendar = () => {
 
       const hrtcSeedItems = isVirtualHrtcSelected
         ? getPmChecksheetRowsForFrequency(formData.frequency, {
-            areaGroup: 'hrtc',
-          }).map((r) => ({
-            s_no: String(r.no),
-            area: 'HRTC',
-            check_point: r.checkpoint,
-            procedure_text: r.procedure || null,
-            checking_method: r.method || null,
-            specification: r.specification || null,
-            frequency: r.freq || 'Q',
-          }))
+          areaGroup: 'hrtc',
+        }).map((r) => ({
+          s_no: String(r.no),
+          area: 'HRTC',
+          check_point: r.checkpoint,
+          procedure_text: r.procedure || null,
+          checking_method: r.method || null,
+          specification: r.specification || null,
+          frequency: r.freq || 'Q',
+        }))
         : [];
 
       const newTask = {
@@ -967,6 +973,7 @@ const PMCalendar = () => {
       {canViewPm && activeViewTab === 'calendar' && (
         <PMCalendarView
           pmTasks={filteredPmTasks}
+          isLoading={combinedLoading}
           canSchedulePm={canManagePmSchedules}
           onOpenAddPm={handleOpenAddPm}
           onOpenPmChecksheet={handleOpenChecksheet}

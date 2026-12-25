@@ -31,6 +31,18 @@ import { isSameTechnician } from './inspectionScheduleService';
 
 const MARK_SEQUENCE = ['', 'OK', 'NG', 'NA'];
 const DATA_VALUE_SNO_SET = new Set([5, 6, 10, 11, 12]);
+const HOPPER_DRYER_DATA_VALUE_SNO_SET = new Set([2, 7, 8, 9]);
+const MTC_DATA_VALUE_SNO_SET = new Set([2, 7, 8, 9]);
+const TWIN_LOADER_DATA_VALUE_SNO_SET = new Set([5, 7]);
+
+const isDataValueRowForTemplate = (sNo, template) => {
+  const num = Number(sNo);
+  if (template === 'imm') return DATA_VALUE_SNO_SET.has(num);
+  if (template === 'hopper_dryer') return HOPPER_DRYER_DATA_VALUE_SNO_SET.has(num);
+  if (template === 'mtc') return MTC_DATA_VALUE_SNO_SET.has(num);
+  if (template === 'twin_loader') return TWIN_LOADER_DATA_VALUE_SNO_SET.has(num);
+  return false;
+};
 
 const IconOnlyDateCell = ({ value, disabled, readOnly, onChange, ariaLabel }) => {
   const inputRef = useRef(null);
@@ -728,7 +740,7 @@ const DailyChecksheet = () => {
   const handleToggleCell = (sNo, day) => {
     if (!isTechnicianEditable) return;
     if (Number(day) !== activeTargetDay) return;
-    if (!isAuxiliarySheet && DATA_VALUE_SNO_SET.has(Number(sNo))) return;
+    if (isDataValueRowForTemplate(sNo, checksheetTemplate)) return;
     const cellKey = `${sNo}-${day}`;
     updateWorkingSheet((sheet) => {
       const currentVal = sheet.marks[cellKey] || '';
@@ -1489,9 +1501,10 @@ const DailyChecksheet = () => {
                           const isCellEditable =
                             isTechnicianEditable && isDayAllowed;
                           const lockedTitle = `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
-                          const isDataValueRow =
-                            !isAuxiliarySheet &&
-                            DATA_VALUE_SNO_SET.has(Number(item.sNo));
+                          const isDataValueRow = isDataValueRowForTemplate(
+                            item.sNo,
+                            checksheetTemplate
+                          );
                           if (isDataValueRow) {
                             const dataVal =
                               (currentSheet.dataValues || {})[

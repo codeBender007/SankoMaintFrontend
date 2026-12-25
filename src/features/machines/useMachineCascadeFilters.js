@@ -57,33 +57,39 @@ export const useMachineCascadeFilters = ({
   const [isFilter1Loading, setIsFilter1Loading] = useState(false);
   const [isSubLoading, setIsSubLoading] = useState(false);
 
-  // Load distinct main machines & sub-machines on mount (same APIs as MachineStatus)
+  // Load distinct main machines & sub-machines in parallel on mount (non-blocking if sub-machines fails)
   useEffect(() => {
     if (!enabled) return undefined;
     let active = true;
+
     const init = async () => {
-      try {
-        const res = await fetchMainMachines();
-        if (active && Array.isArray(res?.main_machines)) {
-          setMainCategoryOptions(res.main_machines);
-        }
-      } catch {
-        // Fallback to machineFilterOptions / machines list
+      setIsSubLoading(true);
+      const [mainRes, subRes] = await Promise.allSettled([
+        fetchMainMachines(),
+        fetchSubMachines({ page_size: 500 }),
+      ]);
+
+      if (!active) return;
+
+      if (
+        mainRes.status === 'fulfilled' &&
+        Array.isArray(mainRes.value?.main_machines)
+      ) {
+        setMainCategoryOptions(mainRes.value.main_machines);
       }
 
-      setIsSubLoading(true);
-      try {
-        const subRes = await fetchSubMachines({ page_size: 500 });
-        if (active) {
-          setAllSubMachines(
-            Array.isArray(subRes?.subMachines) ? subRes.subMachines : []
-          );
-        }
-      } catch {
-        if (active) setAllSubMachines([]);
-      } finally {
-        if (active) setIsSubLoading(false);
+      if (subRes.status === 'fulfilled') {
+        setAllSubMachines(
+          Array.isArray(subRes.value?.subMachines)
+            ? subRes.value.subMachines
+            : []
+        );
+      } else {
+        // Degrade non-blockingly — selectedFilter2Machine.subMachines still hydrates auxiliaries
+        setAllSubMachines([]);
       }
+
+      setIsSubLoading(false);
     };
     init();
     return () => {
