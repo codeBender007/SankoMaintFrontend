@@ -15,6 +15,7 @@ import {
   getMachineSrNo,
 } from '../machines/useMachineCascadeFilters';
 import {
+  buildChecksheetIdentityKey,
   findDuplicatePmSchedule,
   getNextCycleDate,
 } from './pmScheduleRecurrence';
@@ -793,16 +794,6 @@ const PMCalendar = () => {
       (task.source === 'inspection' || isInspectionFrequency(task.frequency))
     ) {
       const schedule = task._inspectionSchedule || {};
-      const linkedTask = task._inspectionTask || {};
-      const params = new URLSearchParams();
-      params.set('id', task.machineId || schedule.machineId || '');
-      if (linkedTask.taskId || schedule.recordId) {
-        params.set('taskId', linkedTask.taskId || schedule.recordId);
-      }
-      if (schedule.scheduleId || task.pmId) {
-        params.set('scheduleId', schedule.scheduleId || task.pmId);
-      }
-      if (task.frequency) params.set('frequency', task.frequency);
       const actualStartDate = task.startDate || task.scheduledDate || '';
       let effectiveDueDate = task._calendarIsoDate || actualStartDate;
       // When opened from Table View for a Daily schedule, use today's local date if today >= start_date,
@@ -816,17 +807,127 @@ const PMCalendar = () => {
         effectiveDueDate =
           todayIso >= actualStartDate ? todayIso : actualStartDate;
       }
+
+      const targetIdentityKey = buildChecksheetIdentityKey({
+        machineId: task.machineId || schedule.machineId,
+        subMachineId: task.subMachineId ?? schedule.subMachineId ?? null,
+        auxiliaryType:
+          schedule.auxiliaryType ||
+          task.subMachineName ||
+          schedule.subMachineName ||
+          '',
+        frequency: task.frequency,
+        date: effectiveDueDate,
+      });
+
+      // Verify whether a live API record exists for this exact period (YYYY-MM)
+      const periodMatchedTask = targetIdentityKey
+        ? roleScopedPmTasks.find((candidate) => {
+            if (candidate.source !== 'inspection' && !isInspectionFrequency(candidate.frequency)) {
+              return false;
+            }
+            const candDate = candidate.startDate || candidate.scheduledDate || '';
+            const candKey = buildChecksheetIdentityKey({
+              machineId: candidate.machineId,
+              subMachineId: candidate.subMachineId ?? candidate._inspectionSchedule?.subMachineId ?? null,
+              auxiliaryType:
+                candidate._inspectionSchedule?.auxiliaryType ||
+                candidate.subMachineName ||
+                '',
+              frequency: candidate.frequency,
+              date: candDate,
+            });
+            return Boolean(candKey) && candKey === targetIdentityKey;
+          }) || null
+        : null;
+
+      const isNewPeriodCycle = Boolean(task._isNewCycle) || (Boolean(targetIdentityKey) && !periodMatchedTask);
+      const resolvedTask = periodMatchedTask || task;
+      const resolvedSchedule = resolvedTask._inspectionSchedule || {};
+      const resolvedLinked = resolvedTask._inspectionTask || {};
+
+      const params = new URLSearchParams();
+      params.set('id', resolvedTask.machineId || resolvedSchedule.machineId || '');
+      if (resolvedTask.frequency) params.set('frequency', resolvedTask.frequency);
       if (effectiveDueDate) params.set('dueDate', effectiveDueDate);
-      if (linkedTask.checksheetRecordId || schedule.recordId) {
-        params.set(
-          'recordId',
-          linkedTask.checksheetRecordId || schedule.recordId
-        );
-      }
-      if (schedule.isAuxiliaryPm) {
-        params.set('aux', '1');
+
+      if (isNewPeriodCycle) {
+        // Fresh blank checksheet for the new period — never pass previous period's recordId/scheduleId/taskId
+        params.set('newCycle', '1');
+        if (schedule.isAuxiliaryPm || resolvedSchedule.isAuxiliaryPm) {
+          params.set('aux', '1');
+        }
+        const subId = task.subMachineId ?? schedule.subMachineId ?? '';
+        const subName = task.subMachineName || schedule.subMachineName || '';
+        const subCat = task.subCategory || schedule.subCategory || '';
+        const auxType = schedule.auxiliaryType || '';
+        if (subId !== '' && subId != null) params.set('subMachineId', String(subId));
+        if (subName) params.set('subMachineName', subName);
+        if (subCat) params.set('subCategory', subCat);
+        if (auxType) params.set('auxType', auxType);
+      } else {
+        if (resolvedLinked.taskId || resolvedSchedule.recordId) {
+          params.set('taskId', resolvedLinked.taskId || resolvedSchedule.recordId);
+        }
+        if (resolvedSchedule.scheduleId || resolvedTask.pmId) {
+          params.set('scheduleId', resolvedSchedule.scheduleId || resolvedTask.pmId);
+        }
+        if (resolvedLinked.checksheetRecordId || resolvedSchedule.recordId) {
+          params.set(
+            'recordId',
+            resolvedLinked.checksheetRecordId || resolvedSchedule.recordId
+          );
+        }
+        if (resolvedSchedule.isAuxiliaryPm) {
+          params.set('aux', '1');
+        }
       }
       navigate(`/machines/checksheet?${params.toString()}`);
+      return;
+    }
+
+    // Quarterly / Half-Yearly / Yearly (STD/MNT/F06)
+    if (task && task._isNewCycle) {
+      const effectiveDueDate = task._calendarIsoDate || task.startDate || task.scheduledDate || '';
+      const targetIdentityKey = buildChecksheetIdentityKey({
+        machineId: task.machineId,
+        subMachineId: task.subMachineId ?? null,
+        auxiliaryType: task.subMachineName || '',
+        frequency: task.frequency,
+        date: effectiveDueDate,
+      });
+
+      const periodMatchedPm = targetIdentityKey
+        ? roleScopedPmTasks.find((candidate) => {
+            if (candidate.source !== 'pm') return false;
+            const candKey = buildChecksheetIdentityKey({
+              machineId: candidate.machineId,
+              subMachineId: candidate.subMachineId ?? null,
+              auxiliaryType: candidate.subMachineName || '',
+              frequency: candidate.frequency,
+              date: candidate.startDate || candidate.scheduledDate || '',
+            });
+            return Boolean(candKey) && candKey === targetIdentityKey;
+          }) || null
+        : null;
+
+      if (periodMatchedPm?.pmId) {
+        navigate(`/machines/pm-checksheet?pmId=${encodeURIComponent(periodMatchedPm.pmId)}`);
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set('newCycle', '1');
+      if (task.machineId) params.set('machineId', String(task.machineId));
+      if (task.frequency) params.set('frequency', task.frequency);
+      if (effectiveDueDate) params.set('dueDate', effectiveDueDate);
+      if (task.scheduledTime) params.set('scheduledTime', task.scheduledTime);
+      if (task.subMachineId != null && String(task.subMachineId).trim() !== '') {
+        params.set('subMachineId', String(task.subMachineId));
+      }
+      if (task.subMachineName) params.set('subMachineName', task.subMachineName);
+      if (task.subCategory) params.set('subCategory', task.subCategory);
+      navigate(`/machines/pm-checksheet?${params.toString()}`);
       return;
     }
 

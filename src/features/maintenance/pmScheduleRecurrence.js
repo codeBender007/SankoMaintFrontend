@@ -102,6 +102,59 @@ const getIsoWeekKey = (dateObj) => {
 };
 
 /**
+ * Returns a canonical cycle/period key for checksheet isolation:
+ *  - Daily / Weekly / Monthly (STD/MNT/F04): YYYY-MM (one 1-31 sheet per month)
+ *  - Quarterly (STD/MNT/F06): YYYY-Q[1-4]
+ *  - Half-Yearly (STD/MNT/F06): YYYY-H[1-2]
+ *  - Yearly (STD/MNT/F06): YYYY
+ */
+export const getChecksheetCycleKey = (dateStr, frequency) => {
+  const d = parseIsoDateUtc(dateStr);
+  if (!d) return '';
+  const freqKey = normalizePmFrequencyKey(frequency);
+  const y = d.getFullYear();
+  const mIdx = d.getMonth(); // 0..11
+  const mStr = String(mIdx + 1).padStart(2, '0');
+
+  switch (freqKey) {
+    case 'daily':
+    case 'weekly':
+    case 'monthly':
+      return `${y}-${mStr}`;
+    case 'quarterly':
+      return `${y}-Q${Math.floor(mIdx / 3) + 1}`;
+    case 'half-yearly':
+      return `${y}-H${mIdx < 6 ? 1 : 2}`;
+    case 'yearly':
+      return String(y);
+    default:
+      return `${y}-${mStr}`;
+  }
+};
+
+/**
+ * Canonical lookup key for a checksheet record:
+ *   (machineId, subMachineId / auxiliaryType, frequency, cycleKey)
+ */
+export const buildChecksheetIdentityKey = ({
+  machineId,
+  subMachineId = null,
+  auxiliaryType = '',
+  frequency = '',
+  date = '',
+} = {}) => {
+  const mId = String(machineId ?? '').trim();
+  const subKey =
+    subMachineId != null && String(subMachineId).trim() !== ''
+      ? String(subMachineId).trim().toLowerCase()
+      : String(auxiliaryType || '').trim().toLowerCase();
+  const freqKey = normalizePmFrequencyKey(frequency);
+  const cycleKey = getChecksheetCycleKey(date, frequency);
+  if (!mId || !freqKey || !cycleKey) return '';
+  return `${mId}|${subKey}|${freqKey}|${cycleKey}`;
+};
+
+/**
  * Returns { key, label } identifying the scheduling period for a date + frequency.
  */
 export const getSchedulePeriodInfo = (dateStr, frequency) => {

@@ -741,14 +741,96 @@ export const MachineProvider = ({ children }) => {
     [isAuxiliaryRecordId, refreshInspections]
   );
 
-  // PATCH /api/pm/daily/{id}/fill OR /api/pm/auxiliary/{id}/fill
+  // Helper: ensure a backend record exists for a brand-new cycle before calling /fill or /submit
+  const ensurePeriodInspectionRecord = useCallback(
+    async (payload, actor) => {
+      const existingId = payload.recordId || payload.scheduleId || payload.taskId;
+      if (existingId) {
+        return {
+          targetId: existingId,
+          isAux: isAuxiliaryRecordId(existingId, Boolean(payload?.isAuxiliaryPm)),
+        };
+      }
+
+      const startDate = String(
+        payload.startDate ||
+          payload.start_date ||
+          payload.scheduledDueDate ||
+          payload.inspectionDate ||
+          ''
+      ).trim();
+      const monthYear = String(
+        payload.monthYear || payload.month_year || startDate || ''
+      ).slice(0, 7);
+      const auxApiType = resolveAuxiliaryApiType(
+        payload.auxiliaryType,
+        payload.subMachineName,
+        payload.subCategory,
+        payload.machineName
+      );
+      const isAux = Boolean(payload.isAuxiliaryPm || auxApiType);
+
+      if (isAux) {
+        const auxPayload = {
+          machine_id: Number(payload.machineId) || payload.machineId,
+          ...(payload.subMachineId
+            ? {
+                sub_machine_id:
+                  Number(payload.subMachineId) || payload.subMachineId,
+              }
+            : {}),
+          auxiliary_type: auxApiType || 'MTC',
+          month_year: monthYear,
+          ...(startDate ? { start_date: startDate } : {}),
+          ...(startDate
+            ? { performed_by_initials: { _startDate: startDate } }
+            : {}),
+          frequency: payload.frequency || 'Daily',
+          assigned_technician_id: actor?.id ?? null,
+          assigned_engineer_id: null,
+        };
+        const createdRes = await inspectionApiService.createAuxiliaryPm(auxPayload);
+        const created = createdRes?.inspection;
+        if (!created?.recordId) {
+          throw new Error('Could not create new period auxiliary checksheet.');
+        }
+        upsertLocalInspection(created);
+        return { targetId: created.recordId, isAux: true };
+      }
+
+      const dailyPayload = {
+        machine_id: Number(payload.machineId) || payload.machineId,
+        ...(payload.subMachineId
+          ? {
+              sub_machine_id:
+                Number(payload.subMachineId) || payload.subMachineId,
+            }
+          : {}),
+        month_year: monthYear,
+        ...(startDate ? { start_date: startDate } : {}),
+        ...(startDate ? { entries_data: { startDate } } : {}),
+        frequency: payload.frequency || 'Daily',
+        assigned_technician_id: actor?.id ?? null,
+        assigned_engineer_id: null,
+      };
+      const createdRes = await inspectionApiService.createInspection(dailyPayload);
+      const created = createdRes?.inspection;
+      if (!created?.recordId) {
+        throw new Error('Could not create new period daily checksheet.');
+      }
+      upsertLocalInspection(created);
+      return { targetId: created.recordId, isAux: false };
+    },
+    [isAuxiliaryRecordId, upsertLocalInspection]
+  );
+
+  // PATCH /api/pm/daily/{id}/fill OR /api/pm/auxiliary/{id}/fill (auto-creates record for new period cycle)
   const saveChecksheetDraft = useCallback(
     async (draftPayload, actor) => {
-      const targetId = draftPayload.recordId || draftPayload.scheduleId || draftPayload.taskId;
-      if (!targetId) {
-        throw new Error('No inspection schedule ID found to save draft.');
-      }
-      const isAux = isAuxiliaryRecordId(targetId, Boolean(draftPayload?.isAuxiliaryPm));
+      const { targetId, isAux } = await ensurePeriodInspectionRecord(
+        draftPayload,
+        actor
+      );
       const actorName = actor?.fullName || actor?.name || '';
       const apiPayload = isAux
         ? buildAuxiliaryPmFillPayload(draftPayload, actorName)
@@ -765,17 +847,16 @@ export const MachineProvider = ({ children }) => {
       if (freshDetail) upsertLocalInspection(freshDetail);
       return freshDetail || res.inspection;
     },
-    [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
+    [ensurePeriodInspectionRecord, upsertLocalInspection, refreshInspections]
   );
 
-  // PATCH /api/pm/daily/{id}/submit OR /api/pm/auxiliary/{id}/submit
+  // PATCH /api/pm/daily/{id}/submit OR /api/pm/auxiliary/{id}/submit (auto-creates record for new period cycle)
   const submitMachineChecksheet = useCallback(
     async (payload, actor) => {
-      const targetId = payload.recordId || payload.scheduleId || payload.taskId;
-      if (!targetId) {
-        throw new Error('No inspection schedule ID found to submit.');
-      }
-      const isAux = isAuxiliaryRecordId(targetId, Boolean(payload?.isAuxiliaryPm));
+      const { targetId, isAux } = await ensurePeriodInspectionRecord(
+        payload,
+        actor
+      );
       const actorName = actor?.fullName || actor?.name || '';
       const apiPayload = isAux
         ? buildAuxiliaryPmFillPayload(payload, actorName)
@@ -792,7 +873,7 @@ export const MachineProvider = ({ children }) => {
       if (freshDetail) upsertLocalInspection(freshDetail);
       return freshDetail || res.inspection;
     },
-    [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
+    [ensurePeriodInspectionRecord, upsertLocalInspection, refreshInspections]
   );
 
   // PATCH /api/pm/daily/{id}/review OR /api/pm/auxiliary/{id}/review

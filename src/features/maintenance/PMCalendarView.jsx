@@ -7,6 +7,8 @@ import {
   Plus,
 } from 'lucide-react';
 import {
+  buildChecksheetIdentityKey,
+  getChecksheetCycleKey,
   normalizePmFrequencyKey,
   projectTaskDatesInMonth,
 } from './pmScheduleRecurrence';
@@ -146,6 +148,26 @@ const PMCalendarView = ({
     const actualItems = [];
     const savedMonthKeys = new Set();
     const savedExactDateKeys = new Set();
+    const savedByCycleKey = new Map();
+
+    // Index all saved API records by (machineId, subMachine/aux, frequency, cycleKey)
+    // so projected occurrences only reuse a record if it belongs to the EXACT same period.
+    eligibleTasks.forEach((task) => {
+      const effectiveDate = task.startDate || task.scheduledDate;
+      const cycleIdentity = buildChecksheetIdentityKey({
+        machineId: task.machineId,
+        subMachineId: task.subMachineId ?? task.sub_machine_id,
+        auxiliaryType:
+          task.auxiliaryType ||
+          task._inspectionSchedule?.auxiliaryType ||
+          task.subMachineName,
+        frequency: task.frequency,
+        date: effectiveDate,
+      });
+      if (cycleIdentity && !savedByCycleKey.has(cycleIdentity)) {
+        savedByCycleKey.set(cycleIdentity, task);
+      }
+    });
 
     // Pass 1: Actual saved API records whose scheduled start date falls in this month
     eligibleTasks.forEach((task) => {
@@ -163,15 +185,19 @@ const PMCalendarView = ({
           ...task,
           _calendarDay: parts.day,
           _calendarIsoDate: exactIso,
+          _cycleKey: getChecksheetCycleKey(exactIso, task.frequency),
           _isProjected: false,
+          _isNewCycle: false,
           _occurrenceKey: `actual-${task.source || 'pm'}-${task.pmId}-${exactIso}`,
         });
       }
     });
 
     // Pass 2: Projected recurring occurrences in this month
-    // - For Daily & Weekly: deduplicate by exact date (so recurring days/weeks within the same month show cleanly)
-    // - For Monthly/Quarterly/Half-Yearly/Yearly: skip if a saved API record already exists in this month
+    // - For Daily & Weekly: deduplicate by exact date; same-month days share that month's YYYY-MM record,
+    //   while next-month occurrences become fresh blank cycles (never inheriting prior month's status/data).
+    // - For Monthly/Quarterly/Half-Yearly/Yearly: skip if a saved API record already exists in this period;
+    //   otherwise render as a fresh Scheduled cycle (never inheriting prior period's status/data).
     const projectedSeenKeys = new Set();
     const projectedItems = [];
 
@@ -190,12 +216,87 @@ const PMCalendarView = ({
           return;
         }
         projectedSeenKeys.add(projKey);
+
+        const occCycleIdentity = buildChecksheetIdentityKey({
+          machineId: task.machineId,
+          subMachineId: task.subMachineId ?? task.sub_machine_id,
+          auxiliaryType:
+            task.auxiliaryType ||
+            task._inspectionSchedule?.auxiliaryType ||
+            task.subMachineName,
+          frequency: task.frequency,
+          date: occ.isoDate,
+        });
+        const existingPeriodRecord = occCycleIdentity
+          ? savedByCycleKey.get(occCycleIdentity) || null
+          : null;
+
+        // For non-intra-month frequencies (Monthly/Quarterly/Half-Yearly/Yearly),
+        // if an actual record already exists in this cycle, don't duplicate it as projected.
+        if (!isIntraMonthRecurring && existingPeriodRecord) {
+          return;
+        }
+
+        if (existingPeriodRecord) {
+          // Same-month Daily/Weekly occurrence shares that month's STD/MNT/F04 sheet;
+          // derive its chip status from that specific day's dayStatuses if present, else Scheduled.
+          const dayStatusMap =
+            existingPeriodRecord._inspectionSchedule?.dayStatuses || {};
+          const rawDaySt = String(dayStatusMap[String(occ.day)] || '')
+            .trim()
+            .toUpperCase();
+          const dayUiStatus =
+            rawDaySt === 'CLOSED'
+              ? 'Closed'
+              : rawDaySt === 'PENDING_ADMIN_APPROVAL'
+                ? 'Engineer Approved'
+                : rawDaySt === 'PENDING_ENGINEER_REVIEW'
+                  ? 'Submitted'
+                  : rawDaySt === 'REJECTED' ||
+                      rawDaySt === 'REJECTED_BY_ENGINEER' ||
+                      rawDaySt === 'REJECTED_BY_ADMIN'
+                    ? 'Rejected'
+                    : rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT'
+                      ? 'In Progress'
+                      : 'Scheduled';
+
+          projectedItems.push({
+            ...existingPeriodRecord,
+            status: dayUiStatus,
+            _calendarDay: occ.day,
+            _calendarIsoDate: occ.isoDate,
+            _cycleKey: getChecksheetCycleKey(occ.isoDate, task.frequency),
+            _isProjected: true,
+            _isNewCycle: false,
+            _occurrenceKey: `proj-${existingPeriodRecord.source || 'pm'}-${existingPeriodRecord.pmId}-${occ.isoDate}`,
+          });
+          return;
+        }
+
+        // Brand-new period (next month / next quarter / next half-year / next year):
+        // Never inherit status, pmId, or checksheet record from an earlier period.
         projectedItems.push({
           ...task,
+          pmId: '',
+          status: 'Scheduled',
+          _sourcePmId: task.pmId,
+          _inspectionSchedule: task._inspectionSchedule
+            ? {
+                ...task._inspectionSchedule,
+                recordId: '',
+                scheduleId: '',
+                inspection_id: null,
+                aux_pm_id: null,
+                status: 'Scheduled',
+              }
+            : null,
+          _inspectionTask: null,
           _calendarDay: occ.day,
           _calendarIsoDate: occ.isoDate,
+          _cycleKey: getChecksheetCycleKey(occ.isoDate, task.frequency),
           _isProjected: true,
-          _occurrenceKey: `proj-${task.source || 'pm'}-${task.pmId}-${occ.isoDate}`,
+          _isNewCycle: true,
+          _occurrenceKey: `proj-new-${task.source || 'pm'}-${task.machineId}-${subId}-${freqKey}-${occ.isoDate}`,
         });
       });
     });
@@ -446,24 +547,20 @@ const PMCalendarView = ({
                     ) : (
                       cell.tasks.map((task) => {
                         const style = getChipStyleForStatus(task.status);
-                        const label = `${task.machineId || task.pmId}${
-                          task.scheduledTime ? ` (${task.scheduledTime})` : ''
-                        } • ${task.frequency || 'PM'}`;
+                        const label = `${task.machineId || task.pmId}${task.scheduledTime ? ` (${task.scheduledTime})` : ''
+                          } • ${task.frequency || 'PM'}`;
                         return (
                           <button
                             key={task._occurrenceKey || `${task.source || 'pm'}-${task.pmId}`}
                             type="button"
-                            title={`${task.pmId} — ${task.machineId}${
-                              task.machineName ? ` (${task.machineName})` : ''
-                            } | ${task.frequency} Maintenance | Status: ${task.status}${
-                              task._isProjected
+                            title={`${task.pmId} — ${task.machineId}${task.machineName ? ` (${task.machineName})` : ''
+                              } | ${task.frequency} Maintenance | Status: ${task.status}${task._isProjected
                                 ? ` | Next Cycle Projection (${task._calendarIsoDate})`
                                 : ''
-                            }`}
+                              }`}
                             onClick={() => onOpenPmChecksheet(task)}
-                            className={`w-full shrink-0 text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                              task._isProjected ? 'border-dashed opacity-90' : ''
-                            } ${style.chip}`}
+                            className={`w-full shrink-0 text-left px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${task._isProjected ? 'border-dashed opacity-90' : ''
+                              } ${style.chip}`}
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`}

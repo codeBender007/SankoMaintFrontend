@@ -24,6 +24,7 @@ import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import MaintenanceChecksheetHeader from './MaintenanceChecksheetHeader';
 import {
+  buildChecksheetIdentityKey,
   getFillableDateWindow,
   isIsoDateInFillWindow,
 } from '../maintenance/pmScheduleRecurrence';
@@ -439,12 +440,21 @@ const IconOnlyRevDateCell = ({ value, onChange, ariaLabel }) => {
 
 const PMChecksheet = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const pmIdParam = searchParams.get('pmId');
+  const newCycleParam = searchParams.get('newCycle') === '1';
+  const cycleMachineIdParam = searchParams.get('machineId') || '';
+  const cycleFrequencyParam = searchParams.get('frequency') || '';
+  const cycleDueDateParam = searchParams.get('dueDate') || '';
+  const cycleScheduledTimeParam = searchParams.get('scheduledTime') || '10:00';
+  const cycleSubMachineIdParam = searchParams.get('subMachineId') || '';
+  const cycleSubMachineNameParam = searchParams.get('subMachineName') || '';
+  const cycleSubCategoryParam = searchParams.get('subCategory') || '';
 
   const {
     pmChecklists,
     fetchPmById,
+    addPmTask,
     savePmDraft,
     updatePmChecklist,
     submitPmChecklist,
@@ -455,7 +465,12 @@ const PMChecksheet = () => {
   const { machines } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
 
-  const [standaloneSheet, setStandaloneSheet] = useState(EMPTY_PM_SHEET);
+  const [standaloneSheet, setStandaloneSheet] = useState(() => ({
+    ...EMPTY_PM_SHEET,
+    dateOfInsp: cycleDueDateParam || '',
+    startTime: cycleScheduledTimeParam || '',
+    month: getMonthCodeFromDate(cycleDueDateParam),
+  }));
   const [actionBanner, setActionBanner] = useState(null);
   const [validationError, setValidationError] = useState('');
   const [endTimeError, setEndTimeError] = useState(false);
@@ -482,21 +497,52 @@ const PMChecksheet = () => {
   }, [pmIdParam, fetchPmById]);
   const [adminRemarksByPm, setAdminRemarksByPm] = useState({});
 
+  // Match existing record by pmId, OR for newCycle=1 check if a live record already exists for this exact period
+  const targetCycleIdentityKey =
+    !pmIdParam && newCycleParam && cycleMachineIdParam && cycleDueDateParam
+      ? buildChecksheetIdentityKey({
+          machineId: cycleMachineIdParam,
+          subMachineId: cycleSubMachineIdParam || null,
+          auxiliaryType: cycleSubMachineNameParam || '',
+          frequency: cycleFrequencyParam || 'Quarterly',
+          date: cycleDueDateParam,
+        })
+      : '';
+
   const pmRecord = pmIdParam
     ? pmChecklists.find((c) => c.pmId === pmIdParam) || null
-    : null;
+    : targetCycleIdentityKey
+      ? pmChecklists.find((c) => {
+          const candKey = buildChecksheetIdentityKey({
+            machineId: c.machineId,
+            subMachineId: c.sub_machine_id ?? c.subMachineId ?? null,
+            auxiliaryType: c.sub_machine_name || c.subMachineName || '',
+            frequency: c.frequency,
+            date: c.startDate || c.scheduledDate || c.inspectionDate || '',
+          });
+          return Boolean(candKey) && candKey === targetCycleIdentityKey;
+        }) || null
+      : null;
+  const isNewCyclePm = Boolean(!pmRecord && newCycleParam && cycleMachineIdParam);
   const isScheduledPm = Boolean(pmRecord);
 
   const parsedFromNo = parseMachineNoParts(pmRecord?.pmSheetData?.machineNo);
   const resolvedMachineId = String(
-    pmRecord?.machineId ?? pmRecord?.machine_id ?? parsedFromNo.id ?? ''
+    pmRecord?.machineId ??
+      pmRecord?.machine_id ??
+      (isNewCyclePm ? cycleMachineIdParam : '') ??
+      parsedFromNo.id ??
+      ''
   ).trim();
   const resolvedMachineName = String(
     pmRecord?.machineName || parsedFromNo.name || ''
   ).trim();
   const machineLookupKey = resolvedMachineId || resolvedMachineName;
 
-  const matchedFromContext = findMatchedMachineRecord(pmRecord, machines);
+  const matchedFromContext = findMatchedMachineRecord(
+    pmRecord || (isNewCyclePm ? { machineId: cycleMachineIdParam } : null),
+    machines
+  );
   const matchedMachine =
     matchedFromContext ||
     (machineLookupKey ? fetchedMachinesByKey[machineLookupKey] || null : null);
@@ -566,10 +612,17 @@ const PMChecksheet = () => {
   // Step 3: Engineer reviews submitted PM checksheet (Pass / Fail)
   const isEngineer = normRole === 'engineer';
 
-  const activeFrequency = isScheduledPm ? pmRecord.frequency || '' : '';
+  const activeFrequency = isScheduledPm
+    ? pmRecord.frequency || ''
+    : isNewCyclePm
+      ? cycleFrequencyParam || 'Quarterly'
+      : '';
 
   // Active fillable date window from scheduled/start date across Quarterly / Half-Yearly / Yearly
-  const pmFillWindow = getFillableDateWindow(pmRecord, activeFrequency);
+  const pmFillWindow = getFillableDateWindow(
+    pmRecord || (isNewCyclePm ? { startDate: cycleDueDateParam, scheduledDate: cycleDueDateParam } : null),
+    activeFrequency
+  );
   const todayIso = (() => {
     const now = new Date();
     const y = now.getFullYear();
@@ -580,22 +633,43 @@ const PMChecksheet = () => {
   const isWithinFillWindow = isIsoDateInFillWindow(todayIso, pmFillWindow);
 
   // Assigned Technician can open and fill any editable PM checksheet within its active date window
+  // (also allows filling a fresh blank new-cycle checksheet for the scheduled period)
   const isTechnicianEditable =
-    isScheduledPm &&
-    isTechnician &&
-    TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status) &&
-    isWithinFillWindow;
+    (isScheduledPm &&
+      isTechnician &&
+      TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status) &&
+      isWithinFillWindow) ||
+    (isNewCyclePm && isTechnician);
 
   const isEditable = isScheduledPm ? isTechnicianEditable : isTechnician;
 
   const sheet = isScheduledPm
     ? buildSheetFromPmRecord(pmRecord, matchedMachine)
-    : standaloneSheet;
+    : isNewCyclePm
+      ? {
+          ...standaloneSheet,
+          machineNo:
+            standaloneSheet.machineNo ||
+            (matchedMachine
+              ? `${matchedMachine.id}${matchedMachine.name ? ` (${matchedMachine.name})` : ''}`
+              : cycleMachineIdParam),
+          model: standaloneSheet.model || extractMachineModel(null, matchedMachine),
+          dateOfInsp: standaloneSheet.dateOfInsp || cycleDueDateParam || '',
+          startTime: standaloneSheet.startTime || cycleScheduledTimeParam || '',
+          month: standaloneSheet.month || getMonthCodeFromDate(cycleDueDateParam),
+        }
+      : standaloneSheet;
 
   const resolvedSubMachineName =
-    pmRecord?.sub_machine_name || pmRecord?.subMachineName || '';
+    pmRecord?.sub_machine_name ||
+    pmRecord?.subMachineName ||
+    (isNewCyclePm ? cycleSubMachineNameParam : '') ||
+    '';
   const resolvedSubCategory =
-    pmRecord?.sub_category || pmRecord?.subCategory || '';
+    pmRecord?.sub_category ||
+    pmRecord?.subCategory ||
+    (isNewCyclePm ? cycleSubCategoryParam : '') ||
+    '';
   const isHrtcItemsOnly =
     !resolvedSubMachineName &&
     Array.isArray(pmRecord?.items) &&
@@ -648,7 +722,8 @@ const PMChecksheet = () => {
   const areaStartsByRow = buildAreaStartsByRow(visibleRows);
   const hasHrtcRows = visibleRows.some((r) => r.areaGroup === 'hrtc');
 
-  const detectedNgRows = isScheduledPm ? detectNgRowsFromSheet(sheet, visibleRows) : [];
+  const detectedNgRows =
+    isScheduledPm || isNewCyclePm ? detectNgRowsFromSheet(sheet, visibleRows) : [];
   const effectiveIsFail = detectedNgRows.length > 0;
 
   const existingFailedItems = pmRecord
@@ -879,11 +954,56 @@ const PMChecksheet = () => {
 
   const { notify } = useNotifications();
 
+  const ensureNewCyclePmRecord = async () => {
+    if (pmRecord?.pmId) return pmRecord;
+    if (!isNewCyclePm) return null;
+    const isVirtualHrtc =
+      cycleSubMachineIdParam === 'virtual-hrtc' ||
+      /\bhrtc\b|hot runner/i.test(`${cycleSubMachineNameParam} ${cycleSubCategoryParam}`);
+    const freq = cycleFrequencyParam || 'Quarterly';
+    const createdRes = await addPmTask({
+      machineId: cycleMachineIdParam,
+      subMachineId:
+        !isVirtualHrtc && cycleSubMachineIdParam ? cycleSubMachineIdParam : null,
+      model: extractMachineModel(null, matchedMachine) || '',
+      scheduledDate: cycleDueDateParam,
+      startDate: cycleDueDateParam,
+      scheduledTime: sheet.startTime || cycleScheduledTimeParam || '10:00',
+      frequency: freq,
+      assigned_to: null,
+      ...(isVirtualHrtc
+        ? {
+            items: getPmChecksheetRowsForFrequency(freq, {
+              auxiliaryArea: 'hrtc',
+            }).map((row) => ({
+              s_no: String(row.sNo),
+              area: 'HRTC',
+              check_point: row.checkPoint || '',
+              checking_method: row.checkingMethod || '',
+              instrument_used: row.instrument || '',
+              standard: row.standard || '',
+              frequency: row.frequency || freq,
+            })),
+          }
+        : {}),
+    });
+    if (!createdRes?.ok || !createdRes?.checklist?.pmId) {
+      setValidationError(
+        createdRes?.error || 'Unable to create PM checksheet for this cycle.'
+      );
+      return null;
+    }
+    return createdRes.checklist;
+  };
+
   const handleSaveDraft = async () => {
-    if (!isScheduledPm || !isTechnicianEditable) return;
+    if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable) return;
     setValidationError('');
+    const targetRecord = await ensureNewCyclePmRecord();
+    if (!targetRecord?.pmId) return;
+
     const res = await savePmDraft(
-      pmRecord.pmId,
+      targetRecord.pmId,
       { ...sheet, revisionDetails: currentRevisionRows },
       sheet.otherAbnormalities
     );
@@ -891,26 +1011,29 @@ const PMChecksheet = () => {
       setValidationError(res?.error || 'Unable to save PM draft to server.');
       return;
     }
+    if (!pmIdParam) {
+      setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
+    }
     clearLocalRevisionEdits();
     setActionBanner({
       tone: 'blue',
-      title: `Draft Saved (${pmRecord.pmId})`,
+      title: `Draft Saved (${targetRecord.pmId})`,
       message:
         res.message ||
         'Your PM Maintenance Checksheet entries have been saved to the server.',
     });
     notify({
       type: 'info',
-      title: `PM Draft Saved (${pmRecord.pmId})`,
+      title: `PM Draft Saved (${targetRecord.pmId})`,
       message:
         res.message ||
         'Your PM Maintenance Checksheet entries have been saved as Draft.',
-      route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
+      route: `/machines/pm-checksheet?pmId=${encodeURIComponent(targetRecord.pmId)}`,
     });
   };
 
   const handleRequestSubmit = () => {
-    if (!isScheduledPm || !isTechnicianEditable) return;
+    if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable) return;
     if (!String(sheet.endTime || '').trim()) {
       setEndTimeError(true);
       setValidationError(
@@ -931,7 +1054,7 @@ const PMChecksheet = () => {
   };
 
   const handleConfirmSubmit = async () => {
-    if (!isScheduledPm || !isTechnicianEditable || !pmRecord) return;
+    if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable) return;
     if (!String(sheet.endTime || '').trim()) {
       setIsSubmitConfirmOpen(false);
       setEndTimeError(true);
@@ -948,7 +1071,13 @@ const PMChecksheet = () => {
       return;
     }
 
-    let submissionItems = pmRecord.checklistItems.map((item) => ({
+    const targetRecord = await ensureNewCyclePmRecord();
+    if (!targetRecord?.pmId) {
+      setIsSubmitConfirmOpen(false);
+      return;
+    }
+
+    let submissionItems = (targetRecord.checklistItems || []).map((item) => ({
       ...item,
       result: 'Pass',
     }));
@@ -974,7 +1103,7 @@ const PMChecksheet = () => {
 
     try {
       const result = await submitPmChecklist(
-        pmRecord.pmId,
+        targetRecord.pmId,
         user?.fullName || user?.name,
         {
           hasFailures: effectiveIsFail,
@@ -984,18 +1113,21 @@ const PMChecksheet = () => {
             (effectiveIsFail
               ? 'PM Checksheet submitted with failed checkpoint(s) for review.'
               : 'All PM Maintenance Checksheet points verified OK.'),
-          inspectionDate: sheet.dateOfInsp || pmRecord.scheduledDate,
+          inspectionDate: sheet.dateOfInsp || targetRecord.scheduledDate || cycleDueDateParam,
           pmSheetData: { ...sheet, revisionDetails: currentRevisionRows },
         }
       );
 
       setIsSubmitConfirmOpen(false);
       if (!result) return;
+      if (!pmIdParam) {
+        setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
+      }
       clearLocalRevisionEdits();
 
       setActionBanner({
         tone: result.hasFailures ? 'orange' : 'blue',
-        title: `${pmRecord.pmId} Submitted for Engineer Review`,
+        title: `${targetRecord.pmId} Submitted for Engineer Review`,
         message:
           result.message ||
           (result.hasFailures
@@ -1005,9 +1137,9 @@ const PMChecksheet = () => {
       notify({
         type: result.hasFailures ? 'warning' : 'info',
         title: 'PM Checksheet Submitted for Engineer Review',
-        message: `${pmRecord.pmId} (${pmRecord.machineId}) submitted and awaiting Engineer review.`,
+        message: `${targetRecord.pmId} (${targetRecord.machineId}) submitted and awaiting Engineer review.`,
         roles: ['Engineer', 'Technician'],
-        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
+        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(targetRecord.pmId)}`,
       });
     } catch (err) {
       setIsSubmitConfirmOpen(false);
@@ -1198,7 +1330,7 @@ const PMChecksheet = () => {
       )}
 
       {/* Unified Maintenance Checksheet Header (shared across all 6 frequencies) */}
-      {isScheduledPm ? (
+      {isScheduledPm || isNewCyclePm ? (
         <MaintenanceChecksheetHeader
           backLabel={
             searchParams.get('from') === 'history'
@@ -1212,19 +1344,21 @@ const PMChecksheet = () => {
                 : '/pm/calendar'
             )
           }
-          recordCode={pmRecord.pmId}
-          status={pmRecord.status}
-          statusVariant={CHECKLIST_STATUS_VARIANTS[pmRecord.status] || 'blue'}
-          machineId={pmRecord.machineId}
+          recordCode={pmRecord?.pmId || 'New Cycle'}
+          status={pmRecord?.status || 'Scheduled'}
+          statusVariant={
+            CHECKLIST_STATUS_VARIANTS[pmRecord?.status || 'Scheduled'] || 'blue'
+          }
+          machineId={pmRecord?.machineId || cycleMachineIdParam}
           machineName={
             displayedAuxName
-              ? `${pmRecord.machineName} — ${displayedAuxName}`
-              : pmRecord.machineName
+              ? `${pmRecord?.machineName || matchedMachine?.name || cycleMachineIdParam} — ${displayedAuxName}`
+              : pmRecord?.machineName || matchedMachine?.name || cycleMachineIdParam
           }
-          frequency={pmRecord.frequency}
-          scheduledDate={pmRecord.scheduledDate}
+          frequency={pmRecord?.frequency || activeFrequency}
+          scheduledDate={pmRecord?.scheduledDate || cycleDueDateParam}
           checkpointCount={visibleRows.length}
-          assignedTechnician={pmRecord.assignedTechnician}
+          assignedTechnician={pmRecord?.assignedTechnician || 'All Technicians'}
           isEditable={isTechnicianEditable}
           onClear={handleClearSheet}
           onSaveDraft={handleSaveDraft}

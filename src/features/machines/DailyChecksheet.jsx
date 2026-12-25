@@ -28,6 +28,7 @@ import {
   summarizeChecksheetMarks,
 } from './checksheetService';
 import { isSameTechnician } from './inspectionScheduleService';
+import { buildChecksheetIdentityKey } from '../maintenance/pmScheduleRecurrence';
 
 const MARK_SEQUENCE = ['', 'OK', 'NG', 'NA'];
 const DATA_VALUE_SNO_SET = new Set([5, 6, 10, 11, 12]);
@@ -255,48 +256,86 @@ const DailyChecksheet = () => {
 
   const recordIdParam = searchParams.get('recordId') || '';
   const startNewParam = searchParams.get('new') === '1';
+  const newCycleParam = searchParams.get('newCycle') === '1';
   const taskIdParam = searchParams.get('taskId') || '';
   const scheduleIdParam = searchParams.get('scheduleId') || '';
   const frequencyParam = searchParams.get('frequency') || '';
   const dueDateParam = searchParams.get('dueDate') || '';
+  const subMachineIdParam = searchParams.get('subMachineId') || '';
+  const subMachineNameParam = searchParams.get('subMachineName') || '';
+  const subCategoryParam = searchParams.get('subCategory') || '';
+  const auxTypeParam = searchParams.get('auxType') || '';
   const queryMachineId = searchParams.get('id') || location.state?.machine?.id || '';
 
   const explicitRecord = recordIdParam
     ? machineChecksheets.find((r) => r.recordId === recordIdParam) || null
     : null;
 
+  // For newCycle=1, only match an existing live API record if it belongs to this EXACT period (YYYY-MM)
+  const targetCycleIdentityKey =
+    !explicitRecord && newCycleParam && queryMachineId && dueDateParam
+      ? buildChecksheetIdentityKey({
+          machineId: queryMachineId,
+          subMachineId: subMachineIdParam || null,
+          auxiliaryType: auxTypeParam || subMachineNameParam || '',
+          frequency: frequencyParam || 'Daily',
+          date: dueDateParam,
+        })
+      : '';
+
+  const periodMatchedRecord = targetCycleIdentityKey
+    ? machineChecksheets.find((r) => {
+        const candKey = buildChecksheetIdentityKey({
+          machineId: r.machineId,
+          subMachineId: r.subMachineId ?? r.sub_machine_id ?? null,
+          auxiliaryType: r.auxiliaryType || r.subMachineName || r.sub_machine_name || '',
+          frequency: r.frequency || 'Daily',
+          date: r.startDate || r.scheduledDueDate || r.monthYear || '',
+        });
+        return Boolean(candKey) && candKey === targetCycleIdentityKey;
+      }) || null
+    : null;
+
   const taskLinkedRecord =
-    !explicitRecord && taskIdParam
+    !explicitRecord && !periodMatchedRecord && !newCycleParam && taskIdParam
       ? machineChecksheets.find((r) => r.taskId === taskIdParam) || null
       : null;
 
-  const scheduledTask = taskIdParam
-    ? inspectionTasks.find((t) => t.taskId === taskIdParam) || null
-    : explicitRecord?.taskId
-      ? inspectionTasks.find((t) => t.taskId === explicitRecord.taskId) || null
-      : null;
+  const scheduledTask =
+    !newCycleParam && taskIdParam
+      ? inspectionTasks.find((t) => t.taskId === taskIdParam) || null
+      : explicitRecord?.taskId
+        ? inspectionTasks.find((t) => t.taskId === explicitRecord.taskId) || null
+        : null;
 
   const resolvedMachineId =
     explicitRecord?.machineId ||
+    periodMatchedRecord?.machineId ||
     taskLinkedRecord?.machineId ||
     scheduledTask?.machineId ||
     queryMachineId;
   const selectedMachine =
     machines.find((m) => m.id === resolvedMachineId) ||
     location.state?.machine ||
-    (explicitRecord
+    (explicitRecord || periodMatchedRecord
       ? {
-        id: explicitRecord.machineId,
-        name: explicitRecord.machineName,
-        equipmentType: explicitRecord.equipmentType,
-        line: explicitRecord.line,
+        id: (explicitRecord || periodMatchedRecord).machineId,
+        name: (explicitRecord || periodMatchedRecord).machineName,
+        equipmentType: (explicitRecord || periodMatchedRecord).equipmentType,
+        line: (explicitRecord || periodMatchedRecord).line,
       }
       : machines[0] || null);
 
   const machineId = selectedMachine?.id || '';
 
   const activeMachineRecord =
-    !explicitRecord && !taskLinkedRecord && !taskIdParam && !startNewParam && machineId
+    !explicitRecord &&
+    !periodMatchedRecord &&
+    !taskLinkedRecord &&
+    !taskIdParam &&
+    !startNewParam &&
+    !newCycleParam &&
+    machineId
       ? machineChecksheets.find((r) => {
         if (r.machineId !== machineId || r.status === 'Closed') return false;
         if (r.status === 'Draft' && !perms.canFillAndSubmit) return false;
@@ -306,10 +345,12 @@ const DailyChecksheet = () => {
 
   const latestClosedMachineRecord =
     !explicitRecord &&
+      !periodMatchedRecord &&
       !taskLinkedRecord &&
       !taskIdParam &&
       !activeMachineRecord &&
       !startNewParam &&
+      !newCycleParam &&
       !perms.canFillAndSubmit &&
       machineId
       ? machineChecksheets.find(
@@ -319,18 +360,19 @@ const DailyChecksheet = () => {
 
   const persistedRecord =
     explicitRecord ||
+    periodMatchedRecord ||
     taskLinkedRecord ||
     activeMachineRecord ||
     latestClosedMachineRecord;
 
   const activeScheduleMeta =
-    taskIdParam || scheduledTask || persistedRecord?.taskId
+    taskIdParam || scheduledTask || persistedRecord?.taskId || newCycleParam
       ? {
-        taskId: persistedRecord?.taskId || scheduledTask?.taskId || taskIdParam,
+        taskId: persistedRecord?.taskId || scheduledTask?.taskId || (newCycleParam ? '' : taskIdParam),
         scheduleId:
           persistedRecord?.scheduleId ||
           scheduledTask?.scheduleId ||
-          scheduleIdParam,
+          (newCycleParam ? '' : scheduleIdParam),
         frequency:
           persistedRecord?.frequency ||
           scheduledTask?.frequency ||
@@ -362,16 +404,19 @@ const DailyChecksheet = () => {
     persistedRecord?.subMachineName ||
     scheduledTask?.sub_machine_name ||
     scheduledTask?.subMachineName ||
+    subMachineNameParam ||
     '';
   const resolvedSubCategory =
     persistedRecord?.sub_category ||
     persistedRecord?.subCategory ||
     scheduledTask?.sub_category ||
     scheduledTask?.subCategory ||
+    subCategoryParam ||
     '';
   const checksheetTemplate = resolveAuxiliaryChecksheetTemplate(
     resolvedSubMachineName,
     resolvedSubCategory,
+    auxTypeParam,
     persistedRecord?.machineName,
     persistedRecord?.machine_name,
     selectedMachine?.name,
@@ -395,9 +440,11 @@ const DailyChecksheet = () => {
   const { notify } = useNotifications();
   const draftSlotKey =
     persistedRecord?.recordId ||
-    (activeScheduleMeta?.taskId
-      ? `task-${activeScheduleMeta.taskId}`
-      : `new-${machineId || 'default'}`);
+    (newCycleParam
+      ? `cycle-${machineId || 'default'}-${subMachineIdParam || auxTypeParam || 'main'}-${activeFrequency || 'Daily'}-${String(dueDateParam || '').slice(0, 7)}`
+      : activeScheduleMeta?.taskId
+        ? `task-${activeScheduleMeta.taskId}`
+        : `new-${machineId || 'default'}`);
   const [workingEdits, setWorkingEdits] = useState({});
   const [remarksByRecord, setRemarksByRecord] = useState({});
   const [validationError, setValidationError] = useState('');
@@ -426,7 +473,16 @@ const DailyChecksheet = () => {
 
   const baseSheet =
     persistedRecord ||
-    createEmptyChecksheetDraft(selectedMachine, undefined, activeScheduleMeta);
+    {
+      ...createEmptyChecksheetDraft(selectedMachine, dueDateParam || undefined, activeScheduleMeta),
+      isAuxiliaryPm: Boolean(isAuxiliaryParam || isAuxiliarySheet),
+      auxiliaryType: auxTypeParam || '',
+      subMachineId: subMachineIdParam || null,
+      subMachineName: resolvedSubMachineName,
+      subCategory: resolvedSubCategory,
+      startDate: dueDateParam || '',
+      monthYear: dueDateParam ? String(dueDateParam).slice(0, 7) : '',
+    };
   const currentSheet = workingEdits[draftSlotKey]
     ? {
       ...baseSheet,
