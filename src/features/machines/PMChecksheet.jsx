@@ -16,8 +16,11 @@ import {
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
+import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
+import PmSparePartsRow from './PmSparePartsRow';
+import { validateAndComputeSparePartsDelta } from './pmSparePartsUtils';
 import { extractPmApiError } from '../maintenance/pmApiService';
 import { machineService } from './machineService';
 import Modal from '../../components/common/Modal';
@@ -454,6 +457,7 @@ const PMChecksheet = () => {
   const {
     pmChecklists,
     fetchPmById,
+    refreshPmChecklists,
     addPmTask,
     savePmDraft,
     updatePmChecklist,
@@ -463,20 +467,44 @@ const PMChecksheet = () => {
     rejectPmChecklist,
   } = useMaintenance();
   const { machines } = useMachines();
+  const { spareParts, deductSparePartsForPm } = useInventory();
   const { activeRole, user, hasPermission } = useAuth();
 
-  const [standaloneSheet, setStandaloneSheet] = useState(() => ({
+  // Scope standalone/new-cycle sheet state by cycleSlotKey so switching between cycles
+  // (e.g. Dec 2026 -> Mar 2027) always starts with a fresh blank sheet and that cycle's exact date/month.
+  const cycleSlotKey = newCycleParam
+    ? `cycle|${cycleMachineIdParam}|${cycleSubMachineIdParam || cycleSubMachineNameParam}|${cycleFrequencyParam}|${cycleDueDateParam}`
+    : 'standalone';
+  const [standaloneSheetsBySlot, setStandaloneSheetsBySlot] = useState({});
+  const standaloneSheet = standaloneSheetsBySlot[cycleSlotKey] || {
     ...EMPTY_PM_SHEET,
     dateOfInsp: cycleDueDateParam || '',
     startTime: cycleScheduledTimeParam || '',
     month: getMonthCodeFromDate(cycleDueDateParam),
-  }));
+  };
+  const setStandaloneSheet = (updater) => {
+    setStandaloneSheetsBySlot((prev) => {
+      const current = prev[cycleSlotKey] || {
+        ...EMPTY_PM_SHEET,
+        dateOfInsp: cycleDueDateParam || '',
+        startTime: cycleScheduledTimeParam || '',
+        month: getMonthCodeFromDate(cycleDueDateParam),
+      };
+      const nextVal = typeof updater === 'function' ? updater(current) : updater;
+      return {
+        ...prev,
+        [cycleSlotKey]: nextVal,
+      };
+    });
+  };
   const [actionBanner, setActionBanner] = useState(null);
   const [validationError, setValidationError] = useState('');
   const [endTimeError, setEndTimeError] = useState(false);
   const endTimeInputRef = useRef(null);
   const [revisionEditsByPm, setRevisionEditsByPm] = useState({});
+  const [sparePartsEditsByKey, setSparePartsEditsByKey] = useState({});
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
+  const [isSubmittingPm, setIsSubmittingPm] = useState(false);
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
   const [engineerRemarksByPm, setEngineerRemarksByPm] = useState({});
   const [fetchedMachinesByKey, setFetchedMachinesByKey] = useState({});
@@ -632,16 +660,21 @@ const PMChecksheet = () => {
   })();
   const isWithinFillWindow = isIsoDateInFillWindow(todayIso, pmFillWindow);
 
-  // Assigned Technician can open and fill any editable PM checksheet within its active date window
-  // (also allows filling a fresh blank new-cycle checksheet for the scheduled period)
-  const isTechnicianEditable =
-    (isScheduledPm &&
-      isTechnician &&
-      TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status) &&
-      isWithinFillWindow) ||
-    (isNewCyclePm && isTechnician);
+  // Past & Today (scheduledDate <= today) are fillable; strictly Future (scheduledDate > today) are locked.
+  const isFutureScheduledPm =
+    (isScheduledPm || isNewCyclePm) &&
+    pmFillWindow.hasWindow &&
+    !isWithinFillWindow;
 
-  const isEditable = isScheduledPm ? isTechnicianEditable : isTechnician;
+  const isTechnicianEditable =
+    ((isScheduledPm &&
+      isTechnician &&
+      TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status)) ||
+      (isNewCyclePm && isTechnician)) &&
+    isWithinFillWindow;
+
+  const isEditable =
+    isScheduledPm || isNewCyclePm ? isTechnicianEditable : isTechnician;
 
   const sheet = isScheduledPm
     ? buildSheetFromPmRecord(pmRecord, matchedMachine)
@@ -957,6 +990,25 @@ const PMChecksheet = () => {
   const ensureNewCyclePmRecord = async () => {
     if (pmRecord?.pmId) return pmRecord;
     if (!isNewCyclePm) return null;
+
+    // First re-check live backend PM records in case Admin/Engineer already created this cycle
+    if (targetCycleIdentityKey && typeof refreshPmChecklists === 'function') {
+      const latestList = await refreshPmChecklists().catch(() => []);
+      const existingLive = (latestList || []).find((c) => {
+        const candKey = buildChecksheetIdentityKey({
+          machineId: c.machineId,
+          subMachineId: c.sub_machine_id ?? c.subMachineId ?? null,
+          auxiliaryType: c.sub_machine_name || c.subMachineName || '',
+          frequency: c.frequency,
+          date: c.startDate || c.scheduledDate || c.inspectionDate || '',
+        });
+        return Boolean(candKey) && candKey === targetCycleIdentityKey;
+      });
+      if (existingLive?.pmId) {
+        return existingLive;
+      }
+    }
+
     const isVirtualHrtc =
       cycleSubMachineIdParam === 'virtual-hrtc' ||
       /\bhrtc\b|hot runner/i.test(`${cycleSubMachineNameParam} ${cycleSubCategoryParam}`);
@@ -988,33 +1040,84 @@ const PMChecksheet = () => {
         : {}),
     });
     if (!createdRes?.ok || !createdRes?.checklist?.pmId) {
+      const rawErr = String(createdRes?.error || '');
+      const isCreatorRoleRestriction =
+        /only admin or maintenance engineer/i.test(rawErr) ||
+        /permission/i.test(rawErr);
       setValidationError(
-        createdRes?.error || 'Unable to create PM checksheet for this cycle.'
+        isCreatorRoleRestriction
+          ? `No server schedule record exists yet for this cycle (${cycleDueDateParam || freq} • ${freq} Maintenance). The backend restricts creating new cycle records (POST /api/pm) to Admin or Maintenance Engineer — please have an Admin/Engineer schedule this cycle or enable Technician cycle creation on the backend.`
+          : rawErr || 'Unable to initialize PM checksheet for this cycle.'
       );
       return null;
     }
     return createdRes.checklist;
   };
 
+  const sparePartsKey = pmRecord?.pmId || cycleSlotKey;
+  const committedSpareParts =
+    pmRecord?.sparePartsUsed || pmRecord?.pmSheetData?.sparePartsUsed || [];
+  const currentSparePartsRows =
+    sparePartsEditsByKey[sparePartsKey] ?? committedSpareParts;
+  const handleSparePartsChange = (nextRows) => {
+    setValidationError('');
+    setSparePartsEditsByKey((prev) => ({
+      ...prev,
+      [sparePartsKey]: nextRows,
+    }));
+  };
+  const clearLocalSparePartsEdits = () => {
+    setSparePartsEditsByKey((prev) => {
+      if (!prev[sparePartsKey]) return prev;
+      const next = { ...prev };
+      delete next[sparePartsKey];
+      return next;
+    });
+  };
+
   const handleSaveDraft = async () => {
     if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable) return;
     setValidationError('');
+    const {
+      error: spareError,
+      normalized: normalizedSpareParts,
+      deltaToDeduct,
+    } = validateAndComputeSparePartsDelta(
+      currentSparePartsRows,
+      committedSpareParts,
+      spareParts
+    );
+    if (spareError) {
+      setValidationError(spareError);
+      return;
+    }
+
     const targetRecord = await ensureNewCyclePmRecord();
     if (!targetRecord?.pmId) return;
 
     const res = await savePmDraft(
       targetRecord.pmId,
-      { ...sheet, revisionDetails: currentRevisionRows },
+      {
+        ...sheet,
+        revisionDetails: currentRevisionRows,
+        sparePartsUsed: normalizedSpareParts,
+      },
       sheet.otherAbnormalities
     );
     if (!res?.ok) {
       setValidationError(res?.error || 'Unable to save PM draft to server.');
       return;
     }
+    if (deltaToDeduct.length > 0) {
+      await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
+        () => {}
+      );
+    }
     if (!pmIdParam) {
       setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
     }
     clearLocalRevisionEdits();
+    clearLocalSparePartsEdits();
     setActionBanner({
       tone: 'blue',
       title: `Draft Saved (${targetRecord.pmId})`,
@@ -1054,7 +1157,9 @@ const PMChecksheet = () => {
   };
 
   const handleConfirmSubmit = async () => {
-    if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable) return;
+    if ((!isScheduledPm && !isNewCyclePm) || !isTechnicianEditable || isSubmittingPm) {
+      return;
+    }
     if (!String(sheet.endTime || '').trim()) {
       setIsSubmitConfirmOpen(false);
       setEndTimeError(true);
@@ -1071,37 +1176,55 @@ const PMChecksheet = () => {
       return;
     }
 
-    const targetRecord = await ensureNewCyclePmRecord();
-    if (!targetRecord?.pmId) {
+    setIsSubmittingPm(true);
+    setValidationError('');
+
+    const {
+      error: spareError,
+      normalized: normalizedSpareParts,
+      deltaToDeduct,
+    } = validateAndComputeSparePartsDelta(
+      currentSparePartsRows,
+      committedSpareParts,
+      spareParts
+    );
+    if (spareError) {
+      setIsSubmittingPm(false);
       setIsSubmitConfirmOpen(false);
+      setValidationError(spareError);
       return;
     }
 
-    let submissionItems = (targetRecord.checklistItems || []).map((item) => ({
-      ...item,
-      result: 'Pass',
-    }));
-
-    if (effectiveIsFail) {
-      if (detectedNgRows.length > 0) {
-        submissionItems = detectedNgRows;
-      } else {
-        submissionItems = [
-          {
-            id: 'pm-sheet-failure',
-            task: 'PM Checksheet Abnormality Reported',
-            result: 'Fail',
-            paramLabel: 'Checksheet Judgement',
-            paramValue: 'X (Not OK)',
-            remarks:
-              sheet.otherAbnormalities.trim() ||
-              'Abnormality reported on PM Maintenance Checksheet.',
-          },
-        ];
-      }
-    }
-
     try {
+      const targetRecord = await ensureNewCyclePmRecord();
+      if (!targetRecord?.pmId) {
+        return;
+      }
+
+      let submissionItems = (targetRecord.checklistItems || []).map((item) => ({
+        ...item,
+        result: 'Pass',
+      }));
+
+      if (effectiveIsFail) {
+        if (detectedNgRows.length > 0) {
+          submissionItems = detectedNgRows;
+        } else {
+          submissionItems = [
+            {
+              id: 'pm-sheet-failure',
+              task: 'PM Checksheet Abnormality Reported',
+              result: 'Fail',
+              paramLabel: 'Checksheet Judgement',
+              paramValue: 'X (Not OK)',
+              remarks:
+                sheet.otherAbnormalities.trim() ||
+                'Abnormality reported on PM Maintenance Checksheet.',
+            },
+          ];
+        }
+      }
+
       const result = await submitPmChecklist(
         targetRecord.pmId,
         user?.fullName || user?.name,
@@ -1113,17 +1236,27 @@ const PMChecksheet = () => {
             (effectiveIsFail
               ? 'PM Checksheet submitted with failed checkpoint(s) for review.'
               : 'All PM Maintenance Checksheet points verified OK.'),
-          inspectionDate: sheet.dateOfInsp || targetRecord.scheduledDate || cycleDueDateParam,
-          pmSheetData: { ...sheet, revisionDetails: currentRevisionRows },
+          inspectionDate:
+            sheet.dateOfInsp || targetRecord.scheduledDate || cycleDueDateParam,
+          pmSheetData: {
+            ...sheet,
+            revisionDetails: currentRevisionRows,
+            sparePartsUsed: normalizedSpareParts,
+          },
         }
       );
 
-      setIsSubmitConfirmOpen(false);
       if (!result) return;
+      if (deltaToDeduct.length > 0) {
+        await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
+          () => {}
+        );
+      }
       if (!pmIdParam) {
         setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
       }
       clearLocalRevisionEdits();
+      clearLocalSparePartsEdits();
 
       setActionBanner({
         tone: result.hasFailures ? 'orange' : 'blue',
@@ -1142,10 +1275,12 @@ const PMChecksheet = () => {
         route: `/machines/pm-checksheet?pmId=${encodeURIComponent(targetRecord.pmId)}`,
       });
     } catch (err) {
-      setIsSubmitConfirmOpen(false);
       setValidationError(
         extractPmApiError(err, 'Unable to submit PM checksheet to server.')
       );
+    } finally {
+      setIsSubmittingPm(false);
+      setIsSubmitConfirmOpen(false);
     }
   };
 
@@ -1390,6 +1525,16 @@ const PMChecksheet = () => {
             <Printer className="w-3.5 h-3.5" />
             <span>Print Checksheet</span>
           </button>
+        </div>
+      )}
+
+      {/* Future-Dated Schedule Lock Banner */}
+      {isFutureScheduledPm && isTechnician && (
+        <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs text-[#334155] flex items-center gap-2.5 print:hidden">
+          <Lock className="w-4 h-4 text-[#64748b] shrink-0" />
+          <p className="font-semibold">
+            Future-dated schedule ({pmFillWindow.startIso}) is read-only and cannot be filled before its scheduled date.
+          </p>
         </div>
       )}
 
@@ -2351,6 +2496,16 @@ const PMChecksheet = () => {
               </tr>
             </tbody>
           </table>
+
+          {/* Spare Parts Used Row (Technician editable on past/present unapproved cycles) */}
+          <PmSparePartsRow
+            spareParts={spareParts}
+            value={currentSparePartsRows}
+            committedValue={committedSpareParts}
+            isEditable={isEditable}
+            isLockedFuture={isFutureScheduledPm}
+            onChange={handleSparePartsChange}
+          />
         </div>
       </section>
 
@@ -2554,64 +2709,69 @@ const PMChecksheet = () => {
       {/* Technician Submit Confirmation Modal */}
       <Modal
         isOpen={isTechnicianEditable && isSubmitConfirmOpen}
-        onClose={() => setIsSubmitConfirmOpen(false)}
+        onClose={() => {
+          if (!isSubmittingPm) setIsSubmitConfirmOpen(false);
+        }}
         title="Confirm PM Checksheet Submission"
         subtitle={
           pmRecord
             ? `${pmRecord.pmId} • ${pmRecord.machineId} (${pmRecord.machineName})`
-            : ''
+            : `New Cycle (${cycleDueDateParam || activeFrequency}) • ${cycleMachineIdParam}${matchedMachine?.name ? ` (${matchedMachine.name})` : ''}`
         }
       >
-        {pmRecord && (
-          <div className="p-6 space-y-4 text-xs">
-            {effectiveIsFail ? (
-              <div className="p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#991b1b] space-y-1.5">
-                <p className="font-extrabold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-[#dc2626]" />
-                  <span>
-                    PM Checksheet Marked Fail — Routing to Admin Failure Review
-                  </span>
-                </p>
-                <p className="text-[#b91c1c]">
-                  Status will be set to <strong>Failed / Pending Admin Review</strong>{' '}
-                  and submitted for Admin Failure Review. You will not be able to edit
-                  this checksheet after submission.
-                </p>
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] space-y-1.5">
-                <p className="font-extrabold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#16a34a]" />
-                  <span>PM Checksheet Passed — Mark Completed</span>
-                </p>
-                <p>
-                  Status will be set to <strong>Completed</strong>, saved to{' '}
-                  <strong>PM History</strong>, and locked read-only.
-                </p>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#f1f5f9]">
-              <button
-                type="button"
-                onClick={() => setIsSubmitConfirmOpen(false)}
-                className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmSubmit}
-                className={`px-5 py-2 rounded-xl text-white font-bold cursor-pointer ${effectiveIsFail
-                  ? 'bg-[#dc2626] hover:bg-[#b91c1c]'
-                  : 'bg-[#15803d] hover:bg-[#166534]'
-                  }`}
-              >
-                {effectiveIsFail ? 'Submit & Send to Admin' : 'Confirm & Complete PM'}
-              </button>
+        <div className="p-6 space-y-4 text-xs">
+          {effectiveIsFail ? (
+            <div className="p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#991b1b] space-y-1.5">
+              <p className="font-extrabold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-[#dc2626]" />
+                <span>
+                  PM Checksheet Marked Fail — Routing for Engineer &amp; Admin Review
+                </span>
+              </p>
+              <p className="text-[#b91c1c]">
+                This checksheet will be submitted with abnormality findings for
+                mandatory review. You will not be able to edit it after submission.
+              </p>
             </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] space-y-1.5">
+              <p className="font-extrabold flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-[#16a34a]" />
+                <span>PM Checksheet Ready — Submit for Engineer Review</span>
+              </p>
+              <p>
+                This checksheet will be saved and submitted for Engineer review,
+                recorded in <strong>Maintenance History</strong>, and locked read-only.
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#f1f5f9]">
+            <button
+              type="button"
+              disabled={isSubmittingPm}
+              onClick={() => setIsSubmitConfirmOpen(false)}
+              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isSubmittingPm}
+              onClick={handleConfirmSubmit}
+              className={`px-5 py-2 rounded-xl text-white font-bold disabled:opacity-60 cursor-pointer disabled:cursor-wait ${effectiveIsFail
+                ? 'bg-[#dc2626] hover:bg-[#b91c1c]'
+                : 'bg-[#15803d] hover:bg-[#166534]'
+                }`}
+            >
+              {isSubmittingPm
+                ? 'Submitting...'
+                : effectiveIsFail
+                  ? 'Confirm & Submit with Fail'
+                  : 'Confirm Submit'}
+            </button>
           </div>
-        )}
+        </div>
       </Modal>
 
       {/* Admin Closure Confirmation Modal */}

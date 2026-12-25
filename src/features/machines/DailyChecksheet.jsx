@@ -3,8 +3,11 @@ import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, CheckCircle2, XCircle } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
+import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
+import PmSparePartsRow from './PmSparePartsRow';
+import { validateAndComputeSparePartsDelta } from './pmSparePartsUtils';
 import {
   extractInspectionApiError,
   getInitials,
@@ -247,6 +250,7 @@ const DailyChecksheet = () => {
     adminApproveChecksheet,
     rejectInspectionChecksheet,
   } = useMachines();
+  const { spareParts, deductSparePartsForPm } = useInventory();
   const { activeRole, user, hasPermission } = useAuth();
 
   const perms = getMachineChecksheetPermissions(
@@ -448,6 +452,8 @@ const DailyChecksheet = () => {
   const [workingEdits, setWorkingEdits] = useState({});
   const [remarksByRecord, setRemarksByRecord] = useState({});
   const [validationError, setValidationError] = useState('');
+  const [actionBanner, setActionBanner] = useState(null);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   const targetInspectionId = recordIdParam || scheduleIdParam || taskIdParam || '';
   const isAuxiliaryParam = searchParams.get('aux') === '1';
@@ -497,7 +503,8 @@ const DailyChecksheet = () => {
       machineName: selectedMachine?.name || baseSheet.machineName,
     };
 
-  const currentStatus = persistedRecord ? persistedRecord.status : 'Draft';
+  const currentStatus = persistedRecord ? persistedRecord.status : 'Scheduled';
+  const hasUnsavedChanges = Boolean(workingEdits[draftSlotKey]);
   const assignedLabel = String(activeScheduleMeta?.technicianName || '')
     .trim()
     .toLowerCase();
@@ -641,32 +648,43 @@ const DailyChecksheet = () => {
           !activeDayStatus)
       : rawBackendStatus === 'CLOSED' || currentStatus === 'Closed';
 
+  // Past & Today (activeTargetDate <= today) are fillable; strictly Future (> today) are locked.
+  const isFutureTargetDate = Boolean(
+    activeTargetDate?.isoDate && activeTargetDate.isoDate > localTodayIso
+  );
+
   const isNewActiveDayReadyForFill =
     isMultiDayRecurringSheet &&
     !isActiveDayClosed &&
     !isActiveDayAlreadyFilled &&
+    !isFutureTargetDate &&
     activeTargetDate.isoDate >= scheduleStartDateInfo.isoDate;
 
   const isTechnicianEditable =
     perms.canFillAndSubmit &&
     isAssignedToCurrentTechnician &&
     !isActiveDayClosed &&
-    (currentStatus === 'Draft' ||
+    !isFutureTargetDate &&
+    (currentStatus === 'Scheduled' ||
+      currentStatus === 'Draft' ||
+      currentStatus === 'In Progress' ||
       currentStatus === 'Rework Required' ||
       isSheetRejected ||
       isActiveDayRejected ||
       isNewActiveDayReadyForFill);
 
   // For Daily/Weekly sheets, allow Technician Stage 1 submission whenever the active day
-  // itself is not CLOSED (including REJECTED or newly active days even if a prior day is CLOSED).
+  // itself is not CLOSED (including REJECTED or newly active days even if a prior day is CLOSED),
+  // as long as the target date is not in the future.
   // For Monthly sheets, sheet-level CLOSED locks the cycle while REJECTED unlocks it.
   const isStage1SubmittableStatus =
-    !persistedRecord ||
-    isActiveDayRejected ||
-    isSheetRejected ||
-    (isMultiDayRecurringSheet
-      ? !isActiveDayClosed
-      : rawBackendStatus !== 'CLOSED' && currentStatus !== 'Closed');
+    !isFutureTargetDate &&
+    (!persistedRecord ||
+      isActiveDayRejected ||
+      isSheetRejected ||
+      (isMultiDayRecurringSheet
+        ? !isActiveDayClosed
+        : rawBackendStatus !== 'CLOSED' && currentStatus !== 'Closed'));
   const canTechnicianSubmitToApi =
     isTechnicianEditable && isStage1SubmittableStatus;
   const isClosedForTechnician =
@@ -915,12 +933,42 @@ const DailyChecksheet = () => {
     setValidationError('');
   };
 
-  const handleSaveDraft = async () => {
+  const committedSpareParts = persistedRecord?.sparePartsUsed || [];
+  const currentSparePartsRows =
+    currentSheet.sparePartsUsed ?? committedSpareParts;
+
+  const handleSparePartsChange = (nextRows) => {
     if (!isTechnicianEditable) return;
     setValidationError('');
+    updateWorkingSheet((sheet) => ({
+      ...sheet,
+      sparePartsUsed: nextRows,
+    }));
+  };
+
+  const handleSaveDraft = async () => {
+    if (!isTechnicianEditable || isSavingDraft) return;
+    setValidationError('');
+    setActionBanner(null);
+    const {
+      error: spareError,
+      normalized: normalizedSpareParts,
+      deltaToDeduct,
+    } = validateAndComputeSparePartsDelta(
+      currentSparePartsRows,
+      committedSpareParts,
+      spareParts
+    );
+    if (spareError) {
+      setValidationError(spareError);
+      return;
+    }
+
+    setIsSavingDraft(true);
     try {
       const payloadWithInitials = {
         ...currentSheet,
+        sparePartsUsed: normalizedSpareParts,
         activeDay: activeTargetDay,
         performedBy: {
           ...(currentSheet.performedBy || {}),
@@ -928,6 +976,11 @@ const DailyChecksheet = () => {
         },
       };
       const saved = await saveChecksheetDraft(payloadWithInitials, user);
+      if (deltaToDeduct.length > 0) {
+        await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
+          () => {}
+        );
+      }
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -936,6 +989,11 @@ const DailyChecksheet = () => {
       if (saved?.recordId && saved.recordId !== recordIdParam) {
         setSearchParams(buildSheetSearchParams(saved.recordId));
       }
+      setActionBanner({
+        tone: 'blue',
+        title: `Draft Saved (${saved?.recordId || currentSheet.recordId || 'Draft'})`,
+        message: `Your checksheet entries for ${currentSheet.machineId || 'Machine'} have been saved to the server.`,
+      });
       notify({
         type: 'info',
         title: 'Checksheet Draft Saved',
@@ -946,6 +1004,8 @@ const DailyChecksheet = () => {
       setValidationError(
         extractInspectionApiError(err, 'Unable to save inspection draft.')
       );
+    } finally {
+      setIsSavingDraft(false);
     }
   };
 
@@ -961,6 +1021,20 @@ const DailyChecksheet = () => {
       );
       return;
     }
+    const {
+      error: spareError,
+      normalized: normalizedSpareParts,
+      deltaToDeduct,
+    } = validateAndComputeSparePartsDelta(
+      currentSparePartsRows,
+      committedSpareParts,
+      spareParts
+    );
+    if (spareError) {
+      setValidationError(spareError);
+      return;
+    }
+
     const visibleSNoSet = new Set(visibleChecksheetItems.map((item) => String(item.sNo)));
     const visibleMarks = Object.fromEntries(
       Object.entries(currentSheet.marks || {}).filter(([key]) =>
@@ -986,6 +1060,7 @@ const DailyChecksheet = () => {
     try {
       const payloadWithInitials = {
         ...currentSheet,
+        sparePartsUsed: normalizedSpareParts,
         activeDay: activeTargetDay,
         performedBy: {
           ...(currentSheet.performedBy || {}),
@@ -993,6 +1068,11 @@ const DailyChecksheet = () => {
         },
       };
       const submitted = await submitMachineChecksheet(payloadWithInitials, user);
+      if (deltaToDeduct.length > 0) {
+        await deductSparePartsForPm({ sparePartsUsed: deltaToDeduct }).catch(
+          () => {}
+        );
+      }
       setWorkingEdits((prev) => {
         const next = { ...prev };
         delete next[draftSlotKey];
@@ -1161,6 +1241,16 @@ const DailyChecksheet = () => {
 
   return (
     <div className="space-y-4">
+      {/* Future-Dated Schedule Lock Banner */}
+      {isFutureTargetDate && perms.canFillAndSubmit && (
+        <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs text-[#334155] flex items-center gap-2.5 print:hidden">
+          <Lock className="w-4 h-4 text-[#64748b] shrink-0" />
+          <p className="font-semibold">
+            Future-dated schedule ({activeTargetDate.isoDate}) is read-only and cannot be filled before its scheduled date.
+          </p>
+        </div>
+      )}
+
       {/* Unified Maintenance Checksheet Header (identical layout across all 6 frequencies) */}
       <MaintenanceChecksheetHeader
         backLabel={
@@ -1176,10 +1266,10 @@ const DailyChecksheet = () => {
         recordCode={
           currentSheet.recordId ||
           activeScheduleMeta?.scheduleId ||
-          ''
+          (newCycleParam ? 'New Cycle' : '')
         }
-        status={persistedRecord ? currentStatus : ''}
-        statusVariant={CHECKSHEET_STATUS_VARIANTS[currentStatus] || 'slate'}
+        status={persistedRecord ? currentStatus : newCycleParam ? 'Scheduled' : ''}
+        statusVariant={CHECKSHEET_STATUS_VARIANTS[currentStatus] || 'blue'}
         machineId={currentSheet.machineId}
         machineName={
           isAuxiliarySheet && resolvedSubMachineName
@@ -1194,7 +1284,37 @@ const DailyChecksheet = () => {
         onClear={handleResetSheet}
         onSaveDraft={handleSaveDraft}
         onSubmit={canTechnicianSubmitToApi ? handleSubmitChecksheet : undefined}
+        extraActions={
+          isTechnicianEditable && hasUnsavedChanges ? (
+            <span className="px-2.5 py-1 rounded-lg bg-[#fff4e5] border border-[#fed7aa] text-[#c2410c] text-[11px] font-bold">
+              Unsaved changes
+            </span>
+          ) : null
+        }
       />
+
+      {/* Explicit Save Draft / Action Feedback Banner (matches STD/MNT/F06) */}
+      {actionBanner && (
+        <div
+          className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-3 print:hidden ${
+            actionBanner.tone === 'green'
+              ? 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
+              : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0c1bd6]'
+          }`}
+        >
+          <div>
+            <p className="font-extrabold">{actionBanner.title}</p>
+            <p className="mt-0.5 font-medium">{actionBanner.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionBanner(null)}
+            className="text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Informational Banner when Checksheet is Closed */}
       {isClosedForTechnician && (
@@ -1556,7 +1676,9 @@ const DailyChecksheet = () => {
                           const isDayAllowed = Number(day) === activeTargetDay;
                           const isCellEditable =
                             isTechnicianEditable && isDayAllowed;
-                          const lockedTitle = `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
+                          const lockedTitle = isFutureTargetDate
+                            ? `Locked — future-dated schedule (${activeTargetDate.isoDate}) cannot be filled yet`
+                            : `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
                           const isDataValueRow = isDataValueRowForTemplate(
                             item.sNo,
                             checksheetTemplate
@@ -1890,6 +2012,16 @@ const DailyChecksheet = () => {
               })}
             </tbody>
           </table>
+
+          {/* Spare Parts Used Row (Technician editable on past/present unapproved cycles) */}
+          <PmSparePartsRow
+            spareParts={spareParts}
+            value={currentSparePartsRows}
+            committedValue={committedSpareParts}
+            isEditable={isTechnicianEditable}
+            isLockedFuture={isFutureTargetDate}
+            onChange={handleSparePartsChange}
+          />
 
           {/* Bottom Footer Grid: Revision History (Admin ONLY) + PREPARED BY- + APPROVED BY- */}
           {isAdminRole ? (

@@ -462,31 +462,27 @@ export const isDayInFillWindow = (
   sheetMonthIndex,
   windowInfo
 ) => {
-  if (!windowInfo?.hasWindow || !windowInfo.startDateObj || !windowInfo.endDateObj) {
+  if (!windowInfo?.hasWindow || !windowInfo.startDateObj) {
     return true;
   }
   const day = Number(dayNumber);
   if (!Number.isFinite(day) || day < 1 || day > 31) return false;
-  const maxDayInMonth = new Date(
-    Date.UTC(sheetYear, sheetMonthIndex + 1, 0)
-  ).getUTCDate();
+  const maxDayInMonth = new Date(sheetYear, sheetMonthIndex + 1, 0).getDate();
   if (day > maxDayInMonth) return false;
-  const cellDate = new Date(Date.UTC(sheetYear, sheetMonthIndex, day));
-  return (
-    cellDate.getTime() >= windowInfo.startDateObj.getTime() &&
-    cellDate.getTime() <= windowInfo.endDateObj.getTime()
-  );
+  const cellDate = new Date(sheetYear, sheetMonthIndex, day);
+  return cellDate.getTime() >= windowInfo.startDateObj.getTime();
 };
 
+/**
+ * Past & Today (scheduledStart <= today): fillable (returns true).
+ * Strictly Future (scheduledStart > today): locked (returns false).
+ */
 export const isIsoDateInFillWindow = (isoDateStr, windowInfo) => {
-  if (!windowInfo?.hasWindow || !windowInfo.startDateObj || !windowInfo.endDateObj) {
+  if (!windowInfo?.hasWindow || !windowInfo.startDateObj) {
     return true;
   }
   const target = parseIsoDateUtc(isoDateStr);
   if (!target) return true;
-  return (
-    target.getTime() >= windowInfo.startDateObj.getTime() &&
-    target.getTime() <= windowInfo.endDateObj.getTime()
-  );
+  return target.getTime() >= windowInfo.startDateObj.getTime();
 };
 

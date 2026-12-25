@@ -5,7 +5,9 @@ export const MACHINE_CHECKSHEETS_STORAGE_KEY = 'sanko_gosei_machine_checksheets_
 // Simplified linear workflow states:
 // Draft -> Submitted -> Engineer Approved -> Closed
 export const CHECKSHEET_WORKFLOW_STATUSES = [
+  'Scheduled',
   'Draft',
+  'In Progress',
   'Rework Required',
   'Rejected by Engineer',
   'Rejected by Admin',
@@ -16,7 +18,9 @@ export const CHECKSHEET_WORKFLOW_STATUSES = [
 ];
 
 export const CHECKSHEET_STATUS_VARIANTS = {
+  Scheduled: 'blue',
   Draft: 'slate',
+  'In Progress': 'orange',
   'Rework Required': 'red',
   'Rejected by Engineer': 'red',
   'Rejected by Admin': 'red',

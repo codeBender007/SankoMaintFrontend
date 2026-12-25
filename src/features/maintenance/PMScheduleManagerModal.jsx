@@ -260,6 +260,14 @@ const PMScheduleManagerModal = ({
     `${searchQuery}|${frequencyFilter}|${statusFilter}`
   );
 
+  const localTodayIso = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, []);
+
   const handleClose = () => {
     if (typeof onClose === 'function') onClose();
   };
@@ -406,47 +414,89 @@ const PMScheduleManagerModal = ({
                       </div>
                     </td>
                     <td className="py-1.5 px-4 font-semibold text-[#334155] whitespace-nowrap">
-                    <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
-                      <span
-                        className="truncate max-w-[180px]"
-                        title={group.mainMachine || '—'}
-                      >
-                        {group.mainMachine || '—'}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="py-1.5 px-4 font-semibold text-[#0f172a] whitespace-nowrap">
-                    <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
-                      <span className="truncate max-w-[220px]" title={group.machineName || '—'}>
-                        {group.machineName || '—'}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="py-1.5 px-4 whitespace-nowrap">
-                    <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
-                      {group.subMachineName ? (
+                      <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
                         <span
-                          className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold truncate max-w-[210px]"
-                          title={auxiliaryLabel}
+                          className="truncate max-w-[180px]"
+                          title={group.mainMachine || '—'}
                         >
-                          {auxiliaryLabel}
+                          {group.mainMachine || '—'}
                         </span>
-                      ) : (
-                        <span className="text-[#94a3b8] font-medium">—</span>
-                      )}
-                    </div>
-                  </td>
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-4 font-bold text-[#0f172a] whitespace-nowrap">
+                      <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
+                        <span
+                          className="truncate max-w-[180px]"
+                          title={group.machineName || '—'}
+                        >
+                          {group.machineName || '—'}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-4 whitespace-nowrap">
+                      <div className="h-[64px] max-h-[64px] overflow-hidden flex items-center">
+                        {group.subMachineName ? (
+                          <span
+                            className="truncate max-w-[200px] px-2 py-0.5 rounded-lg bg-[#f3f6fb] text-[#0f172a] text-xs font-bold"
+                            title={auxiliaryLabel}
+                          >
+                            {auxiliaryLabel}
+                          </span>
+                        ) : (
+                          <span className="text-[#94a3b8] font-medium">—</span>
+                        )}
+                      </div>
+                    </td>
                   {PM_FREQUENCIES.map((freqCol) => {
                     const freqKey = normalizeFrequencyKey(freqCol);
                     const freqTasks = group.byFrequency[freqKey] || [];
                     // Collapse recurring schedule rows for the same machine + frequency into ONE single badge
-                    const primaryTask =
+                    const rawPrimaryTask =
                       freqTasks.find((t) => {
                         const s = String(t.status || '').trim().toLowerCase();
                         return s !== 'closed' && s !== 'completed';
                       }) ||
                       freqTasks[0] ||
                       null;
+
+                    // If the latest cycle is already Closed/Completed AND the next cycle date has arrived
+                    // (nextCycle <= today), roll over to a fresh blank Scheduled occurrence for the new cycle.
+                    const primaryTask = (() => {
+                      if (!rawPrimaryTask) return null;
+                      const stLower = String(rawPrimaryTask.status || '')
+                        .trim()
+                        .toLowerCase();
+                      if (stLower !== 'closed' && stLower !== 'completed') {
+                        return rawPrimaryTask;
+                      }
+                      const baseDate =
+                        rawPrimaryTask.startDate ||
+                        rawPrimaryTask.scheduledDate ||
+                        '';
+                      let candidateNext = getNextCycleDate(baseDate, freqCol);
+                      if (!candidateNext || candidateNext > localTodayIso) {
+                        return rawPrimaryTask;
+                      }
+                      // Advance to the most recent due cycle <= today (max 60 steps safety guard)
+                      let latestDue = candidateNext;
+                      for (let step = 0; step < 60; step += 1) {
+                        const following = getNextCycleDate(latestDue, freqCol);
+                        if (!following || following > localTodayIso) break;
+                        latestDue = following;
+                      }
+                      return {
+                        ...rawPrimaryTask,
+                        pmId: '',
+                        status: 'Scheduled',
+                        startDate: latestDue,
+                        scheduledDate: latestDue,
+                        _sourcePmId: rawPrimaryTask.pmId,
+                        _calendarIsoDate: latestDue,
+                        _isProjected: true,
+                        _isNewCycle: true,
+                      };
+                    })();
+
                     return (
                       <td
                         key={freqCol}
@@ -458,6 +508,7 @@ const PMScheduleManagerModal = ({
                             const canDeleteTask =
                               canSchedulePm &&
                               Boolean(onDeletePmTask) &&
+                              !primaryTask._isNewCycle &&
                               (primaryTask.status === 'Scheduled' ||
                                 primaryTask.status === 'In Progress' ||
                                 primaryTask.status === 'Draft');
@@ -466,11 +517,13 @@ const PMScheduleManagerModal = ({
                             const taskStop =
                               primaryTask.stopDate || primaryTask.endDate || '';
                             const nextCycle = getNextCycleDate(taskDate, freqCol);
+                            const displayCode =
+                              primaryTask.pmId || 'New Cycle';
                             return (
                               <div className="inline-flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
-                                  title={`Open ${freqCol} Maintenance checksheet (${primaryTask.pmId} • ${taskDate}${
+                                  title={`Open ${freqCol} Maintenance checksheet (${displayCode} • ${taskDate}${
                                     taskStop ? ` to ${taskStop}` : ''
                                   }${
                                     nextCycle ? ` • Next Cycle: ${nextCycle}` : ''
@@ -483,13 +536,15 @@ const PMScheduleManagerModal = ({
                                     if (!inline) handleClose();
                                     onOpenPmChecksheet(primaryTask);
                                   }}
-                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${chipStyle.chip}`}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                                    primaryTask._isNewCycle ? 'border-dashed' : ''
+                                  } ${chipStyle.chip}`}
                                 >
                                   <span
                                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${chipStyle.dot}`}
                                   />
                                   <span>
-                                    {primaryTask.pmId}
+                                    {displayCode}
                                     {taskDate ? ` • ${taskDate}` : ''}
                                   </span>
                                 </button>
@@ -507,7 +562,7 @@ const PMScheduleManagerModal = ({
                                     <Trash2 className="w-3 h-3" />
                                   </button>
                                 )}
-                                </div>
+                              </div>
                               );
                             })() : (
                               <span className="text-[#cbd5e1] font-bold">-</span>

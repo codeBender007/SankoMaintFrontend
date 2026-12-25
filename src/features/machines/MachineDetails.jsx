@@ -19,10 +19,72 @@ import {
   extractMachineApiError,
   machineService,
 } from './machineService';
+import {
+  extractPmApiError,
+  pmApiService,
+} from '../maintenance/pmApiService';
+import {
+  extractInspectionApiError,
+  inspectionApiService,
+} from './inspectionApiService';
+import { formatSparePartsSummary } from './pmSparePartsUtils';
 import { useMachines } from '../../context/MachineContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 
 const MIN_VISIBLE_ROWS = 18;
+
+const normalizePmFrequencyDisplay = (raw) => {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(maintenance|inspection|pm)$/i, '')
+    .replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  if (cleaned === 'd' || cleaned === 'daily') return 'Daily';
+  if (cleaned === 'w' || cleaned === 'weekly') return 'Weekly';
+  if (cleaned === 'm' || cleaned === 'monthly') return 'Monthly';
+  if (cleaned === 'q' || cleaned === 'quarterly') return 'Quarterly';
+  if (
+    cleaned === 'h' ||
+    cleaned === 'half-yearly' ||
+    cleaned === 'half yearly' ||
+    cleaned === 'halfyearly'
+  ) {
+    return 'Half-Yearly';
+  }
+  if (cleaned === 'y' || cleaned === 'yearly') return 'Yearly';
+  return String(raw).trim();
+};
+
+const formatPmStatusLabel = (rawFrequency) => {
+  const freq = normalizePmFrequencyDisplay(rawFrequency);
+  return freq ? `PM (${freq})` : 'PM';
+};
+
+const parseSortableTimestamp = (raw) => {
+  if (!raw) return 0;
+  const text = String(raw).trim();
+  const dmyMatch = text.match(/^(\d{2})[./-](\d{2})[./-](\d{4})/);
+  if (dmyMatch) {
+    const dt = new Date(
+      Number(dmyMatch[3]),
+      Number(dmyMatch[2]) - 1,
+      Number(dmyMatch[1])
+    );
+    return Number.isNaN(dt.getTime()) ? 0 : dt.getTime();
+  }
+  const isoMatch = text.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+  if (isoMatch) {
+    const dt = new Date(
+      Number(isoMatch[1]),
+      Number(isoMatch[2]) - 1,
+      isoMatch[3] ? Number(isoMatch[3]) : 1
+    );
+    return Number.isNaN(dt.getTime()) ? 0 : dt.getTime();
+  }
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+};
 
 const formatCardDate = (raw) => {
   if (!raw) return '';
@@ -88,6 +150,8 @@ const MachineDetails = () => {
   const [machineError, setMachineError] = useState('');
 
   const [historyCard, setHistoryCard] = useState(null);
+  const [pmHistoryRecords, setPmHistoryRecords] = useState([]);
+  const [inspectionHistoryRecords, setInspectionHistoryRecords] = useState([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -179,44 +243,148 @@ const MachineDetails = () => {
     let active = true;
     if (!historyTarget?.machineId) return undefined;
 
+    const controller = new AbortController();
+
     const run = async () => {
       setIsLoadingHistory(true);
       setHistoryError('');
-      try {
-        const params = historyTarget.subMachineId
-          ? { sub_machine_id: historyTarget.subMachineId }
-          : {};
-        const data = await machineService.fetchMachineHistoryCard(
+
+      const breakdownParams = historyTarget.subMachineId
+        ? { sub_machine_id: historyTarget.subMachineId }
+        : {};
+      const pmFilterParams = {
+        machine_id: historyTarget.machineId,
+      };
+
+      const [bdRes, pmRes, dailyRes, auxRes] = await Promise.allSettled([
+        machineService.fetchMachineHistoryCard(
           historyTarget.machineId,
-          params
+          breakdownParams
+        ),
+        pmApiService.fetchPmList(pmFilterParams, { signal: controller.signal }),
+        inspectionApiService.fetchInspections(pmFilterParams, {
+          signal: controller.signal,
+        }),
+        inspectionApiService.fetchAuxiliaryPms(pmFilterParams, {
+          signal: controller.signal,
+        }),
+      ]);
+
+      if (!active || controller.signal.aborted) return;
+
+      const errors = [];
+
+      if (bdRes.status === 'fulfilled') {
+        setHistoryCard(bdRes.value);
+      } else {
+        setHistoryCard(null);
+        errors.push(
+          extractMachineApiError(
+            bdRes.reason,
+            'Unable to load Breakdown history from server.'
+          )
         );
-        if (active) {
-          setHistoryCard(data);
-        }
-      } catch (err) {
-        if (active) {
-          setHistoryCard(null);
-          setHistoryError(
-            extractMachineApiError(
-              err,
-              'Unable to load Machine History Card from the server.'
-            )
-          );
-        }
-      } finally {
-        if (active) setIsLoadingHistory(false);
       }
+
+      if (pmRes.status === 'fulfilled') {
+        setPmHistoryRecords(
+          Array.isArray(pmRes.value?.items) ? pmRes.value.items : []
+        );
+      } else if (!pmRes.reason?.isAborted && pmRes.reason?.name !== 'AbortError') {
+        setPmHistoryRecords([]);
+        errors.push(
+          extractPmApiError(
+            pmRes.reason,
+            'Unable to load PM (Q/H/Y) history from server.'
+          )
+        );
+      }
+
+      const mergedInsp = [];
+      if (dailyRes.status === 'fulfilled') {
+        mergedInsp.push(
+          ...(Array.isArray(dailyRes.value?.items) ? dailyRes.value.items : [])
+        );
+      } else if (
+        !dailyRes.reason?.isAborted &&
+        dailyRes.reason?.name !== 'AbortError'
+      ) {
+        errors.push(
+          extractInspectionApiError(
+            dailyRes.reason,
+            'Unable to load Daily/Weekly/Monthly PM history from server.'
+          )
+        );
+      }
+
+      if (auxRes.status === 'fulfilled') {
+        mergedInsp.push(
+          ...(Array.isArray(auxRes.value?.items) ? auxRes.value.items : [])
+        );
+      } else if (
+        auxRes.reason?.statusCode !== 404 &&
+        !auxRes.reason?.isAborted &&
+        auxRes.reason?.name !== 'AbortError'
+      ) {
+        errors.push(
+          extractInspectionApiError(
+            auxRes.reason,
+            'Unable to load Auxiliary PM history from server.'
+          )
+        );
+      }
+      setInspectionHistoryRecords(mergedInsp);
+
+      if (errors.length > 0) {
+        setHistoryError(errors.join(' • '));
+      }
+
+      setIsLoadingHistory(false);
     };
 
     run();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [historyTarget, historyRefreshTick]);
 
   const historyRows = useMemo(() => {
+    const targetMachineId = String(historyTarget?.machineId || '').trim();
+    const targetSubId =
+      historyTarget?.subMachineId != null
+        ? String(historyTarget.subMachineId).trim()
+        : '';
+    const targetSubNameNorm = String(machine?.name || '')
+      .trim()
+      .toLowerCase();
+
+    const matchesTargetScope = (rec) => {
+      const recMachineId = String(rec?.machineId ?? rec?.machine_id ?? '').trim();
+      if (targetMachineId && recMachineId && recMachineId !== targetMachineId) {
+        return false;
+      }
+      if (targetSubId) {
+        const recSubId =
+          rec?.subMachineId != null
+            ? String(rec.subMachineId).trim()
+            : rec?.sub_machine_id != null
+              ? String(rec.sub_machine_id).trim()
+              : '';
+        if (recSubId) return recSubId === targetSubId;
+        const recSubName = String(
+          rec?.subMachineName || rec?.sub_machine_name || rec?.auxiliaryType || ''
+        )
+          .trim()
+          .toLowerCase();
+        return Boolean(targetSubNameNorm) && recSubName === targetSubNameNorm;
+      }
+      return true;
+    };
+
+    // 1. Breakdown records from GET /api/machines/{id}/history-card
     const apiItems = Array.isArray(historyCard?.items) ? historyCard.items : [];
-    const mapped = apiItems.map((item, idx) => {
+    const breakdownRows = apiItems.map((item, idx) => {
       const matchedBreakdown = (breakdowns || []).find(
         (b) =>
           (item.breakdownCode && b.breakdownId === item.breakdownCode) ||
@@ -228,11 +396,16 @@ const MachineDetails = () => {
         matchedBreakdown?.preventiveAction ||
         matchedBreakdown?.preventive_action ||
         '';
+      const rawDate = item.historyDate || item.date || '';
 
       return {
-        key: item.breakdownId ?? item.breakdownCode ?? `row-${idx + 1}`,
-        sno: String(item.sNo ?? idx + 1),
+        key: `bd-${item.breakdownId ?? item.breakdownCode ?? idx + 1}`,
+        entryType: 'breakdown',
+        breakdownId: item.breakdownId ?? null,
+        breakdownCode: item.breakdownCode || '',
+        sortTs: parseSortableTimestamp(rawDate),
         date: formatCardDate(item.date || item.historyDate),
+        status: 'Breakdown',
         problem: item.problem || '',
         correctiveAction: item.correctiveAction || '',
         rootCause: item.rootCause || '',
@@ -243,12 +416,104 @@ const MachineDetails = () => {
       };
     });
 
-    const padded = [...mapped];
+    // 2. Quarterly / Half-Yearly / Yearly PM records from GET /api/pm
+    const pmRows = (pmHistoryRecords || [])
+      .filter(matchesTargetScope)
+      .map((rec, idx) => {
+        const freq = normalizePmFrequencyDisplay(rec.frequency);
+        const rawDate =
+          rec.inspectionDate ||
+          rec.startDate ||
+          rec.scheduledDate ||
+          rec.submissionDate ||
+          '';
+        const failedCount = (rec.checklistItems || []).filter(
+          (i) => i.result === 'Fail'
+        ).length;
+        const problemText =
+          rec.finalRemarks ||
+          (failedCount > 0
+            ? `${rec.pmId} — ${failedCount} abnormality/NG point(s) reported`
+            : `${rec.pmId || 'PM'} — ${freq || 'Scheduled'} Preventive Maintenance (${rec.status || 'Scheduled'})`);
+
+        return {
+          key: `pm-${rec.pmId || rec.pm_id || idx + 1}`,
+          entryType: 'pm',
+          pmId: rec.pmId || '',
+          machineId: String(rec.machineId || targetMachineId),
+          frequency: freq,
+          sortTs: parseSortableTimestamp(rawDate) || Number(rec.createdAt || 0),
+          date: formatCardDate(rawDate),
+          status: formatPmStatusLabel(freq),
+          problem: problemText,
+          correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+          rootCause: '',
+          preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${rec.status || 'Scheduled'})`,
+          spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
+          reportedBy: rec.assignedEngineer || rec.reviewedBy || '',
+          attendedBy:
+            rec.submittedBy || rec.assignedTechnician || rec.closedBy || '',
+        };
+      });
+
+    // 3. Daily / Weekly / Monthly (including Auxiliary) PM records from GET /api/pm/daily & /api/pm/auxiliary
+    const inspectionRows = (inspectionHistoryRecords || [])
+      .filter(matchesTargetScope)
+      .map((rec, idx) => {
+        const freq = normalizePmFrequencyDisplay(rec.frequency);
+        const rawDate =
+          rec.startDate ||
+          rec.scheduledDueDate ||
+          rec.inspectionDate ||
+          rec.submissionDate ||
+          rec.monthYear ||
+          '';
+        const obsEntries = Object.entries(rec.observations || {})
+          .filter(([k, v]) => k.endsWith('-observation') && String(v || '').trim())
+          .map(([, v]) => String(v).trim());
+        const problemText =
+          obsEntries.join('; ') ||
+          rec.technicianRemarks ||
+          `${rec.recordId || 'PM'} — ${freq || 'Daily'} Preventive Maintenance${
+            rec.subMachineName ? ` (${rec.subMachineName})` : ''
+          } (${rec.status || 'Scheduled'})`;
+
+        return {
+          key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}`,
+          entryType: 'inspection',
+          recordId: rec.recordId || '',
+          machineId: String(rec.machineId || targetMachineId),
+          frequency: freq || 'Daily',
+          isAuxiliaryPm: Boolean(rec.isAuxiliaryPm),
+          sortTs: parseSortableTimestamp(rawDate) || Number(rec.createdAt || 0),
+          date: formatCardDate(rawDate),
+          status: formatPmStatusLabel(freq),
+          problem: problemText,
+          correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+          rootCause: '',
+          preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${rec.status || 'Scheduled'})`,
+          spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
+          reportedBy: rec.engineerName || rec.reviewedBy || '',
+          attendedBy:
+            rec.submittedBy || rec.technicianName || rec.closedBy || '',
+        };
+      });
+
+    const mergedSorted = [...breakdownRows, ...pmRows, ...inspectionRows]
+      .sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0))
+      .map((row, idx) => ({
+        ...row,
+        sno: String(idx + 1),
+      }));
+
+    const padded = [...mergedSorted];
     while (padded.length < MIN_VISIBLE_ROWS) {
       padded.push({
         key: `empty-${padded.length}`,
+        entryType: 'empty',
         sno: '',
         date: '',
+        status: '',
         problem: '',
         correctiveAction: '',
         rootCause: '',
@@ -259,7 +524,41 @@ const MachineDetails = () => {
       });
     }
     return padded;
-  }, [historyCard, breakdowns]);
+  }, [
+    historyCard,
+    breakdowns,
+    pmHistoryRecords,
+    inspectionHistoryRecords,
+    historyTarget,
+    machine,
+  ]);
+
+  const handleOpenHistoryRow = (row) => {
+    if (!row || row.entryType === 'empty') return;
+    if (row.entryType === 'pm' && row.pmId) {
+      navigate(
+        `/machines/pm-checksheet?pmId=${encodeURIComponent(row.pmId)}&from=history`
+      );
+      return;
+    }
+    if (row.entryType === 'inspection' && row.recordId) {
+      const params = new URLSearchParams();
+      if (row.machineId) params.set('id', row.machineId);
+      params.set('recordId', row.recordId);
+      if (row.frequency) params.set('frequency', row.frequency);
+      if (row.isAuxiliaryPm) params.set('aux', '1');
+      params.set('from', 'history');
+      navigate(`/machines/checksheet?${params.toString()}`);
+      return;
+    }
+    if (row.entryType === 'breakdown') {
+      navigate('/breakdowns', {
+        state: {
+          selectedBreakdownId: row.breakdownCode || row.breakdownId || null,
+        },
+      });
+    }
+  };
 
   if ((isMachinesLoading || isLoadingSingle) && !machine && !historyCard) {
     return (
@@ -364,9 +663,9 @@ const MachineDetails = () => {
       });
       y += row2H;
 
-      // Rows 3-5: Left Blank Box + Right Metadata Box (matches 6-col / 3-col split)
-      const leftBoxW = 15 + 24 + 45 + 48 + 37 + 37; // 206mm
-      const rightBoxW = totalWidth - leftBoxW; // 75mm
+      // Rows 3-5: Left Blank Box + Right Metadata Box (matches 7-col / 3-col split)
+      const leftBoxW = 13 + 22 + 28 + 41 + 43 + 33 + 33; // 213mm
+      const rightBoxW = totalWidth - leftBoxW; // 68mm
       const metaRowH = 6;
       const metaTotalH = metaRowH * 3;
 
@@ -402,6 +701,7 @@ const MachineDetails = () => {
       const tableBody = historyRows.map((row) => [
         row.sno || '',
         row.date || '',
+        row.status || '',
         row.problem || '',
         row.correctiveAction || '',
         row.rootCause || '',
@@ -420,6 +720,7 @@ const MachineDetails = () => {
           [
             'S.NO.',
             'DATE',
+            'STATUS',
             'PROBLEM',
             'CORRECTIVE ACTION',
             'ROOT CAUSE',
@@ -452,15 +753,16 @@ const MachineDetails = () => {
           lineWidth: 0.35,
         },
         columnStyles: {
-          0: { cellWidth: 15, halign: 'center', fontStyle: 'bold' },
-          1: { cellWidth: 24 },
-          2: { cellWidth: 45 },
-          3: { cellWidth: 48 },
-          4: { cellWidth: 37 },
-          5: { cellWidth: 37 },
-          6: { cellWidth: 25 },
-          7: { cellWidth: 25 },
-          8: { cellWidth: 25 },
+          0: { cellWidth: 13, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 22 },
+          2: { cellWidth: 28, fontStyle: 'bold' },
+          3: { cellWidth: 41 },
+          4: { cellWidth: 43 },
+          5: { cellWidth: 33 },
+          6: { cellWidth: 33 },
+          7: { cellWidth: 22 },
+          8: { cellWidth: 23 },
+          9: { cellWidth: 23 },
         },
       });
 
@@ -546,22 +848,23 @@ const MachineDetails = () => {
         <div className="min-w-[1100px] bg-white text-black font-sans print:min-w-0">
           <table className="w-full border-collapse table-fixed border-2 border-black text-black">
             <colgroup>
-              <col className="w-[5.5%]" />
+              <col className="w-[4.5%]" />
+              <col className="w-[8.5%]" />
               <col className="w-[10%]" />
-              <col className="w-[15.5%]" />
-              <col className="w-[16.5%]" />
-              <col className="w-[13%]" />
-              <col className="w-[13%]" />
-              <col className="w-[9%]" />
-              <col className="w-[8.75%]" />
-              <col className="w-[8.75%]" />
+              <col className="w-[14.5%]" />
+              <col className="w-[15%]" />
+              <col className="w-[11.5%]" />
+              <col className="w-[12%]" />
+              <col className="w-[8%]" />
+              <col className="w-[8%]" />
+              <col className="w-[8%]" />
             </colgroup>
 
             <tbody>
               {/* Row 1: Logo + Company Name */}
               <tr className="border-b-2 border-black">
                 <td
-                  colSpan={9}
+                  colSpan={10}
                   className="relative px-3 py-2 text-center align-middle"
                 >
                   <img
@@ -578,7 +881,7 @@ const MachineDetails = () => {
               {/* Row 2: Sheet Subtitle */}
               <tr className="border-b-2 border-black">
                 <td
-                  colSpan={9}
+                  colSpan={10}
                   className="px-3 py-1.5 text-center text-[16px] font-extrabold tracking-wide uppercase"
                 >
                   MACHINE HISTORY CARD
@@ -588,7 +891,7 @@ const MachineDetails = () => {
               {/* Rows 3-5: Left Blank Box + Right Metadata Box */}
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   rowSpan={3}
                   className="border-r-2 border-b-2 border-black bg-white"
                 />
@@ -618,7 +921,7 @@ const MachineDetails = () => {
 
               {/* Row 6: MACHINE NAME/NO Info Row */}
               <tr className="border-b border-black">
-                <td colSpan={9} className="px-2 py-1.5 text-[12px]">
+                <td colSpan={10} className="px-2 py-1.5 text-[12px]">
                   <span className="font-extrabold uppercase tracking-wide">
                     MACHINE NAME/NO
                   </span>
@@ -632,6 +935,7 @@ const MachineDetails = () => {
               <tr className="border-b-2 border-black text-[11.5px] font-extrabold uppercase tracking-tight text-left bg-white">
                 <th className="border-r border-black px-1.5 py-1.5">S.NO.</th>
                 <th className="border-r border-black px-1.5 py-1.5">DATE</th>
+                <th className="border-r border-black px-1.5 py-1.5">STATUS</th>
                 <th className="border-r border-black px-1.5 py-1.5">PROBLEM</th>
                 <th className="border-r border-black px-1.5 py-1.5">
                   CORRECTIVE ACTION
@@ -652,40 +956,70 @@ const MachineDetails = () => {
               </tr>
 
               {/* Dynamic Data Rows + Empty Bordered Rows */}
-              {historyRows.map((row) => (
-                <tr
-                  key={row.key}
-                  className="border-b border-black text-[11.5px] align-top"
-                >
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 text-center font-semibold">
-                    {row.sno}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 whitespace-nowrap">
-                    {row.date}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.problem}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.correctiveAction}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.rootCause}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.preventiveAction}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.spareUsed}
-                  </td>
-                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.reportedBy}
-                  </td>
-                  <td className="px-1.5 py-1.5 h-8 break-words leading-snug">
-                    {row.attendedBy}
-                  </td>
-                </tr>
-              ))}
+              {historyRows.map((row) => {
+                const isClickable = row.entryType && row.entryType !== 'empty';
+                return (
+                  <tr
+                    key={row.key}
+                    onClick={isClickable ? () => handleOpenHistoryRow(row) : undefined}
+                    title={
+                      row.entryType === 'breakdown'
+                        ? 'Click to view breakdown'
+                        : row.entryType === 'pm' || row.entryType === 'inspection'
+                          ? `Click to open ${row.status} checksheet`
+                          : undefined
+                    }
+                    className={`border-b border-black text-[11.5px] align-top ${
+                      isClickable
+                        ? 'hover:bg-[#f8fafc] cursor-pointer transition-colors'
+                        : ''
+                    }`}
+                  >
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 text-center font-semibold">
+                      {row.sno}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 whitespace-nowrap">
+                      {row.date}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 font-bold break-words leading-snug">
+                      {row.status ? (
+                        <span
+                          className={`inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold leading-tight print:px-0 print:py-0 print:bg-transparent print:text-black ${
+                            row.entryType === 'breakdown'
+                              ? 'bg-[#feeceb] text-[#b91c1c]'
+                              : 'bg-[#eef4ff] text-[#0c1bd6]'
+                          }`}
+                        >
+                          {row.status}
+                        </span>
+                      ) : (
+                        ''
+                      )}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.problem}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.correctiveAction}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.rootCause}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.preventiveAction}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.spareUsed}
+                    </td>
+                    <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.reportedBy}
+                    </td>
+                    <td className="px-1.5 py-1.5 h-8 break-words leading-snug">
+                      {row.attendedBy}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

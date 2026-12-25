@@ -1,10 +1,15 @@
 import apiClient from '../../services/api';
 import { createInitialRevisions } from './checksheetService';
+import {
+  encodeTextWithPmSpareParts,
+  extractTextAndPmSpareParts,
+  normalizePmSparePartsList,
+} from './pmSparePartsUtils';
 
 const INSPECTION_STATUS_TO_UI = {
-  OPEN: 'Draft',
+  OPEN: 'Scheduled',
   DRAFT: 'Draft',
-  IN_PROGRESS: 'Draft',
+  IN_PROGRESS: 'In Progress',
   PENDING_ENGINEER_REVIEW: 'Submitted',
   PENDING_ADMIN_APPROVAL: 'Engineer Approved',
   REJECTED_BY_ENGINEER: 'Rejected by Engineer',
@@ -616,13 +621,20 @@ export const normalizeInspectionRecord = (raw) => {
     dayStatuses,
     observations,
     revisions,
+    sparePartsUsed: (() => {
+      const fromEntries = normalizePmSparePartsList(
+        rawEntriesData?.sparePartsUsed || rawEntriesData?.spare_parts_used || []
+      );
+      if (fromEntries.length > 0) return fromEntries;
+      return extractTextAndPmSpareParts(raw.technician_remarks || '').sparePartsUsed;
+    })(),
     preparedBy: raw.prepared_by || '',
     approvedBy: raw.approved_by || raw.approved_by_user?.full_name || '',
     submittedBy:
       raw.submitted_by_user?.full_name || raw.prepared_by || techName,
     submittedByCode: raw.submitted_by_user?.employee_code || techCode,
     submittedAt: formatDateTimeShort(raw.submitted_at),
-    technicianRemarks: raw.technician_remarks || '',
+    technicianRemarks: extractTextAndPmSpareParts(raw.technician_remarks || '').cleanText,
     reviewedBy: raw.reviewed_by_user?.full_name || '',
     reviewedAt: formatDateTimeShort(raw.reviewed_at),
     engineerRemarks: cleanEngineerRemarks,
@@ -870,13 +882,14 @@ export const normalizeAuxiliaryPmRecord = (raw) => {
     observations,
     revisions,
     checkpoints,
+    sparePartsUsed: extractTextAndPmSpareParts(raw.technician_remarks || '').sparePartsUsed,
     preparedBy: raw.prepared_by || '',
     approvedBy: raw.approved_by || raw.approved_by_user?.full_name || '',
     submittedBy:
       raw.submitted_by_user?.full_name || raw.prepared_by || techName,
     submittedByCode: raw.submitted_by_user?.employee_code || techCode,
     submittedAt: formatDateTimeShort(raw.submitted_at),
-    technicianRemarks: raw.technician_remarks || '',
+    technicianRemarks: extractTextAndPmSpareParts(raw.technician_remarks || '').cleanText,
     reviewedBy: raw.reviewed_by_user?.full_name || '',
     reviewedAt: formatDateTimeShort(raw.reviewed_at),
     engineerRemarks: raw.engineer_remarks || '',
@@ -971,6 +984,11 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
     performedByWithMeta._dayStatuses = sheet.dayStatuses;
   }
 
+  const encodedAuxRemarks = encodeTextWithPmSpareParts(
+    sheet?.technicianRemarks || '',
+    sheet?.sparePartsUsed || []
+  );
+
   return {
     checkpoints,
     observations,
@@ -978,7 +996,7 @@ export const buildAuxiliaryPmFillPayload = (sheet = {}, actorName = '') => {
     verified_by_initials: verifiedBy,
     revisions_data: revisions,
     prepared_by: sheet?.preparedBy || actorName || null,
-    technician_remarks: sheet?.technicianRemarks || null,
+    technician_remarks: encodedAuxRemarks || null,
   };
 };
 
@@ -1027,6 +1045,10 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
       ? sheet.dayStatuses
       : null;
 
+  const normalizedSpareParts = normalizePmSparePartsList(
+    sheet?.sparePartsUsed || []
+  );
+
   return {
     prepared_by: sheet?.preparedBy || actorName || null,
     technician_remarks: sheet?.technicianRemarks || null,
@@ -1037,6 +1059,9 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
       ...(activeDayVal != null ? { activeDay: activeDayVal } : {}),
       ...(existingDayStatuses && Object.keys(existingDayStatuses).length > 0
         ? { dayStatuses: existingDayStatuses }
+        : {}),
+      ...(normalizedSpareParts.length > 0
+        ? { sparePartsUsed: normalizedSpareParts }
         : {}),
       marks,
       dataValues,

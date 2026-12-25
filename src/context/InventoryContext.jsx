@@ -15,8 +15,15 @@ import { getStockStatus } from '../features/inventory/inventoryData';
 const InventoryContext = createContext(null);
 
 export const InventoryProvider = ({ children }) => {
-  const { isAuthenticated, hasPermission } = useAuth();
-  const canViewSpareParts = hasPermission('inventory.view_spare_parts');
+  const { isAuthenticated, activeRole, user, hasPermission } = useAuth();
+  const normRole = String(activeRole || user?.role || user?.roleName || '')
+    .trim()
+    .toLowerCase();
+  const canViewSpareParts =
+    hasPermission('inventory.view_spare_parts') ||
+    normRole === 'admin' ||
+    normRole === 'engineer' ||
+    normRole === 'technician';
 
   const [spareParts, setSpareParts] = useState([]);
   const [transactions, setTransactions] = useState([]);

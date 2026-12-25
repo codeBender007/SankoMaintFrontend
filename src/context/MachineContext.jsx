@@ -770,8 +770,36 @@ export const MachineProvider = ({ children }) => {
       );
       const isAux = Boolean(payload.isAuxiliaryPm || auxApiType);
 
-      if (isAux) {
-        const auxPayload = {
+      try {
+        if (isAux) {
+          const auxPayload = {
+            machine_id: Number(payload.machineId) || payload.machineId,
+            ...(payload.subMachineId
+              ? {
+                  sub_machine_id:
+                    Number(payload.subMachineId) || payload.subMachineId,
+                }
+              : {}),
+            auxiliary_type: auxApiType || 'MTC',
+            month_year: monthYear,
+            ...(startDate ? { start_date: startDate } : {}),
+            ...(startDate
+              ? { performed_by_initials: { _startDate: startDate } }
+              : {}),
+            frequency: payload.frequency || 'Daily',
+            assigned_technician_id: actor?.id ?? null,
+            assigned_engineer_id: null,
+          };
+          const createdRes = await inspectionApiService.createAuxiliaryPm(auxPayload);
+          const created = createdRes?.inspection;
+          if (!created?.recordId) {
+            throw new Error('Could not create new period auxiliary checksheet.');
+          }
+          upsertLocalInspection(created);
+          return { targetId: created.recordId, isAux: true };
+        }
+
+        const dailyPayload = {
           machine_id: Number(payload.machineId) || payload.machineId,
           ...(payload.subMachineId
             ? {
@@ -779,47 +807,30 @@ export const MachineProvider = ({ children }) => {
                   Number(payload.subMachineId) || payload.subMachineId,
               }
             : {}),
-          auxiliary_type: auxApiType || 'MTC',
           month_year: monthYear,
           ...(startDate ? { start_date: startDate } : {}),
-          ...(startDate
-            ? { performed_by_initials: { _startDate: startDate } }
-            : {}),
+          ...(startDate ? { entries_data: { startDate } } : {}),
           frequency: payload.frequency || 'Daily',
           assigned_technician_id: actor?.id ?? null,
           assigned_engineer_id: null,
         };
-        const createdRes = await inspectionApiService.createAuxiliaryPm(auxPayload);
+        const createdRes = await inspectionApiService.createInspection(dailyPayload);
         const created = createdRes?.inspection;
         if (!created?.recordId) {
-          throw new Error('Could not create new period auxiliary checksheet.');
+          throw new Error('Could not create new period daily checksheet.');
         }
         upsertLocalInspection(created);
-        return { targetId: created.recordId, isAux: true };
+        return { targetId: created.recordId, isAux: false };
+      } catch (err) {
+        if (err?.statusCode === 403 || err?.status === 403) {
+          const cycleLabel = monthYear || startDate || payload.frequency || 'this period';
+          throw new Error(
+            `No server schedule record exists yet for this cycle (${cycleLabel} • ${payload.frequency || 'Daily'} Maintenance). The backend restricts creating new cycle records (${isAux ? 'POST /api/pm/auxiliary' : 'POST /api/pm/daily'}) to Admin or Maintenance Engineer — please have an Admin/Engineer schedule this cycle or enable Technician cycle creation on the backend.`,
+            { cause: err }
+          );
+        }
+        throw err;
       }
-
-      const dailyPayload = {
-        machine_id: Number(payload.machineId) || payload.machineId,
-        ...(payload.subMachineId
-          ? {
-              sub_machine_id:
-                Number(payload.subMachineId) || payload.subMachineId,
-            }
-          : {}),
-        month_year: monthYear,
-        ...(startDate ? { start_date: startDate } : {}),
-        ...(startDate ? { entries_data: { startDate } } : {}),
-        frequency: payload.frequency || 'Daily',
-        assigned_technician_id: actor?.id ?? null,
-        assigned_engineer_id: null,
-      };
-      const createdRes = await inspectionApiService.createInspection(dailyPayload);
-      const created = createdRes?.inspection;
-      if (!created?.recordId) {
-        throw new Error('Could not create new period daily checksheet.');
-      }
-      upsertLocalInspection(created);
-      return { targetId: created.recordId, isAux: false };
     },
     [isAuxiliaryRecordId, upsertLocalInspection]
   );

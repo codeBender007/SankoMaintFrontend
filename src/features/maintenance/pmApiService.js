@@ -1,5 +1,10 @@
 import apiClient from '../../services/api';
 import { PM_CHECKSHEET_ROWS } from '../machines/pmChecksheetData';
+import {
+  encodeTextWithPmSpareParts,
+  extractTextAndPmSpareParts,
+  normalizePmSparePartsList,
+} from '../machines/pmSparePartsUtils';
 
 const PM_FREQ_DISPLAY = {
   M: 'Monthly',
@@ -442,8 +447,12 @@ export const buildPmFillPayloadFromSheet = (sheet = {}, remarks = '') => {
   const serializedRevisions = serializePmRevisionDetails(
     sheet?.revisionDetails || []
   );
-  const encodedOtherAbn = encodeTextWithPmRevisions(
+  const otherAbnWithSpareParts = encodeTextWithPmSpareParts(
     sheet?.otherAbnormalities || '',
+    sheet?.sparePartsUsed || []
+  );
+  const encodedOtherAbn = encodeTextWithPmRevisions(
+    otherAbnWithSpareParts,
     sheet?.revisionDetails || []
   );
 
@@ -529,14 +538,28 @@ export const normalizePmRecord = (raw) => {
     raw.created_by_user?.full_name ||
     'Engineer';
 
-  const { cleanText: cleanOtherAbn, embeddedRevisions: techRevs } =
+  const { cleanText: cleanOtherAbnWithSp, embeddedRevisions: techRevs } =
     extractTextAndPmRevisions(raw.other_abnormalities || '');
-  const { cleanText: cleanTechRemarks, embeddedRevisions: techRemRevs } =
+  const { cleanText: cleanOtherAbn, sparePartsUsed: embeddedSpareParts } =
+    extractTextAndPmSpareParts(cleanOtherAbnWithSp);
+  const { cleanText: cleanTechRemarksWithSp, embeddedRevisions: techRemRevs } =
     extractTextAndPmRevisions(raw.technician_remarks || '');
+  const { cleanText: cleanTechRemarks, sparePartsUsed: remSpareParts } =
+    extractTextAndPmSpareParts(cleanTechRemarksWithSp);
   const { cleanText: cleanEngRemarks, embeddedRevisions: engRevs } =
     extractTextAndPmRevisions(raw.engineer_remarks || '');
   const { cleanText: cleanAdminRemarks, embeddedRevisions: adminRevs } =
     extractTextAndPmRevisions(raw.admin_remarks || '');
+
+  const directApiSpareParts = normalizePmSparePartsList(
+    raw.spare_parts_used || raw.sparePartsUsed || []
+  );
+  const resolvedSparePartsUsed =
+    directApiSpareParts.length > 0
+      ? directApiSpareParts
+      : embeddedSpareParts.length > 0
+        ? embeddedSpareParts
+        : remSpareParts;
 
   const directApiRevs = normalizePmRevisionList(
     raw.revision_details ||
@@ -603,7 +626,12 @@ export const normalizePmRecord = (raw) => {
     hasFailures,
     checklistItems,
     revisionDetails: resolvedRevisionDetails,
-    pmSheetData: buildSheetDataFromPmOut(raw),
+    sparePartsUsed: resolvedSparePartsUsed,
+    pmSheetData: {
+      ...buildSheetDataFromPmOut(raw),
+      otherAbnormalities: cleanOtherAbn || '',
+      sparePartsUsed: resolvedSparePartsUsed,
+    },
     finalRemarks: cleanTechRemarks || cleanOtherAbn || '',
     submittedBy:
       raw.submitted_by_user?.full_name || raw.checked_by || assignedTechName,
