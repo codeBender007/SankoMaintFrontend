@@ -578,10 +578,12 @@ const DailyChecksheet = () => {
     .filter((n) => Number.isFinite(n) && n >= 1 && n <= 31)
     .sort((a, b) => b - a);
 
+  const isHistoryView = searchParams.get('from') === 'history';
+
   const activeTargetDate = (() => {
     const monthPrefix = scheduleStartDateInfo.isoDate.slice(0, 7);
     // If a specific day was rejected (e.g. day 24), always target that rejected day for Technician rework
-    if (isMultiDayRecurringSheet && rejectedDayKeys.length > 0) {
+    if (!isHistoryView && perms.canFillAndSubmit && isMultiDayRecurringSheet && rejectedDayKeys.length > 0) {
       const rejDay = rejectedDayKeys[0];
       const rejIso = `${monthPrefix}-${String(rejDay).padStart(2, '0')}`;
       if (!dueDateParam || dayStatuses[String(resolveActiveTargetDateInfo([dueDateParam]).day)] === 'CLOSED') {
@@ -596,11 +598,12 @@ const DailyChecksheet = () => {
       const paramDayStatus = String(
         dayStatuses[String(fromParam.day)] || ''
       ).trim().toUpperCase();
-      // When opening a Daily/Weekly sheet from Table View or History, dueDateParam is often
-      // the schedule's start_date (e.g. 23 Dec) which is already CLOSED, while today (e.g. 24 Dec)
-      // is the active/rejected day to fill or re-submit.
+      // Only jump from a CLOSED start_date to today when a Technician opens a Daily checksheet
+      // from Schedule (never in History/View mode or for non-Technicians or Weekly dates).
       if (
-        isMultiDayRecurringSheet &&
+        !isHistoryView &&
+        perms.canFillAndSubmit &&
+        normalizedFreqLower === 'daily' &&
         paramDayStatus === 'CLOSED' &&
         localTodayIso >= scheduleStartDateInfo.isoDate &&
         localTodayIso.slice(0, 7) === monthPrefix
@@ -613,7 +616,9 @@ const DailyChecksheet = () => {
       return fromParam;
     }
     if (
-      isMultiDayRecurringSheet &&
+      !isHistoryView &&
+      perms.canFillAndSubmit &&
+      normalizedFreqLower === 'daily' &&
       localTodayIso >= scheduleStartDateInfo.isoDate &&
       localTodayIso.slice(0, 7) === monthPrefix
     ) {
@@ -673,6 +678,7 @@ const DailyChecksheet = () => {
     activeTargetDate.isoDate >= scheduleStartDateInfo.isoDate;
 
   const isTechnicianEditable =
+    (!isHistoryView || isSheetRejected || isActiveDayRejected) &&
     perms.canFillAndSubmit &&
     isAssignedToCurrentTechnician &&
     !isActiveDayClosed &&
@@ -1674,14 +1680,17 @@ const DailyChecksheet = () => {
                 </th>
                 <th className="w-8 border border-[#1e293b] px-1 py-1">F</th>
                 {CHECKSHEET_DAYS.map((day) => {
-                  const isActiveDayHeader = Number(day) === activeTargetDay;
+                  const isActiveDayHeader =
+                    isTechnicianEditable && Number(day) === activeTargetDay;
                   return (
                     <th
                       key={day}
                       title={
                         isActiveDayHeader
                           ? `Active checksheet date: ${activeTargetDate.isoDate}`
-                          : `Locked date column (only Day ${activeTargetDay} is active)`
+                          : !isTechnicianEditable
+                            ? 'Read-only date column'
+                            : `Locked date column (only Day ${activeTargetDay} is active)`
                       }
                       className={`min-w-[28px] border border-[#1e293b] px-1 py-1 tabular-nums whitespace-nowrap ${isActiveDayHeader
                         ? 'bg-[#eef4ff] text-[#0c1bd6] font-extrabold'
@@ -1733,12 +1742,15 @@ const DailyChecksheet = () => {
                           </td>
                         )}
                         {CHECKSHEET_DAYS.map((day) => {
-                          const isDayAllowed = Number(day) === activeTargetDay;
-                          const isCellEditable =
-                            isTechnicianEditable && isDayAllowed;
+                          const isDayAllowed =
+                            isTechnicianEditable &&
+                            Number(day) === activeTargetDay;
+                          const isCellEditable = isDayAllowed;
                           const lockedTitle = isFutureTargetDate
                             ? `Locked — future-dated schedule (${activeTargetDate.isoDate}) cannot be filled yet`
-                            : `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
+                            : !isTechnicianEditable
+                              ? 'Read-only — checksheet is locked'
+                              : `Locked — only active date column (Day ${activeTargetDay} • ${activeTargetDate.isoDate}) can be edited`;
                           const isDataValueRow = isDataValueRowForTemplate(
                             item.sNo,
                             checksheetTemplate

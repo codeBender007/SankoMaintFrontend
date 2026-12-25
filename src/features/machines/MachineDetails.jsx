@@ -506,31 +506,133 @@ const MachineDetails = () => {
       });
 
     // 3. Daily / Weekly / Monthly (including Auxiliary) PM records from GET /api/pm/daily & /api/pm/auxiliary
-    //    (only filled/completed/approved records with date <= today; exclude future/unfilled Scheduled)
+    //    Emit a separate history row for EVERY filled/submitted/approved date key present in
+    //    dayStatuses / performedBy (e.g., 9 Dec AND 16 Dec), excluding future (> today) and unfilled dates.
     const inspectionRows = (inspectionHistoryRecords || [])
-      .filter((rec) => {
-        if (!matchesTargetScope(rec)) return false;
-        const rawDate =
-          rec.startDate ||
-          rec.scheduledDueDate ||
-          rec.inspectionDate ||
-          rec.submissionDate ||
-          rec.monthYear ||
-          '';
-        return isEligiblePmForHistory(rec, rawDate);
-      })
-      .map((rec, idx) => {
+      .filter(matchesTargetScope)
+      .flatMap((rec, idx) => {
         const freq = normalizePmFrequencyDisplay(rec.frequency);
-        const rawDate =
-          rec.startDate ||
-          rec.scheduledDueDate ||
-          rec.inspectionDate ||
-          rec.submissionDate ||
-          rec.monthYear ||
-          '';
+        const freqLower = String(freq || '').trim().toLowerCase();
+        const isMultiDay = freqLower === 'daily' || freqLower === 'weekly';
         const obsEntries = Object.entries(rec.observations || {})
           .filter(([k, v]) => k.endsWith('-observation') && String(v || '').trim())
           .map(([, v]) => String(v).trim());
+        const monthPrefix =
+          String(rec.monthYear || rec.startDate || rec.scheduledDueDate || '')
+            .trim()
+            .slice(0, 7);
+
+        // Collect all performed/filled/approved day numbers for this checksheet
+        const dayStatusMap =
+          rec.dayStatuses && typeof rec.dayStatuses === 'object'
+            ? rec.dayStatuses
+            : {};
+        const performedDaySet = new Set();
+
+        Object.entries(dayStatusMap).forEach(([dk, st]) => {
+          const cleanDay = String(dk).trim();
+          const stUpper = String(st || '').trim().toUpperCase();
+          if (
+            /^\d+$/.test(cleanDay) &&
+            stUpper &&
+            stUpper !== 'OPEN' &&
+            stUpper !== 'SCHEDULED' &&
+            stUpper !== 'PENDING'
+          ) {
+            performedDaySet.add(Number(cleanDay));
+          }
+        });
+
+        Object.entries(rec.performedBy || {}).forEach(([dk, initVal]) => {
+          const cleanDay = String(dk).trim();
+          if (/^\d+$/.test(cleanDay) && String(initVal || '').trim()) {
+            performedDaySet.add(Number(cleanDay));
+          }
+        });
+
+        Object.entries(rec.marks || {}).forEach(([key, val]) => {
+          const dayPart = String(key).split('-')[1];
+          if (dayPart && /^\d+$/.test(dayPart) && String(val || '').trim()) {
+            performedDaySet.add(Number(dayPart));
+          }
+        });
+
+        Object.entries(rec.dataValues || {}).forEach(([key, val]) => {
+          const dayPart = String(key).split('-')[1];
+          if (dayPart && /^\d+$/.test(dayPart) && String(val || '').trim()) {
+            performedDaySet.add(Number(dayPart));
+          }
+        });
+
+        const validDays = Array.from(performedDaySet)
+          .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31)
+          .sort((a, b) => b - a);
+
+        if (isMultiDay && /^\d{4}-\d{2}$/.test(monthPrefix) && validDays.length > 0) {
+          return validDays
+            .map((dayNum) => {
+              const occIso = `${monthPrefix}-${String(dayNum).padStart(2, '0')}`;
+              if (occIso > localTodayIso) return null;
+              const rawDaySt = String(
+                dayStatusMap[String(dayNum)] || dayStatusMap[dayNum] || ''
+              )
+                .trim()
+                .toUpperCase();
+              const dayStatusLabel =
+                rawDaySt === 'CLOSED'
+                  ? 'Closed'
+                  : rawDaySt === 'PENDING_ADMIN_APPROVAL'
+                    ? 'Engineer Approved'
+                    : rawDaySt === 'PENDING_ENGINEER_REVIEW'
+                      ? 'Submitted'
+                      : rawDaySt === 'REJECTED' ||
+                          rawDaySt === 'REJECTED_BY_ENGINEER' ||
+                          rawDaySt === 'REJECTED_BY_ADMIN'
+                        ? 'Rejected'
+                        : rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT'
+                          ? 'In Progress'
+                          : rec.status || 'Closed';
+
+              const problemText =
+                obsEntries.join('; ') ||
+                rec.technicianRemarks ||
+                `${rec.recordId || 'PM'} — ${freq || 'Daily'} Preventive Maintenance${
+                  rec.subMachineName ? ` (${rec.subMachineName})` : ''
+                } (${dayStatusLabel})`;
+
+              return {
+                key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}-d${dayNum}`,
+                entryType: 'inspection',
+                recordId: rec.recordId || '',
+                dueDate: occIso,
+                machineId: String(rec.machineId || targetMachineId),
+                frequency: freq || 'Daily',
+                isAuxiliaryPm: Boolean(rec.isAuxiliaryPm),
+                sortTs: parseSortableTimestamp(occIso) || Number(rec.createdAt || 0),
+                date: formatCardDate(occIso),
+                status: formatPmStatusLabel(freq),
+                problem: problemText,
+                correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+                rootCause: '',
+                preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${dayStatusLabel})`,
+                spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
+                reportedBy: rec.engineerName || rec.reviewedBy || '',
+                attendedBy:
+                  rec.submittedBy || rec.technicianName || rec.closedBy || '',
+              };
+            })
+            .filter(Boolean);
+        }
+
+        const rawDate =
+          rec.startDate ||
+          rec.scheduledDueDate ||
+          rec.inspectionDate ||
+          rec.submissionDate ||
+          rec.monthYear ||
+          '';
+        if (!isEligiblePmForHistory(rec, rawDate)) return [];
+
         const problemText =
           obsEntries.join('; ') ||
           rec.technicianRemarks ||
@@ -538,25 +640,28 @@ const MachineDetails = () => {
             rec.subMachineName ? ` (${rec.subMachineName})` : ''
           } (${rec.status || 'Scheduled'})`;
 
-        return {
-          key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}`,
-          entryType: 'inspection',
-          recordId: rec.recordId || '',
-          machineId: String(rec.machineId || targetMachineId),
-          frequency: freq || 'Daily',
-          isAuxiliaryPm: Boolean(rec.isAuxiliaryPm),
-          sortTs: parseSortableTimestamp(rawDate) || Number(rec.createdAt || 0),
-          date: formatCardDate(rawDate),
-          status: formatPmStatusLabel(freq),
-          problem: problemText,
-          correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
-          rootCause: '',
-          preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${rec.status || 'Scheduled'})`,
-          spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
-          reportedBy: rec.engineerName || rec.reviewedBy || '',
-          attendedBy:
-            rec.submittedBy || rec.technicianName || rec.closedBy || '',
-        };
+        return [
+          {
+            key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}`,
+            entryType: 'inspection',
+            recordId: rec.recordId || '',
+            dueDate: toLocalIsoYmd(rawDate),
+            machineId: String(rec.machineId || targetMachineId),
+            frequency: freq || 'Daily',
+            isAuxiliaryPm: Boolean(rec.isAuxiliaryPm),
+            sortTs: parseSortableTimestamp(rawDate) || Number(rec.createdAt || 0),
+            date: formatCardDate(rawDate),
+            status: formatPmStatusLabel(freq),
+            problem: problemText,
+            correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+            rootCause: '',
+            preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${rec.status || 'Scheduled'})`,
+            spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
+            reportedBy: rec.engineerName || rec.reviewedBy || '',
+            attendedBy:
+              rec.submittedBy || rec.technicianName || rec.closedBy || '',
+          },
+        ];
       });
 
     const mergedSorted = [...breakdownRows, ...pmRows, ...inspectionRows]
@@ -606,6 +711,7 @@ const MachineDetails = () => {
       if (row.machineId) params.set('id', row.machineId);
       params.set('recordId', row.recordId);
       if (row.frequency) params.set('frequency', row.frequency);
+      if (row.dueDate) params.set('dueDate', row.dueDate);
       if (row.isAuxiliaryPm) params.set('aux', '1');
       params.set('from', 'history');
       navigate(`/machines/checksheet?${params.toString()}`);
@@ -780,7 +886,7 @@ const MachineDetails = () => {
           [
             'S.NO.',
             'DATE',
-            'STATUS',
+            'CATEGORY',
             'PROBLEM',
             'CORRECTIVE ACTION',
             'ROOT CAUSE',
@@ -995,7 +1101,7 @@ const MachineDetails = () => {
               <tr className="border-b-2 border-black text-[11.5px] font-extrabold uppercase tracking-tight text-left bg-white">
                 <th className="border-r border-black px-1.5 py-1.5">S.NO.</th>
                 <th className="border-r border-black px-1.5 py-1.5">DATE</th>
-                <th className="border-r border-black px-1.5 py-1.5">STATUS</th>
+                <th className="border-r border-black px-1.5 py-1.5">CATEGORY</th>
                 <th className="border-r border-black px-1.5 py-1.5">PROBLEM</th>
                 <th className="border-r border-black px-1.5 py-1.5">
                   CORRECTIVE ACTION
