@@ -30,8 +30,11 @@ import {
 import { formatSparePartsSummary } from './pmSparePartsUtils';
 import { useMachines } from '../../context/MachineContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
+import TablePagination from '../../components/common/TablePagination';
+import { usePagination } from '../../hooks/usePagination';
 
 const MIN_VISIBLE_ROWS = 18;
+const HISTORY_PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 const normalizePmFrequencyDisplay = (raw) => {
   const cleaned = String(raw || '')
@@ -139,10 +142,10 @@ const MachineDetails = () => {
     Boolean(location.state?.machine?.isSubMachine);
   const queryId = String(
     routeMachineId ||
-      searchParams.get('id') ||
-      location.state?.machine?.id ||
-      machines[0]?.id ||
-      ''
+    searchParams.get('id') ||
+    location.state?.machine?.id ||
+    machines[0]?.id ||
+    ''
   ).trim();
 
   const [fetchedMachine, setFetchedMachine] = useState(null);
@@ -171,10 +174,10 @@ const MachineDetails = () => {
           setFetchedMachine(
             isSubQuery
               ? {
-                  ...res,
-                  isSubMachine: true,
-                  equipmentType: res.subCategory || 'Sub-Machine',
-                }
+                ...res,
+                isSubMachine: true,
+                equipmentType: res.subCategory || 'Sub-Machine',
+              }
               : res
           );
         }
@@ -234,6 +237,7 @@ const MachineDetails = () => {
   }, [isSubQuery, machine, location.state, queryId]);
 
   const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const handleRefreshHistory = useCallback(() => {
     setHistoryRefreshTick((n) => n + 1);
@@ -476,14 +480,6 @@ const MachineDetails = () => {
           rec.scheduledDate ||
           rec.submissionDate ||
           '';
-        const failedCount = (rec.checklistItems || []).filter(
-          (i) => i.result === 'Fail'
-        ).length;
-        const problemText =
-          rec.finalRemarks ||
-          (failedCount > 0
-            ? `${rec.pmId} — ${failedCount} abnormality/NG point(s) reported`
-            : `${rec.pmId || 'PM'} — ${freq || 'Scheduled'} Preventive Maintenance (${rec.status || 'Scheduled'})`);
 
         return {
           key: `pm-${rec.pmId || rec.pm_id || idx + 1}`,
@@ -494,8 +490,8 @@ const MachineDetails = () => {
           sortTs: parseSortableTimestamp(rawDate) || Number(rec.createdAt || 0),
           date: formatCardDate(rawDate),
           status: formatPmStatusLabel(freq),
-          problem: problemText,
-          correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+          problem: 'PM Due',
+          correctiveAction: 'Checkpoints Verified',
           rootCause: '',
           preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${rec.status || 'Scheduled'})`,
           spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
@@ -514,9 +510,6 @@ const MachineDetails = () => {
         const freq = normalizePmFrequencyDisplay(rec.frequency);
         const freqLower = String(freq || '').trim().toLowerCase();
         const isMultiDay = freqLower === 'daily' || freqLower === 'weekly';
-        const obsEntries = Object.entries(rec.observations || {})
-          .filter(([k, v]) => k.endsWith('-observation') && String(v || '').trim())
-          .map(([, v]) => String(v).trim());
         const monthPrefix =
           String(rec.monthYear || rec.startDate || rec.scheduledDueDate || '')
             .trim()
@@ -586,19 +579,12 @@ const MachineDetails = () => {
                     : rawDaySt === 'PENDING_ENGINEER_REVIEW'
                       ? 'Submitted'
                       : rawDaySt === 'REJECTED' ||
-                          rawDaySt === 'REJECTED_BY_ENGINEER' ||
-                          rawDaySt === 'REJECTED_BY_ADMIN'
+                        rawDaySt === 'REJECTED_BY_ENGINEER' ||
+                        rawDaySt === 'REJECTED_BY_ADMIN'
                         ? 'Rejected'
                         : rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT'
                           ? 'In Progress'
                           : rec.status || 'Closed';
-
-              const problemText =
-                obsEntries.join('; ') ||
-                rec.technicianRemarks ||
-                `${rec.recordId || 'PM'} — ${freq || 'Daily'} Preventive Maintenance${
-                  rec.subMachineName ? ` (${rec.subMachineName})` : ''
-                } (${dayStatusLabel})`;
 
               return {
                 key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}-d${dayNum}`,
@@ -611,8 +597,8 @@ const MachineDetails = () => {
                 sortTs: parseSortableTimestamp(occIso) || Number(rec.createdAt || 0),
                 date: formatCardDate(occIso),
                 status: formatPmStatusLabel(freq),
-                problem: problemText,
-                correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+                problem: 'PM Due',
+                correctiveAction: 'Checkpoints Verified',
                 rootCause: '',
                 preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${dayStatusLabel})`,
                 spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
@@ -633,13 +619,6 @@ const MachineDetails = () => {
           '';
         if (!isEligiblePmForHistory(rec, rawDate)) return [];
 
-        const problemText =
-          obsEntries.join('; ') ||
-          rec.technicianRemarks ||
-          `${rec.recordId || 'PM'} — ${freq || 'Daily'} Preventive Maintenance${
-            rec.subMachineName ? ` (${rec.subMachineName})` : ''
-          } (${rec.status || 'Scheduled'})`;
-
         return [
           {
             key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}`,
@@ -652,8 +631,8 @@ const MachineDetails = () => {
             sortTs: parseSortableTimestamp(rawDate) || Number(rec.createdAt || 0),
             date: formatCardDate(rawDate),
             status: formatPmStatusLabel(freq),
-            problem: problemText,
-            correctiveAction: rec.engineerRemarks || rec.adminRemarks || '',
+            problem: 'PM Due',
+            correctiveAction: 'Checkpoints Verified',
             rootCause: '',
             preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${rec.status || 'Scheduled'})`,
             spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
@@ -671,24 +650,7 @@ const MachineDetails = () => {
         sno: String(idx + 1),
       }));
 
-    const padded = [...mergedSorted];
-    while (padded.length < MIN_VISIBLE_ROWS) {
-      padded.push({
-        key: `empty-${padded.length}`,
-        entryType: 'empty',
-        sno: '',
-        date: '',
-        status: '',
-        problem: '',
-        correctiveAction: '',
-        rootCause: '',
-        preventiveAction: '',
-        spareUsed: '',
-        reportedBy: '',
-        attendedBy: '',
-      });
-    }
-    return padded;
+    return mergedSorted;
   }, [
     historyCard,
     breakdowns,
@@ -697,6 +659,55 @@ const MachineDetails = () => {
     historyTarget,
     machine,
   ]);
+
+  const paginationResetKey = `${historyTarget?.machineId || ''}|${historyTarget?.subMachineId || ''
+    }|${isSubQuery ? 'sub' : 'main'}|${pageSize}`;
+
+  const {
+    currentPage,
+    totalPages,
+    totalItems,
+    startItem,
+    endItem,
+    paginatedItems,
+    setCurrentPage,
+  } = usePagination(historyRows, pageSize, paginationResetKey);
+
+  const buildEmptyHistoryRow = (idx) => ({
+    key: `empty-${idx}`,
+    entryType: 'empty',
+    sno: '',
+    date: '',
+    status: '',
+    problem: '',
+    correctiveAction: '',
+    rootCause: '',
+    preventiveAction: '',
+    spareUsed: '',
+    reportedBy: '',
+    attendedBy: '',
+  });
+
+  // Full padded rows for PDF & Print export (never truncated by pagination)
+  const printableHistoryRows = useMemo(() => {
+    const padded = [...historyRows];
+    while (padded.length < MIN_VISIBLE_ROWS) {
+      padded.push(buildEmptyHistoryRow(padded.length));
+    }
+    return padded;
+  }, [historyRows]);
+
+  // Paginated rows for on-screen table (pad blank rows only when empty or on last page)
+  const screenHistoryRows = useMemo(() => {
+    const rows = [...paginatedItems];
+    if (totalItems === 0 || currentPage === totalPages) {
+      const targetMin = Math.min(pageSize, MIN_VISIBLE_ROWS);
+      while (rows.length < targetMin) {
+        rows.push(buildEmptyHistoryRow(`p${currentPage}-${rows.length}`));
+      }
+    }
+    return rows;
+  }, [paginatedItems, totalItems, currentPage, totalPages, pageSize]);
 
   const handleOpenHistoryRow = (row) => {
     if (!row || row.entryType === 'empty') return;
@@ -863,8 +874,8 @@ const MachineDetails = () => {
       doc.text(machineNameNoDisplay, margin + 40, y + 5.4);
       y += row6H;
 
-      // Row 7 + Table Rows (connected cleanly to Row 6)
-      const tableBody = historyRows.map((row) => [
+      // Row 7 + Table Rows (exports ALL matching rows, never truncated by pagination)
+      const tableBody = printableHistoryRows.map((row) => [
         row.sno || '',
         row.date || '',
         row.status || '',
@@ -1121,8 +1132,8 @@ const MachineDetails = () => {
                 <th className="px-1.5 py-1.5">ATTENDED BY</th>
               </tr>
 
-              {/* Dynamic Data Rows + Empty Bordered Rows */}
-              {historyRows.map((row) => {
+              {/* Dynamic Data Rows + Empty Bordered Rows (Paginated on screen) */}
+              {screenHistoryRows.map((row) => {
                 const isClickable = row.entryType && row.entryType !== 'empty';
                 return (
                   <tr
@@ -1135,11 +1146,10 @@ const MachineDetails = () => {
                           ? `Click to open ${row.status} checksheet`
                           : undefined
                     }
-                    className={`border-b border-black text-[11.5px] align-top ${
-                      isClickable
-                        ? 'hover:bg-[#f8fafc] cursor-pointer transition-colors'
-                        : ''
-                    }`}
+                    className={`print:hidden border-b border-black text-[11.5px] align-top ${isClickable
+                      ? 'hover:bg-[#f8fafc] cursor-pointer transition-colors'
+                      : ''
+                      }`}
                   >
                     <td className="border-r border-black px-1.5 py-1.5 h-8 text-center font-semibold">
                       {row.sno}
@@ -1150,11 +1160,10 @@ const MachineDetails = () => {
                     <td className="border-r border-black px-1.5 py-1.5 h-8 font-bold break-words leading-snug">
                       {row.status ? (
                         <span
-                          className={`inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold leading-tight print:px-0 print:py-0 print:bg-transparent print:text-black ${
-                            row.entryType === 'breakdown'
-                              ? 'bg-[#feeceb] text-[#b91c1c]'
-                              : 'bg-[#eef4ff] text-[#0c1bd6]'
-                          }`}
+                          className={`inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold leading-tight print:px-0 print:py-0 print:bg-transparent print:text-black ${row.entryType === 'breakdown'
+                            ? 'bg-[#feeceb] text-[#b91c1c]'
+                            : 'bg-[#eef4ff] text-[#0c1bd6]'
+                            }`}
                         >
                           {row.status}
                         </span>
@@ -1186,8 +1195,79 @@ const MachineDetails = () => {
                   </tr>
                 );
               })}
+
+              {/* Full Unpaginated Rows for Browser Print */}
+              {printableHistoryRows.map((row) => (
+                <tr
+                  key={`print-${row.key}`}
+                  className="hidden print:table-row border-b border-black text-[11.5px] align-top"
+                >
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 text-center font-semibold">
+                    {row.sno}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 whitespace-nowrap">
+                    {row.date}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 font-bold break-words leading-snug">
+                    {row.status || ''}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.problem}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.correctiveAction}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.rootCause}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.preventiveAction}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.spareUsed}
+                  </td>
+                  <td className="border-r border-black px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.reportedBy}
+                  </td>
+                  <td className="px-1.5 py-1.5 h-8 break-words leading-snug">
+                    {row.attendedBy}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Client-side Pagination Controls (Screen Only) */}
+        <div className="print:hidden border-t border-[#e2e8f0] bg-[#fcfdff]">
+          <div className="px-5 pt-3 flex items-center justify-end gap-2">
+            <label
+              htmlFor="machine-history-page-size"
+              className="text-xs font-semibold text-[#64748b]"
+            >
+              Rows per page:
+            </label>
+            <select
+              id="machine-history-page-size"
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value) || 10)}
+              className="h-8 px-2.5 rounded-lg border border-[#e2e8f0] bg-white text-xs font-bold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0c1bd6]/20 focus:border-[#0c1bd6] cursor-pointer"
+            >
+              {HISTORY_PAGE_SIZE_OPTIONS.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </div>
+          <TablePagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            startItem={startItem}
+            endItem={endItem}
+            onPageChange={setCurrentPage}
+          />
         </div>
       </div>
     </div>

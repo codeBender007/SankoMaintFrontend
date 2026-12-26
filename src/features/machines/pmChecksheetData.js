@@ -608,11 +608,27 @@ export const PM_FREQUENCY_CODE_MAP = {
   yearly: 'Y',
 };
 
+const AUXILIARY_AREA_GROUPS = new Set(['matl', 'mtc', 'robot', 'hrtc']);
+
+export const isImmAreaGroup = (areaGroup) => {
+  const norm = String(areaGroup || '').trim().toLowerCase();
+  if (!norm || AUXILIARY_AREA_GROUPS.has(norm)) return false;
+  return (
+    norm === 'imm' ||
+    norm === 'img' ||
+    norm.startsWith('imm') ||
+    norm.startsWith('img')
+  );
+};
+
 export const getPmChecksheetRowsForFrequency = (frequency, options = {}) => {
   const areaGroup = options?.areaGroup || null;
+  const immOnly = Boolean(options?.immOnly);
   const scopedRows = areaGroup
     ? PM_CHECKSHEET_ROWS.filter((row) => row.areaGroup === areaGroup)
-    : PM_CHECKSHEET_ROWS;
+    : immOnly
+      ? PM_CHECKSHEET_ROWS.filter((row) => isImmAreaGroup(row.areaGroup))
+      : PM_CHECKSHEET_ROWS;
   if (!frequency) return scopedRows;
   const code = PM_FREQUENCY_CODE_MAP[String(frequency).trim().toLowerCase()];
   if (!code) return [];

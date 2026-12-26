@@ -756,8 +756,12 @@ const PMChecksheet = () => {
   const displayedAuxName =
     resolvedSubMachineName || (isHrtcItemsOnly ? 'HRTC' : '');
 
+  const isAuxiliaryChecksheet = Boolean(
+    auxiliaryAreaGroup || resolvedSubMachineName || isHrtcItemsOnly
+  );
   const visibleRows = getPmChecksheetRowsForFrequency(activeFrequency, {
     areaGroup: auxiliaryAreaGroup,
+    immOnly: !isAuxiliaryChecksheet,
   });
   const areaStartsByRow = buildAreaStartsByRow(visibleRows);
   const hasHrtcRows = visibleRows.some((r) => r.areaGroup === 'hrtc');

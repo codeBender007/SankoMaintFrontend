@@ -460,7 +460,7 @@ const SparePartsInventory = () => {
     }
   };
 
-  const handleExportSpareParts = (format) => {
+  const handleExportSpareParts = async (format) => {
     if (exportingFormat) return;
     if (filteredParts.length === 0) {
       setExportError('No spare parts available to export for the current filters.');
@@ -469,18 +469,22 @@ const SparePartsInventory = () => {
     setExportError('');
     setExportingFormat(format);
     try {
+      const exportFilters = {
+        searchQuery,
+        categoryFilter,
+        statusFilter,
+        showReorderOnly,
+      };
       if (format === 'pdf') {
-        exportSparePartsPdf({
+        await exportSparePartsPdf({
           parts: filteredParts,
-          filters: {
-            searchQuery,
-            categoryFilter,
-            statusFilter,
-            showReorderOnly,
-          },
+          filters: exportFilters,
         });
       } else {
-        exportSparePartsExcel({ parts: filteredParts });
+        await exportSparePartsExcel({
+          parts: filteredParts,
+          filters: exportFilters,
+        });
       }
     } catch (err) {
       setExportError(

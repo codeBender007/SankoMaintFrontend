@@ -620,7 +620,7 @@ export const MachineProvider = ({ children }) => {
           };
           const res = await inspectionApiService.createAuxiliaryPm(auxPayload);
           if (res.inspection) upsertLocalInspection(res.inspection);
-          refreshInspections().catch(() => {});
+          refreshInspections().catch(() => { });
           return { ok: true, schedule: res.inspection, message: res.message };
         }
 
@@ -651,7 +651,7 @@ export const MachineProvider = ({ children }) => {
         };
         const res = await inspectionApiService.createInspection(payload);
         if (res.inspection) upsertLocalInspection(res.inspection);
-        refreshInspections().catch(() => {});
+        refreshInspections().catch(() => { });
         return { ok: true, schedule: res.inspection, message: res.message };
       } catch (err) {
         return {
@@ -856,7 +856,7 @@ export const MachineProvider = ({ children }) => {
           : inspectionApiService.fetchInspectionById(targetId)
         ).catch(() => null));
       if (updated) upsertLocalInspection(updated);
-      refreshInspections().catch(() => {});
+      refreshInspections().catch(() => { });
       return updated;
     },
     [ensurePeriodInspectionRecord, upsertLocalInspection, refreshInspections]
@@ -883,7 +883,7 @@ export const MachineProvider = ({ children }) => {
           : inspectionApiService.fetchInspectionById(targetId)
         ).catch(() => null));
       if (updated) upsertLocalInspection(updated);
-      refreshInspections().catch(() => {});
+      refreshInspections().catch(() => { });
       return updated;
     },
     [ensurePeriodInspectionRecord, upsertLocalInspection, refreshInspections]
@@ -896,15 +896,21 @@ export const MachineProvider = ({ children }) => {
       engineerRemarks,
       actor,
       observationsMap = null,
-      verifiedByMap = null
+      verifiedByMap = null,
+      activeDay = null
     ) => {
       const isAux = isAuxiliaryRecordId(recordId);
       const actorName = actor?.fullName || actor?.name || 'Engineer';
       const initial = getInitials(actorName);
       const serializedObsRows = serializeFlatObservationsToRows(observationsMap || {});
       const cleanRemarks = String(engineerRemarks || '').trim() || null;
+      const dayField =
+        activeDay != null && Number.isFinite(Number(activeDay))
+          ? { active_day: Number(activeDay) }
+          : {};
       const reviewPayload = isAux
         ? {
+          ...dayField,
           engineer_remarks: cleanRemarks,
           ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
             ? { verified_by_initials: verifiedByMap }
@@ -917,6 +923,7 @@ export const MachineProvider = ({ children }) => {
           })),
         }
         : {
+          ...dayField,
           engineer_remarks: cleanRemarks,
           verified_by_initial: initial || null,
           ...(verifiedByMap && Object.keys(verifiedByMap).length > 0
@@ -934,7 +941,7 @@ export const MachineProvider = ({ children }) => {
           : inspectionApiService.fetchInspectionById(recordId)
         ).catch(() => null));
       if (updated) upsertLocalInspection(updated);
-      refreshInspections().catch(() => {});
+      refreshInspections().catch(() => { });
       return updated;
     },
     [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
@@ -947,7 +954,8 @@ export const MachineProvider = ({ children }) => {
       adminRemarks,
       actor,
       observationsMap = null,
-      revisions = null
+      revisions = null,
+      activeDay = null
     ) => {
       const isAux = isAuxiliaryRecordId(recordId);
       const baseAdminRemarks =
@@ -957,8 +965,13 @@ export const MachineProvider = ({ children }) => {
         observationsMap || {}
       );
       const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
+      const dayField =
+        activeDay != null && Number.isFinite(Number(activeDay))
+          ? { active_day: Number(activeDay) }
+          : {};
       const payload = isAux
         ? {
+          ...dayField,
           approved_by: actor?.fullName || actor?.name || 'Admin',
           admin_remarks: baseAdminRemarks,
           observations: serializedObsRows.map((row) => ({
@@ -970,6 +983,7 @@ export const MachineProvider = ({ children }) => {
           revisions_data: serializedRevRows,
         }
         : {
+          ...dayField,
           approved_by: actor?.fullName || actor?.name || 'Admin',
           admin_remarks: baseAdminRemarks,
           observations_data: serializedObsRows,
@@ -996,7 +1010,7 @@ export const MachineProvider = ({ children }) => {
           : inspectionApiService.fetchInspectionById(recordId)
         ).catch(() => null));
       if (updated) upsertLocalInspection(updated);
-      refreshInspections().catch(() => {});
+      refreshInspections().catch(() => { });
       return updated;
     },
     [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]
@@ -1010,7 +1024,8 @@ export const MachineProvider = ({ children }) => {
       remarks = '',
       actor = null,
       observationsMap = null,
-      revisions = null
+      revisions = null,
+      activeDay = null
     ) => {
       const isAux = isAuxiliaryRecordId(recordId);
       const isAdminReject =
@@ -1025,8 +1040,13 @@ export const MachineProvider = ({ children }) => {
         observationsMap || {}
       );
       const serializedRevRows = serializeRevisionHistoryRows(revisions || []);
+      const dayField =
+        activeDay != null && Number.isFinite(Number(activeDay))
+          ? { active_day: Number(activeDay) }
+          : {};
       const payload = isAux
         ? {
+          ...dayField,
           rejection_reason: trimmedRemarks,
           remarks: trimmedRemarks,
           observations: serializedObsRows.map((row) => ({
@@ -1038,6 +1058,7 @@ export const MachineProvider = ({ children }) => {
           ...(isAdminReject ? { revisions_data: serializedRevRows } : {}),
         }
         : {
+          ...dayField,
           rejection_reason: trimmedRemarks,
           remarks: trimmedRemarks,
           observations_data: serializedObsRows,
@@ -1059,7 +1080,7 @@ export const MachineProvider = ({ children }) => {
           : inspectionApiService.fetchInspectionById(recordId)
         ).catch(() => null));
       if (updated) upsertLocalInspection(updated);
-      refreshInspections().catch(() => {});
+      refreshInspections().catch(() => { });
       return updated;
     },
     [isAuxiliaryRecordId, upsertLocalInspection, refreshInspections]

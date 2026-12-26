@@ -279,25 +279,25 @@ const DailyChecksheet = () => {
   const targetCycleIdentityKey =
     !explicitRecord && newCycleParam && queryMachineId && dueDateParam
       ? buildChecksheetIdentityKey({
-          machineId: queryMachineId,
-          subMachineId: subMachineIdParam || null,
-          auxiliaryType: auxTypeParam || subMachineNameParam || '',
-          frequency: frequencyParam || 'Daily',
-          date: dueDateParam,
-        })
+        machineId: queryMachineId,
+        subMachineId: subMachineIdParam || null,
+        auxiliaryType: auxTypeParam || subMachineNameParam || '',
+        frequency: frequencyParam || 'Daily',
+        date: dueDateParam,
+      })
       : '';
 
   const periodMatchedRecord = targetCycleIdentityKey
     ? machineChecksheets.find((r) => {
-        const candKey = buildChecksheetIdentityKey({
-          machineId: r.machineId,
-          subMachineId: r.subMachineId ?? r.sub_machine_id ?? null,
-          auxiliaryType: r.auxiliaryType || r.subMachineName || r.sub_machine_name || '',
-          frequency: r.frequency || 'Daily',
-          date: r.startDate || r.scheduledDueDate || r.monthYear || '',
-        });
-        return Boolean(candKey) && candKey === targetCycleIdentityKey;
-      }) || null
+      const candKey = buildChecksheetIdentityKey({
+        machineId: r.machineId,
+        subMachineId: r.subMachineId ?? r.sub_machine_id ?? null,
+        auxiliaryType: r.auxiliaryType || r.subMachineName || r.sub_machine_name || '',
+        frequency: r.frequency || 'Daily',
+        date: r.startDate || r.scheduledDueDate || r.monthYear || '',
+      });
+      return Boolean(candKey) && candKey === targetCycleIdentityKey;
+    }) || null
     : null;
 
   const taskLinkedRecord =
@@ -334,12 +334,12 @@ const DailyChecksheet = () => {
 
   const activeMachineRecord =
     !explicitRecord &&
-    !periodMatchedRecord &&
-    !taskLinkedRecord &&
-    !taskIdParam &&
-    !startNewParam &&
-    !newCycleParam &&
-    machineId
+      !periodMatchedRecord &&
+      !taskLinkedRecord &&
+      !taskIdParam &&
+      !startNewParam &&
+      !newCycleParam &&
+      machineId
       ? machineChecksheets.find((r) => {
         if (r.machineId !== machineId || r.status === 'Closed') return false;
         if (r.status === 'Draft' && !perms.canFillAndSubmit) return false;
@@ -651,9 +651,9 @@ const DailyChecksheet = () => {
     ? false
     : isMultiDayRecurringSheet
       ? activeDayStatus === 'CLOSED' ||
-        (rawBackendStatus === 'CLOSED' &&
-          isActiveDayAlreadyFilled &&
-          !activeDayStatus)
+      (rawBackendStatus === 'CLOSED' &&
+        isActiveDayAlreadyFilled &&
+        !activeDayStatus)
       : rawBackendStatus === 'CLOSED' || currentStatus === 'Closed';
 
   // Past & Today (activeTargetDate <= today) are fillable; strictly Future (> today) are locked.
@@ -665,10 +665,10 @@ const DailyChecksheet = () => {
   const isActiveDayPendingReview = isActiveDayRejected
     ? false
     : Boolean(submittedDaySlots[activeDaySlotKey]) ||
-      activeDayStatus === 'PENDING_ENGINEER_REVIEW' ||
-      activeDayStatus === 'PENDING_ADMIN_APPROVAL' ||
-      (!isMultiDayRecurringSheet &&
-        (currentStatus === 'Submitted' || currentStatus === 'Engineer Approved'));
+    activeDayStatus === 'PENDING_ENGINEER_REVIEW' ||
+    activeDayStatus === 'PENDING_ADMIN_APPROVAL' ||
+    (!isMultiDayRecurringSheet &&
+      (currentStatus === 'Submitted' || currentStatus === 'Engineer Approved'));
 
   const isNewActiveDayReadyForFill =
     isMultiDayRecurringSheet &&
@@ -1172,7 +1172,8 @@ const DailyChecksheet = () => {
         engineerRemarksInput,
         user,
         currentSheet.observations,
-        nextVerifiedBy
+        nextVerifiedBy,
+        isMultiDayRecurringSheet ? activeTargetDay : null
       );
       setWorkingEdits((prev) => {
         if (!prev[draftSlotKey]) return prev;
@@ -1203,7 +1204,9 @@ const DailyChecksheet = () => {
         'Engineer',
         engineerRemarksInput,
         user,
-        currentSheet.observations
+        currentSheet.observations,
+        null,
+        isMultiDayRecurringSheet ? activeTargetDay : null
       );
       setWorkingEdits((prev) => {
         if (!prev[draftSlotKey]) return prev;
@@ -1238,7 +1241,8 @@ const DailyChecksheet = () => {
         adminRemarksInput,
         user,
         currentSheet.observations,
-        currentSheet.revisions
+        currentSheet.revisions,
+        isMultiDayRecurringSheet ? activeTargetDay : null
       );
       setWorkingEdits((prev) => {
         if (!prev[draftSlotKey]) return prev;
@@ -1272,7 +1276,8 @@ const DailyChecksheet = () => {
         adminRemarksInput,
         user,
         currentSheet.observations,
-        currentSheet.revisions
+        currentSheet.revisions,
+        isMultiDayRecurringSheet ? activeTargetDay : null
       );
       setWorkingEdits((prev) => {
         if (!prev[draftSlotKey]) return prev;
@@ -1303,6 +1308,25 @@ const DailyChecksheet = () => {
       : currentSheet.machineName
     : CHECKSHEET_META.machineType;
 
+  // Derive top status badge strictly from the currently viewed day on multi-day sheets
+  const displayHeaderStatus = (() => {
+    if (!persistedRecord) return newCycleParam ? 'Scheduled' : '';
+    if (!isMultiDayRecurringSheet) return currentStatus;
+    if (isActiveDayClosed || activeDayStatus === 'CLOSED') return 'Closed';
+    if (activeDayStatus === 'PENDING_ADMIN_APPROVAL') return 'Engineer Approved';
+    if (
+      activeDayStatus === 'PENDING_ENGINEER_REVIEW' ||
+      Boolean(submittedDaySlots[activeDaySlotKey])
+    ) {
+      return 'Submitted';
+    }
+    if (activeDayStatus === 'REJECTED') return 'Rejected';
+    if (activeDayStatus === 'IN_PROGRESS') return 'In Progress';
+    if (activeDayStatus === 'DRAFT') return 'Draft';
+    if (isActiveDayAlreadyFilled) return currentStatus;
+    return 'Scheduled';
+  })();
+
   return (
     <div className="space-y-4">
       {/* Future-Dated Schedule Lock Banner */}
@@ -1332,8 +1356,8 @@ const DailyChecksheet = () => {
           activeScheduleMeta?.scheduleId ||
           (newCycleParam ? 'New Cycle' : '')
         }
-        status={persistedRecord ? currentStatus : newCycleParam ? 'Scheduled' : ''}
-        statusVariant={CHECKSHEET_STATUS_VARIANTS[currentStatus] || 'blue'}
+        status={displayHeaderStatus}
+        statusVariant={CHECKSHEET_STATUS_VARIANTS[displayHeaderStatus] || 'blue'}
         machineId={currentSheet.machineId}
         machineName={
           isAuxiliarySheet && resolvedSubMachineName
@@ -1362,11 +1386,10 @@ const DailyChecksheet = () => {
       {/* Explicit Save Draft / Action Feedback Banner (matches STD/MNT/F06) */}
       {actionBanner && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-3 print:hidden ${
-            actionBanner.tone === 'green'
-              ? 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
-              : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0c1bd6]'
-          }`}
+          className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-3 print:hidden ${actionBanner.tone === 'green'
+            ? 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
+            : 'bg-[#eef4ff] border-[#bfdbfe] text-[#0c1bd6]'
+            }`}
         >
           <div>
             <p className="font-extrabold">{actionBanner.title}</p>
@@ -1424,7 +1447,7 @@ const DailyChecksheet = () => {
           </div>
         )}
 
-      {(currentStatus === 'Rework Required' || isRejectedStatus) && (
+      {((isMultiDayRecurringSheet ? isActiveDayRejected : currentStatus === 'Rework Required' || isRejectedStatus)) && (
         <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-xs text-[#991b1b] space-y-1 print:hidden">
           <p className="font-extrabold">
             {currentStatus === 'Rejected by Admin'
