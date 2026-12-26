@@ -28,6 +28,7 @@ import MouldStatus from '../features/assets/moulds/MouldStatus';
 import MouldDetails from '../features/assets/moulds/MouldDetails';
 import MouldBreakdownPage from '../features/assets/moulds/MouldBreakdownPage';
 import MouldRCAPage from '../features/assets/moulds/MouldRCAPage';
+import MachineQRPage from '../features/machineQR/MachineQRPage';
 
 // Route-level permission guard driven by backend permissions in AuthContext
 const PermissionRoute = ({
@@ -370,6 +371,16 @@ const AppRoutes = () => (
           element={
             <PermissionRoute permission="admin.manage_roles">
               <RolesPermissions />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/machine-qr"
+          element={
+            <PermissionRoute
+              allowedRoles={['Admin', 'Engineer', 'Maintenance Engineer', 'Technician']}
+            >
+              <MachineQRPage />
             </PermissionRoute>
           }
         />

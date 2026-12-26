@@ -23,6 +23,7 @@ import {
   LogOut,
   X,
   Layers,
+  QrCode,
 } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useAuth } from '../../context/AuthContext';
@@ -185,6 +186,13 @@ const mainMenus = [
     path: '/admin/roles',
     icon: KeyRound,
     permission: 'admin.manage_roles',
+  },
+  {
+    id: 'machine-qr',
+    name: 'QR Code',
+    path: '/machine-qr',
+    icon: QrCode,
+    allowedRoles: ['Admin', 'Engineer', 'Maintenance Engineer', 'Technician'],
   },
 ];
 

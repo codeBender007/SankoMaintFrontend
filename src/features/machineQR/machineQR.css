@@ -1,0 +1,46 @@
+/* Isolated styling for Machine QR Code feature (camera frame & clean sticker print) */
+
+#machine-qr-scanner-reader {
+  width: 100%;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 1rem;
+  background-color: #0f172a;
+}
+
+#machine-qr-scanner-reader video {
+  width: 100% !important;
+  height: auto !important;
+  border-radius: 0.75rem;
+  object-fit: cover;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #machine-qr-printable-card,
+  #machine-qr-printable-card * {
+    visibility: visible !important;
+  }
+
+  #machine-qr-printable-card {
+    position: fixed !important;
+    top: 24px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: 340px !important;
+    margin: 0 !important;
+    padding: 20px !important;
+    border: 2px solid #0f172a !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    z-index: 99999 !important;
+  }
+
+  .qr-no-print {
+    display: none !important;
+  }
+}
