@@ -75,6 +75,7 @@ export const normalizeSparePartsByDayMap = (rawMap = {}) => {
   if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) {
     return {};
   }
+
   const normalized = {};
   Object.entries(rawMap).forEach(([dayKey, list]) => {
     const rawKey = String(dayKey).trim();

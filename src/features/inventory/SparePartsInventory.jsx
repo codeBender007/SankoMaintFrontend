@@ -395,46 +395,64 @@ const SparePartsInventory = () => {
   const txnFromDateMs = parseLocalDateBoundaryMs(txnFromDate, false);
   const txnToDateMs = parseLocalDateBoundaryMs(txnToDate, true);
 
-  const visibleTransactions = transactions.filter((txn) => {
-    if (isTechnician) {
-      const ownRecord =
-        String(txn.party || '').includes(currentUserName) ||
-        txn.updatedBy === currentUserName;
-      if (!ownRecord) return false;
-    }
-    const q = txnSearch.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      String(txn.transactionId || '').toLowerCase().includes(q) ||
-      String(txn.partId ?? '').toLowerCase().includes(q) ||
-      String(txn.partName || '').toLowerCase().includes(q) ||
-      String(txn.party || '').toLowerCase().includes(q) ||
-      String(txn.machine || '').toLowerCase().includes(q) ||
-      String(txn.purpose || '').toLowerCase().includes(q) ||
-      String(txn.updatedBy || '').toLowerCase().includes(q);
-    const matchesType =
-      txnTypeFilter === 'All Types' || txn.transactionType === txnTypeFilter;
-    const matchesPart =
-      txnPartFilter === 'All Parts' ||
-      String(txn.partId ?? '') === String(txnPartFilter);
+  const visibleTransactions = transactions
+    .filter((txn) => {
+      if (isTechnician) {
+        const ownRecord =
+          String(txn.party || '').includes(currentUserName) ||
+          txn.updatedBy === currentUserName;
+        if (!ownRecord) return false;
+      }
+      const q = txnSearch.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        String(txn.transactionId || '').toLowerCase().includes(q) ||
+        String(txn.partId ?? '').toLowerCase().includes(q) ||
+        String(txn.partName || '').toLowerCase().includes(q) ||
+        String(txn.party || '').toLowerCase().includes(q) ||
+        String(txn.machine || '').toLowerCase().includes(q) ||
+        String(txn.purpose || '').toLowerCase().includes(q) ||
+        String(txn.updatedBy || '').toLowerCase().includes(q);
+      const matchesType =
+        txnTypeFilter === 'All Types' || txn.transactionType === txnTypeFilter;
+      const matchesPart =
+        txnPartFilter === 'All Parts' ||
+        String(txn.partId ?? '') === String(txnPartFilter);
 
-    let matchesDateRange = true;
-    if (txnFromDateMs !== null || txnToDateMs !== null) {
-      const txnMs = parseTransactionDateMs(txn);
-      if (txnMs === null) {
-        matchesDateRange = false;
-      } else {
-        if (txnFromDateMs !== null && txnMs < txnFromDateMs) {
+      let matchesDateRange = true;
+      if (txnFromDateMs !== null || txnToDateMs !== null) {
+        const txnMs = parseTransactionDateMs(txn);
+        if (txnMs === null) {
           matchesDateRange = false;
-        }
-        if (txnToDateMs !== null && txnMs > txnToDateMs) {
-          matchesDateRange = false;
+        } else {
+          if (txnFromDateMs !== null && txnMs < txnFromDateMs) {
+            matchesDateRange = false;
+          }
+          if (txnToDateMs !== null && txnMs > txnToDateMs) {
+            matchesDateRange = false;
+          }
         }
       }
-    }
 
-    return matchesSearch && matchesType && matchesPart && matchesDateRange;
-  });
+      return matchesSearch && matchesType && matchesPart && matchesDateRange;
+    })
+    .sort((a, b) => {
+      const aCreated = parseTransactionDateMs({
+        rawTransactionDate: a.createdAt,
+      });
+      const bCreated = parseTransactionDateMs({
+        rawTransactionDate: b.createdAt,
+      });
+      if (aCreated !== null && bCreated !== null && bCreated !== aCreated) {
+        return bCreated - aCreated;
+      }
+      const aId = Number(a.transaction_id ?? 0) || 0;
+      const bId = Number(b.transaction_id ?? 0) || 0;
+      if (bId !== aId) return bId - aId;
+      const aTxnMs = parseTransactionDateMs(a) ?? 0;
+      const bTxnMs = parseTransactionDateMs(b) ?? 0;
+      return bTxnMs - aTxnMs;
+    });
 
   const partsPagination = usePagination(
     filteredParts,
@@ -442,10 +460,14 @@ const SparePartsInventory = () => {
     `${activeRole}|${searchQuery}|${statusFilter}|${categoryFilter}|${showReorderOnly}`
   );
 
+  const latestTxnKey =
+    visibleTransactions[0]?.transaction_id ??
+    visibleTransactions[0]?.transactionId ??
+    '';
   const txnPagination = usePagination(
     visibleTransactions,
     10,
-    `${activeRole}|${txnSearch}|${txnTypeFilter}|${txnPartFilter}|${txnFromDate}|${txnToDate}`
+    `${activeRole}|${txnSearch}|${txnTypeFilter}|${txnPartFilter}|${txnFromDate}|${txnToDate}|${latestTxnKey}`
   );
 
   const handleResetFilters = () => {

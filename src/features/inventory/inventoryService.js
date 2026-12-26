@@ -190,6 +190,7 @@ export const normalizeSparePartTransaction = (raw) => {
     purpose: raw.purpose || '—',
     rawTransactionDate:
       raw.transaction_date ?? raw.created_at ?? raw.transactionDate ?? null,
+    createdAt: raw.created_at ?? raw.createdAt ?? null,
     transactionDate: dateLabel,
     dateTime: dateLabel,
     updatedBy: raw.updatedBy || raw.updated_by_name || '—',

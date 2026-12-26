@@ -57,6 +57,52 @@ const getChipStyleForStatus = (status) => {
   };
 };
 
+const resolveNonAuxDailyWeeklyDayStatus = (task, dayNum, isoDate) => {
+  const sched = task?._inspectionSchedule;
+  const dayStatusMap =
+    sched?.dayStatuses && typeof sched.dayStatuses === 'object'
+      ? sched.dayStatuses
+      : {};
+  const verifiedMap =
+    sched?.verifiedBy && typeof sched.verifiedBy === 'object'
+      ? sched.verifiedBy
+      : {};
+  const cleanDay = String(Number(dayNum));
+  const paddedDay = cleanDay.padStart(2, '0');
+  const rawDaySt = String(
+    dayStatusMap[cleanDay] ??
+      dayStatusMap[paddedDay] ??
+      dayStatusMap[isoDate] ??
+      ''
+  )
+    .trim()
+    .toUpperCase();
+
+  if (rawDaySt === 'CLOSED' || rawDaySt === 'APPROVED') return 'Closed';
+  if (rawDaySt === 'PENDING_ADMIN_APPROVAL') return 'Engineer Approved';
+  if (
+    rawDaySt === 'PENDING_ENGINEER_REVIEW' ||
+    rawDaySt === 'SUBMITTED' ||
+    rawDaySt === 'PENDING_REVIEW'
+  ) {
+    return 'Submitted';
+  }
+  if (
+    rawDaySt === 'REJECTED' ||
+    rawDaySt === 'REJECTED_BY_ENGINEER' ||
+    rawDaySt === 'REJECTED_BY_ADMIN'
+  ) {
+    return 'Rejected';
+  }
+  if (rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT') return 'In Progress';
+
+  const isDayVerified = Boolean(
+    verifiedMap[cleanDay] ?? verifiedMap[paddedDay] ?? verifiedMap[isoDate]
+  );
+  if (isDayVerified) return 'Engineer Approved';
+  return 'Scheduled';
+};
+
 const toMonthInputValue = (year, monthIndex) =>
   `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
 
@@ -179,10 +225,18 @@ const PMCalendarView = ({
         const subId = task.subMachineId ?? task.sub_machine_id ?? '';
         const monthKey = `${String(task.machineId || '').trim()}|${String(subId)}|${freqKey}`;
         const exactIso = `${parts.year}-${String(parts.monthIndex + 1).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+        const isNonAuxDailyWeekly =
+          task.source === 'inspection' &&
+          !task._inspectionSchedule?.isAuxiliaryPm &&
+          (freqKey === 'daily' || freqKey === 'weekly');
+        const resolvedActualStatus = isNonAuxDailyWeekly
+          ? resolveNonAuxDailyWeeklyDayStatus(task, parts.day, exactIso)
+          : task.status;
         savedMonthKeys.add(monthKey);
         savedExactDateKeys.add(`${monthKey}|${exactIso}`);
         actualItems.push({
           ...task,
+          status: resolvedActualStatus,
           _calendarDay: parts.day,
           _calendarIsoDate: exactIso,
           _cycleKey: getChecksheetCycleKey(exactIso, task.frequency),
@@ -239,26 +293,39 @@ const PMCalendarView = ({
 
         if (existingPeriodRecord) {
           // Same-month Daily/Weekly occurrence shares that month's STD/MNT/F04 sheet;
-          // derive its chip status from that specific day's dayStatuses if present, else Scheduled.
-          const dayStatusMap =
-            existingPeriodRecord._inspectionSchedule?.dayStatuses || {};
-          const rawDaySt = String(dayStatusMap[String(occ.day)] || '')
-            .trim()
-            .toUpperCase();
-          const dayUiStatus =
-            rawDaySt === 'CLOSED'
-              ? 'Closed'
-              : rawDaySt === 'PENDING_ADMIN_APPROVAL'
-                ? 'Engineer Approved'
-                : rawDaySt === 'PENDING_ENGINEER_REVIEW'
-                  ? 'Submitted'
-                  : rawDaySt === 'REJECTED' ||
-                      rawDaySt === 'REJECTED_BY_ENGINEER' ||
-                      rawDaySt === 'REJECTED_BY_ADMIN'
-                    ? 'Rejected'
-                    : rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT'
-                      ? 'In Progress'
-                      : 'Scheduled';
+          // derive its chip status strictly from that specific day's dayStatuses/verifiedBy.
+          const isNonAuxDailyWeekly =
+            existingPeriodRecord.source === 'inspection' &&
+            !existingPeriodRecord._inspectionSchedule?.isAuxiliaryPm &&
+            (freqKey === 'daily' || freqKey === 'weekly');
+          let dayUiStatus;
+          if (isNonAuxDailyWeekly) {
+            dayUiStatus = resolveNonAuxDailyWeeklyDayStatus(
+              existingPeriodRecord,
+              occ.day,
+              occ.isoDate
+            );
+          } else {
+            const dayStatusMap =
+              existingPeriodRecord._inspectionSchedule?.dayStatuses || {};
+            const rawDaySt = String(dayStatusMap[String(occ.day)] || '')
+              .trim()
+              .toUpperCase();
+            dayUiStatus =
+              rawDaySt === 'CLOSED'
+                ? 'Closed'
+                : rawDaySt === 'PENDING_ADMIN_APPROVAL'
+                  ? 'Engineer Approved'
+                  : rawDaySt === 'PENDING_ENGINEER_REVIEW'
+                    ? 'Submitted'
+                    : rawDaySt === 'REJECTED' ||
+                        rawDaySt === 'REJECTED_BY_ENGINEER' ||
+                        rawDaySt === 'REJECTED_BY_ADMIN'
+                      ? 'Rejected'
+                      : rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT'
+                        ? 'In Progress'
+                        : 'Scheduled';
+          }
 
           projectedItems.push({
             ...existingPeriodRecord,
@@ -282,13 +349,13 @@ const PMCalendarView = ({
           _sourcePmId: task.pmId,
           _inspectionSchedule: task._inspectionSchedule
             ? {
-                ...task._inspectionSchedule,
-                recordId: '',
-                scheduleId: '',
-                inspection_id: null,
-                aux_pm_id: null,
-                status: 'Scheduled',
-              }
+              ...task._inspectionSchedule,
+              recordId: '',
+              scheduleId: '',
+              inspection_id: null,
+              aux_pm_id: null,
+              status: 'Scheduled',
+            }
             : null,
           _inspectionTask: null,
           _calendarDay: occ.day,

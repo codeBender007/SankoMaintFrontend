@@ -1119,7 +1119,7 @@ const PMChecksheet = () => {
       return;
     }
     if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
-      Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
     }
     if (!pmIdParam) {
       setSearchParams({ pmId: targetRecord.pmId }, { replace: true });
@@ -1261,8 +1261,8 @@ const PMChecksheet = () => {
 
       if (!result) return;
       if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
-      Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
-    }
+        await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+      }
       setSubmittedCycleSlots((prev) => ({
         ...prev,
         [cycleSlotKey]: true,

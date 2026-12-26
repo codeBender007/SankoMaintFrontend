@@ -636,14 +636,25 @@ const DailyChecksheet = () => {
     ...scheduleStartCandidates,
   ]);
 
+  const isNonAuxDailyWeekly = isMultiDayRecurringSheet && !isAuxiliarySheet;
+  const activeDayPadded = String(activeTargetDay).padStart(2, '0');
   const activeDayStatus = String(
-    dayStatuses[String(activeTargetDay)] || dayStatuses[activeTargetDay] || ''
+    (isNonAuxDailyWeekly
+      ? dayStatuses[String(activeTargetDay)] ??
+        dayStatuses[activeTargetDay] ??
+        dayStatuses[activeDayPadded] ??
+        dayStatuses[activeTargetDate.isoDate]
+      : dayStatuses[String(activeTargetDay)] ?? dayStatuses[activeTargetDay]) || ''
   )
     .trim()
     .toUpperCase();
-  const isActiveDayRejected =
-    activeDayStatus === 'REJECTED' ||
-    (isSheetRejected && activeDayStatus !== 'CLOSED');
+  const isActiveDayRejected = isNonAuxDailyWeekly
+    ? activeDayStatus === 'REJECTED' ||
+      activeDayStatus === 'REJECTED_BY_ENGINEER' ||
+      activeDayStatus === 'REJECTED_BY_ADMIN' ||
+      (!activeDayStatus && isSheetRejected)
+    : activeDayStatus === 'REJECTED' ||
+      (isSheetRejected && activeDayStatus !== 'CLOSED');
 
   // A previously submitted/approved day (e.g., 23) must NOT lock a new or rejected active date column (e.g., 24)
   const isActiveDayAlreadyFilled = Boolean(
@@ -654,6 +665,7 @@ const DailyChecksheet = () => {
     ? false
     : isMultiDayRecurringSheet
       ? activeDayStatus === 'CLOSED' ||
+      activeDayStatus === 'APPROVED' ||
       (rawBackendStatus === 'CLOSED' &&
         isActiveDayAlreadyFilled &&
         !activeDayStatus)
@@ -665,11 +677,15 @@ const DailyChecksheet = () => {
   );
 
   const activeDaySlotKey = `${draftSlotKey}|${activeTargetDay}`;
+  const activeIsoSlotKey = `${draftSlotKey}|${activeTargetDate.isoDate}`;
   const isActiveDayPendingReview = isActiveDayRejected
     ? false
     : Boolean(submittedDaySlots[activeDaySlotKey]) ||
+    Boolean(submittedDaySlots[activeIsoSlotKey]) ||
     activeDayStatus === 'PENDING_ENGINEER_REVIEW' ||
     activeDayStatus === 'PENDING_ADMIN_APPROVAL' ||
+    activeDayStatus === 'SUBMITTED' ||
+    activeDayStatus === 'PENDING_REVIEW' ||
     (!isMultiDayRecurringSheet &&
       (currentStatus === 'Submitted' || currentStatus === 'Engineer Approved'));
 
@@ -681,7 +697,9 @@ const DailyChecksheet = () => {
     activeTargetDate.isoDate >= scheduleStartDateInfo.isoDate;
 
   const isTechnicianEditable =
-    (!isHistoryView || isSheetRejected || isActiveDayRejected) &&
+    (!isHistoryView ||
+      isActiveDayRejected ||
+      (!isNonAuxDailyWeekly && isSheetRejected)) &&
     perms.canFillAndSubmit &&
     isAssignedToCurrentTechnician &&
     !isActiveDayClosed &&
@@ -691,7 +709,7 @@ const DailyChecksheet = () => {
       currentStatus === 'Draft' ||
       currentStatus === 'In Progress' ||
       currentStatus === 'Rework Required' ||
-      isSheetRejected ||
+      (!isNonAuxDailyWeekly && isSheetRejected) ||
       isActiveDayRejected ||
       isNewActiveDayReadyForFill);
 
@@ -703,7 +721,7 @@ const DailyChecksheet = () => {
     !isActiveDayPendingReview &&
     (!persistedRecord ||
       isActiveDayRejected ||
-      isSheetRejected ||
+      (!isNonAuxDailyWeekly && isSheetRejected) ||
       (isMultiDayRecurringSheet
         ? !isActiveDayClosed
         : rawBackendStatus !== 'CLOSED' && currentStatus !== 'Closed'));
@@ -714,7 +732,7 @@ const DailyChecksheet = () => {
     Boolean(persistedRecord) &&
     !isNewActiveDayReadyForFill &&
     !isActiveDayRejected &&
-    !isSheetRejected &&
+    (isNonAuxDailyWeekly || !isSheetRejected) &&
     !isStage1SubmittableStatus;
   const closedForTechnicianMessage = isActiveDayPendingReview
     ? isMultiDayRecurringSheet
@@ -723,13 +741,47 @@ const DailyChecksheet = () => {
     : isMultiDayRecurringSheet
       ? `Day ${activeTargetDay} of checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`
       : `Checksheet ${persistedRecord?.recordId || ''} is already approved and closed and cannot be re-submitted by Technician.`;
-  const canPerformEngineerReview =
-    perms.canEngineerReview && currentStatus === 'Submitted';
-  const canPerformAdminApproval =
-    perms.canAdminApprove &&
-    (currentStatus === 'Engineer Approved' ||
-      (currentStatus === 'Submitted' &&
-        currentSheet.rejectedByRole === 'Admin'));
+  const isActiveDayVerified = Boolean(
+    persistedRecord?.verifiedBy?.[activeTargetDay] ||
+      persistedRecord?.verifiedBy?.[String(activeTargetDay)]
+  );
+  const isActiveDayApprovedOrClosed =
+    isActiveDayClosed ||
+    activeDayStatus === 'CLOSED' ||
+    activeDayStatus === 'APPROVED' ||
+    activeDayStatus === 'PENDING_ADMIN_APPROVAL';
+  const isActiveDayPendingEngineerReview =
+    activeDayStatus === 'PENDING_ENGINEER_REVIEW' ||
+    activeDayStatus === 'SUBMITTED' ||
+    activeDayStatus === 'PENDING_REVIEW' ||
+    (!activeDayStatus &&
+      currentStatus === 'Submitted' &&
+      isActiveDayAlreadyFilled &&
+      !isActiveDayVerified);
+
+  const canPerformEngineerReview = isNonAuxDailyWeekly
+    ? perms.canEngineerReview &&
+      !isActiveDayApprovedOrClosed &&
+      !isActiveDayVerified &&
+      isActiveDayPendingEngineerReview
+    : perms.canEngineerReview && currentStatus === 'Submitted';
+
+  const canPerformAdminApproval = isNonAuxDailyWeekly
+    ? perms.canAdminApprove &&
+      !isActiveDayClosed &&
+      activeDayStatus !== 'APPROVED' &&
+      (activeDayStatus
+        ? activeDayStatus === 'PENDING_ADMIN_APPROVAL' ||
+          (activeDayStatus === 'PENDING_ENGINEER_REVIEW' &&
+            currentSheet.rejectedByRole === 'Admin')
+        : (currentStatus === 'Engineer Approved' ||
+            (currentStatus === 'Submitted' &&
+              currentSheet.rejectedByRole === 'Admin')) &&
+          isActiveDayAlreadyFilled)
+    : perms.canAdminApprove &&
+      (currentStatus === 'Engineer Approved' ||
+        (currentStatus === 'Submitted' &&
+          currentSheet.rejectedByRole === 'Admin'));
 
   const normalizedRole = String(
     activeRole || user?.role || user?.roleName || ''
@@ -744,7 +796,12 @@ const DailyChecksheet = () => {
     !isAdminRole &&
     (isTechnicianRole
       ? isTechnicianEditable
-      : isEngineerRole && currentStatus !== 'Closed');
+      : isEngineerRole &&
+        (isNonAuxDailyWeekly
+          ? !isActiveDayApprovedOrClosed &&
+            !isActiveDayVerified &&
+            canPerformEngineerReview
+          : currentStatus !== 'Closed'));
 
   const loggedInUserName = resolveRealPersonName([
     user?.fullName,
@@ -932,8 +989,11 @@ const DailyChecksheet = () => {
       nextParams.scheduleId = activeScheduleMeta.scheduleId;
     }
     if (activeFrequency) nextParams.frequency = activeFrequency;
-    if (activeScheduleMeta?.scheduledDueDate) {
-      nextParams.dueDate = activeScheduleMeta.scheduledDueDate;
+    const effectiveDueDate = isNonAuxDailyWeekly
+      ? activeTargetDate?.isoDate || activeScheduleMeta?.scheduledDueDate
+      : activeScheduleMeta?.scheduledDueDate;
+    if (effectiveDueDate) {
+      nextParams.dueDate = effectiveDueDate;
     }
     if (persistedRecord?.isAuxiliaryPm || isAuxiliaryParam) {
       nextParams.aux = '1';
@@ -1053,7 +1113,7 @@ const DailyChecksheet = () => {
       };
       const saved = await saveChecksheetDraft(payloadWithInitials, user);
       if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
-        Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+        await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
       }
       setWorkingEdits((prev) => {
         const next = { ...prev };
@@ -1172,15 +1232,20 @@ const DailyChecksheet = () => {
       };
       const submitted = await submitMachineChecksheet(payloadWithInitials, user);
       if (normalizedSpareParts.length > 0 || committedSpareParts.length > 0) {
-        Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
+        await Promise.allSettled([refreshSpareParts(), refreshTransactions()]);
       }
       const nextSlotKey = submitted?.recordId
         ? `${submitted.recordId}|${activeTargetDay}`
         : activeDaySlotKey;
+      const nextIsoSlotKey = submitted?.recordId
+        ? `${submitted.recordId}|${activeTargetDate.isoDate}`
+        : activeIsoSlotKey;
       setSubmittedDaySlots((prev) => ({
         ...prev,
         [activeDaySlotKey]: true,
+        [activeIsoSlotKey]: true,
         [nextSlotKey]: true,
+        [nextIsoSlotKey]: true,
       }));
       setWorkingEdits((prev) => {
         const next = { ...prev };
@@ -1428,7 +1493,11 @@ const DailyChecksheet = () => {
             : currentSheet.machineName
         }
         frequency={activeFrequency}
-        scheduledDate={activeScheduleMeta?.scheduledDueDate || ''}
+        scheduledDate={
+          isNonAuxDailyWeekly
+            ? activeTargetDate?.isoDate || activeScheduleMeta?.scheduledDueDate || ''
+            : activeScheduleMeta?.scheduledDueDate || ''
+        }
         checkpointCount={visibleChecksheetItems.length}
         assignedTechnician={activeScheduleMeta?.technicianName || ''}
         isEditable={isTechnicianEditable}
