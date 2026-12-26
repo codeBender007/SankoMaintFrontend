@@ -71,6 +71,54 @@ export const formatSparePartsSummary = (sparePartsUsed = []) => {
     .join(', ');
 };
 
+export const normalizeSparePartsByDayMap = (rawMap = {}) => {
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) {
+    return {};
+  }
+  const normalized = {};
+  Object.entries(rawMap).forEach(([dayKey, list]) => {
+    const rawKey = String(dayKey).trim();
+    if (!rawKey) return;
+    let cleanDay = '';
+    if (/^\d+$/.test(rawKey)) {
+      cleanDay = String(Number(rawKey));
+    } else {
+      const isoMatch = rawKey.match(/^\d{4}-\d{2}-(\d{2})$/);
+      if (isoMatch) {
+        cleanDay = String(Number(isoMatch[1]));
+      }
+    }
+    if (!cleanDay) return;
+    normalized[cleanDay] = normalizePmSparePartsList(list);
+  });
+  return normalized;
+};
+
+/**
+ * Aggregates per-day spare parts lists ({ "1": [...], "2": [...] }) into a single
+ * sheet-level list by summing quantities per partId/partCode so saving Day 2 with
+ * 0 parts never returns Day 1's deducted inventory stock.
+ */
+export const aggregateSparePartsByDay = (sparePartsByDay = {}) => {
+  const cleanMap = normalizeSparePartsByDayMap(sparePartsByDay);
+  const byKey = new Map();
+  Object.values(cleanMap).forEach((dayList) => {
+    dayList.forEach((sp) => {
+      const key = String(sp.partId ?? sp.partCode ?? sp.partName).trim();
+      if (!key) return;
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.quantityUsed += Number(sp.quantityUsed || 0);
+      } else {
+        byKey.set(key, { ...sp, quantityUsed: Number(sp.quantityUsed || 0) });
+      }
+    });
+  });
+  return Array.from(byKey.values()).filter(
+    (sp) => Number.isFinite(sp.quantityUsed) && sp.quantityUsed > 0
+  );
+};
+
 /**
  * Validates draft spare-parts rows against live inventory stock while accounting
  * for already-committed quantities on this checksheet (prevents double-deduction

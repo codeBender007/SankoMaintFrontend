@@ -7,7 +7,10 @@ import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import PmSparePartsRow from './PmSparePartsRow';
-import { validateAndComputeSparePartsDelta } from './pmSparePartsUtils';
+import {
+  aggregateSparePartsByDay,
+  validateAndComputeSparePartsDelta,
+} from './pmSparePartsUtils';
 import {
   extractInspectionApiError,
   getInitials,
@@ -956,17 +959,51 @@ const DailyChecksheet = () => {
     setValidationError('');
   };
 
-  const committedSpareParts = persistedRecord?.sparePartsUsed || [];
-  const currentSparePartsRows =
-    currentSheet.sparePartsUsed ?? committedSpareParts;
+  // Per-day spare parts attribution strictly for non-auxiliary Daily/Weekly (STD/MNT/F04) sheets
+  // so Day 2 starts blank instead of inheriting Day 1's spare parts, while still aggregating
+  // the sheet-level total for backend stock sync. Auxiliary & Monthly sheets remain untouched.
+  const isNonAuxMultiDaySheet = isMultiDayRecurringSheet && !isAuxiliarySheet;
+  const activeDayKey = String(activeTargetDay);
+  const persistedSparePartsByDay = (() => {
+    if (!isNonAuxMultiDaySheet) return {};
+    const existingMap = persistedRecord?.sparePartsByDay;
+    if (
+      existingMap &&
+      typeof existingMap === 'object' &&
+      !Array.isArray(existingMap) &&
+      Object.keys(existingMap).length > 0
+    ) {
+      return existingMap;
+    }
+    return {};
+  })();
+
+  const committedSpareParts = isNonAuxMultiDaySheet
+    ? persistedSparePartsByDay[activeDayKey] || []
+    : persistedRecord?.sparePartsUsed || [];
+  const currentSparePartsRows = isNonAuxMultiDaySheet
+    ? currentSheet.sparePartsByDay?.[activeDayKey] ?? committedSpareParts
+    : currentSheet.sparePartsUsed ?? committedSpareParts;
 
   const handleSparePartsChange = (nextRows) => {
     if (!isTechnicianEditable) return;
     setValidationError('');
-    updateWorkingSheet((sheet) => ({
-      ...sheet,
-      sparePartsUsed: nextRows,
-    }));
+    updateWorkingSheet((sheet) => {
+      if (isNonAuxMultiDaySheet) {
+        return {
+          ...sheet,
+          sparePartsByDay: {
+            ...persistedSparePartsByDay,
+            ...(sheet.sparePartsByDay || {}),
+            [activeDayKey]: nextRows,
+          },
+        };
+      }
+      return {
+        ...sheet,
+        sparePartsUsed: nextRows,
+      };
+    });
   };
 
   const handleSaveDraft = async () => {
@@ -988,13 +1025,26 @@ const DailyChecksheet = () => {
 
     setIsSavingDraft(true);
     try {
+      const nextSparePartsByDay = isNonAuxMultiDaySheet
+        ? {
+            ...persistedSparePartsByDay,
+            ...(currentSheet.sparePartsByDay || {}),
+            [activeDayKey]: normalizedSpareParts,
+          }
+        : undefined;
+      const effectiveSheetSpareParts = isNonAuxMultiDaySheet
+        ? aggregateSparePartsByDay(nextSparePartsByDay)
+        : normalizedSpareParts;
       const payloadWithInitials = {
         ...currentSheet,
-        sparePartsUsed: normalizedSpareParts,
+        ...(isNonAuxMultiDaySheet
+          ? { sparePartsByDay: nextSparePartsByDay }
+          : {}),
+        sparePartsUsed: effectiveSheetSpareParts,
         activeDay: activeTargetDay,
         dayStatuses: {
           ...(currentSheet.dayStatuses || {}),
-          [String(activeTargetDay)]: 'IN_PROGRESS',
+          [activeDayKey]: 'IN_PROGRESS',
         },
         performedBy: {
           ...(currentSheet.performedBy || {}),
@@ -1094,13 +1144,26 @@ const DailyChecksheet = () => {
     setValidationError('');
     setActionBanner(null);
     try {
+      const nextSparePartsByDay = isNonAuxMultiDaySheet
+        ? {
+            ...persistedSparePartsByDay,
+            ...(currentSheet.sparePartsByDay || {}),
+            [activeDayKey]: normalizedSpareParts,
+          }
+        : undefined;
+      const effectiveSheetSpareParts = isNonAuxMultiDaySheet
+        ? aggregateSparePartsByDay(nextSparePartsByDay)
+        : normalizedSpareParts;
       const payloadWithInitials = {
         ...currentSheet,
-        sparePartsUsed: normalizedSpareParts,
+        ...(isNonAuxMultiDaySheet
+          ? { sparePartsByDay: nextSparePartsByDay }
+          : {}),
+        sparePartsUsed: effectiveSheetSpareParts,
         activeDay: activeTargetDay,
         dayStatuses: {
           ...(currentSheet.dayStatuses || {}),
-          [String(activeTargetDay)]: 'PENDING_ENGINEER_REVIEW',
+          [activeDayKey]: 'PENDING_ENGINEER_REVIEW',
         },
         performedBy: {
           ...(currentSheet.performedBy || {}),

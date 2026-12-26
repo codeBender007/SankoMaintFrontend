@@ -586,6 +586,22 @@ const MachineDetails = () => {
                           ? 'In Progress'
                           : rec.status || 'Closed';
 
+              const daySpareMap =
+                rec.sparePartsByDay &&
+                typeof rec.sparePartsByDay === 'object' &&
+                !Array.isArray(rec.sparePartsByDay)
+                  ? rec.sparePartsByDay
+                  : {};
+              const paddedDayKey = String(dayNum).padStart(2, '0');
+              // Strictly per-date for non-auxiliary Daily/Weekly (STD/MNT/F04) rows only;
+              // never fall back to sheet-level sparePartsUsed. Auxiliary rows remain untouched.
+              const daySpareList = rec.isAuxiliaryPm
+                ? rec.sparePartsUsed || []
+                : daySpareMap[String(dayNum)] ??
+                  daySpareMap[paddedDayKey] ??
+                  daySpareMap[occIso] ??
+                  [];
+
               return {
                 key: `insp-${rec.recordId || rec.inspection_id || rec.aux_pm_id || idx + 1}-d${dayNum}`,
                 entryType: 'inspection',
@@ -601,7 +617,7 @@ const MachineDetails = () => {
                 correctiveAction: 'Checkpoints Verified',
                 rootCause: '',
                 preventiveAction: `${freq ? `${freq} ` : ''}PM Checksheet (${dayStatusLabel})`,
-                spareUsed: formatSparePartsSummary(rec.sparePartsUsed),
+                spareUsed: formatSparePartsSummary(daySpareList),
                 reportedBy: rec.engineerName || rec.reviewedBy || '',
                 attendedBy:
                   rec.submittedBy || rec.technicianName || rec.closedBy || '',

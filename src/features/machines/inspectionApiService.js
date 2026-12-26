@@ -1,8 +1,10 @@
 import apiClient from '../../services/api';
 import { createInitialRevisions } from './checksheetService';
 import {
+  aggregateSparePartsByDay,
   extractTextAndPmSpareParts,
   normalizePmSparePartsList,
+  normalizeSparePartsByDayMap,
 } from './pmSparePartsUtils';
 
 const INSPECTION_STATUS_TO_UI = {
@@ -452,6 +454,9 @@ export const normalizeInspectionRecord = (raw) => {
       });
     }
   }
+  const sparePartsByDay = normalizeSparePartsByDayMap(
+    rawEntriesData?.sparePartsByDay || rawEntriesData?.spare_parts_by_day
+  );
   if (
     raw.performed_by_initials &&
     typeof raw.performed_by_initials === 'object'
@@ -618,6 +623,7 @@ export const normalizeInspectionRecord = (raw) => {
     performedBy,
     verifiedBy,
     dayStatuses,
+    sparePartsByDay,
     observations,
     revisions,
     sparePartsUsed: (() => {
@@ -1061,9 +1067,17 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
       ? sheet.dayStatuses
       : null;
 
-  const normalizedSpareParts = normalizePmSparePartsList(
-    sheet?.sparePartsUsed || []
-  );
+  const hasDailySparePartsByDay =
+    sheet?.sparePartsByDay &&
+    typeof sheet.sparePartsByDay === 'object' &&
+    !Array.isArray(sheet.sparePartsByDay) &&
+    Object.keys(sheet.sparePartsByDay).length > 0;
+  const normalizedDailySpareByDay = hasDailySparePartsByDay
+    ? normalizeSparePartsByDayMap(sheet.sparePartsByDay)
+    : null;
+  const normalizedSpareParts = normalizedDailySpareByDay
+    ? aggregateSparePartsByDay(normalizedDailySpareByDay)
+    : normalizePmSparePartsList(sheet?.sparePartsUsed || []);
   const apiDailySparePartsUsed = normalizedSpareParts
     .filter((sp) => sp.partId != null && !Number.isNaN(Number(sp.partId)))
     .map((sp) => ({
@@ -1076,7 +1090,7 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
     technician_remarks: sheet?.technicianRemarks || null,
     performed_by_initials: performedBy,
     verified_by_initials: verifiedBy,
-    ...(Array.isArray(sheet?.sparePartsUsed)
+    ...(Array.isArray(sheet?.sparePartsUsed) || normalizedDailySpareByDay
       ? { spare_parts_used: apiDailySparePartsUsed }
       : {}),
     entries_data: {
@@ -1084,6 +1098,9 @@ export const buildInspectionFillPayload = (sheet = {}, actorName = '') => {
       ...(activeDayVal != null ? { activeDay: activeDayVal } : {}),
       ...(existingDayStatuses && Object.keys(existingDayStatuses).length > 0
         ? { dayStatuses: existingDayStatuses }
+        : {}),
+      ...(normalizedDailySpareByDay
+        ? { sparePartsByDay: normalizedDailySpareByDay }
         : {}),
       marks,
       dataValues,
