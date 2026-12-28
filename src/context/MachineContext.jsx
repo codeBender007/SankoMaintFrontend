@@ -7,7 +7,7 @@ import {
   useRef,
   useCallback,
 } from 'react';
-import { machineService } from '../features/machines/machineService';
+import { machineService } from '../features/maintenance/machines/machineService';
 import { useAuth } from './AuthContext';
 import {
   inspectionApiService,
@@ -18,7 +18,7 @@ import {
   serializeRevisionHistoryRows,
   getInitials,
   extractInspectionApiError,
-} from '../features/machines/inspectionApiService';
+} from '../features/maintenance/machines/inspectionApiService';
 
 const MachineContext = createContext(null);
 

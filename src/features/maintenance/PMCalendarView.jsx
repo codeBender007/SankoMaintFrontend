@@ -71,9 +71,9 @@ const resolveNonAuxDailyWeeklyDayStatus = (task, dayNum, isoDate) => {
   const paddedDay = cleanDay.padStart(2, '0');
   const rawDaySt = String(
     dayStatusMap[cleanDay] ??
-      dayStatusMap[paddedDay] ??
-      dayStatusMap[isoDate] ??
-      ''
+    dayStatusMap[paddedDay] ??
+    dayStatusMap[isoDate] ??
+    ''
   )
     .trim()
     .toUpperCase();
@@ -319,8 +319,8 @@ const PMCalendarView = ({
                   : rawDaySt === 'PENDING_ENGINEER_REVIEW'
                     ? 'Submitted'
                     : rawDaySt === 'REJECTED' ||
-                        rawDaySt === 'REJECTED_BY_ENGINEER' ||
-                        rawDaySt === 'REJECTED_BY_ADMIN'
+                      rawDaySt === 'REJECTED_BY_ENGINEER' ||
+                      rawDaySt === 'REJECTED_BY_ADMIN'
                       ? 'Rejected'
                       : rawDaySt === 'IN_PROGRESS' || rawDaySt === 'DRAFT'
                         ? 'In Progress'

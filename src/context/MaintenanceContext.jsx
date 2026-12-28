@@ -14,7 +14,7 @@ import {
   encodeTextWithPmRevisions,
   serializePmRevisionDetails,
   extractPmApiError,
-} from '../features/maintenance/pmApiService';
+} from '../features/maintenance/pm/pmApiService';
 
 const MaintenanceContext = createContext(null);
 

@@ -447,122 +447,118 @@ const PMScheduleManagerModal = ({
                         )}
                       </div>
                     </td>
-                  {PM_FREQUENCIES.map((freqCol) => {
-                    const freqKey = normalizeFrequencyKey(freqCol);
-                    const freqTasks = group.byFrequency[freqKey] || [];
-                    // Collapse recurring schedule rows for the same machine + frequency into ONE single badge
-                    const rawPrimaryTask =
-                      freqTasks.find((t) => {
-                        const s = String(t.status || '').trim().toLowerCase();
-                        return s !== 'closed' && s !== 'completed';
-                      }) ||
-                      freqTasks[0] ||
-                      null;
+                    {PM_FREQUENCIES.map((freqCol) => {
+                      const freqKey = normalizeFrequencyKey(freqCol);
+                      const freqTasks = group.byFrequency[freqKey] || [];
+                      // Collapse recurring schedule rows for the same machine + frequency into ONE single badge
+                      const rawPrimaryTask =
+                        freqTasks.find((t) => {
+                          const s = String(t.status || '').trim().toLowerCase();
+                          return s !== 'closed' && s !== 'completed';
+                        }) ||
+                        freqTasks[0] ||
+                        null;
 
-                    // If the latest cycle is already Closed/Completed AND the next cycle date has arrived
-                    // (nextCycle <= today), roll over to a fresh blank Scheduled occurrence for the new cycle.
-                    const primaryTask = (() => {
-                      if (!rawPrimaryTask) return null;
-                      const stLower = String(rawPrimaryTask.status || '')
-                        .trim()
-                        .toLowerCase();
-                      if (stLower !== 'closed' && stLower !== 'completed') {
-                        return rawPrimaryTask;
-                      }
-                      const baseDate =
-                        rawPrimaryTask.startDate ||
-                        rawPrimaryTask.scheduledDate ||
-                        '';
-                      let candidateNext = getNextCycleDate(baseDate, freqCol);
-                      if (!candidateNext || candidateNext > localTodayIso) {
-                        return rawPrimaryTask;
-                      }
-                      // Advance to the most recent due cycle <= today (max 60 steps safety guard)
-                      let latestDue = candidateNext;
-                      for (let step = 0; step < 60; step += 1) {
-                        const following = getNextCycleDate(latestDue, freqCol);
-                        if (!following || following > localTodayIso) break;
-                        latestDue = following;
-                      }
-                      return {
-                        ...rawPrimaryTask,
-                        pmId: '',
-                        status: 'Scheduled',
-                        startDate: latestDue,
-                        scheduledDate: latestDue,
-                        _sourcePmId: rawPrimaryTask.pmId,
-                        _calendarIsoDate: latestDue,
-                        _isProjected: true,
-                        _isNewCycle: true,
-                      };
-                    })();
+                      // If the latest cycle is already Closed/Completed AND the next cycle date has arrived
+                      // (nextCycle <= today), roll over to a fresh blank Scheduled occurrence for the new cycle.
+                      const primaryTask = (() => {
+                        if (!rawPrimaryTask) return null;
+                        const stLower = String(rawPrimaryTask.status || '')
+                          .trim()
+                          .toLowerCase();
+                        if (stLower !== 'closed' && stLower !== 'completed') {
+                          return rawPrimaryTask;
+                        }
+                        const baseDate =
+                          rawPrimaryTask.startDate ||
+                          rawPrimaryTask.scheduledDate ||
+                          '';
+                        let candidateNext = getNextCycleDate(baseDate, freqCol);
+                        if (!candidateNext || candidateNext > localTodayIso) {
+                          return rawPrimaryTask;
+                        }
+                        // Advance to the most recent due cycle <= today (max 60 steps safety guard)
+                        let latestDue = candidateNext;
+                        for (let step = 0; step < 60; step += 1) {
+                          const following = getNextCycleDate(latestDue, freqCol);
+                          if (!following || following > localTodayIso) break;
+                          latestDue = following;
+                        }
+                        return {
+                          ...rawPrimaryTask,
+                          pmId: '',
+                          status: 'Scheduled',
+                          startDate: latestDue,
+                          scheduledDate: latestDue,
+                          _sourcePmId: rawPrimaryTask.pmId,
+                          _calendarIsoDate: latestDue,
+                          _isProjected: true,
+                          _isNewCycle: true,
+                        };
+                      })();
 
-                    return (
-                      <td
-                        key={freqCol}
-                        className="py-1.5 px-2.5 text-center whitespace-nowrap align-middle"
-                      >
-                        <div className="h-[64px] max-h-[64px] overflow-y-auto pr-1 [scrollbar-width:thin] flex flex-col justify-center items-center gap-1">
-                          {primaryTask ? (() => {
-                            const chipStyle = getChipStyleForStatus(primaryTask.status);
-                            const canDeleteTask =
-                              canSchedulePm &&
-                              Boolean(onDeletePmTask) &&
-                              !primaryTask._isNewCycle &&
-                              (primaryTask.status === 'Scheduled' ||
-                                primaryTask.status === 'In Progress' ||
-                                primaryTask.status === 'Draft');
-                            const taskDate =
-                              primaryTask.startDate || primaryTask.scheduledDate || '';
-                            const taskStop =
-                              primaryTask.stopDate || primaryTask.endDate || '';
-                            const nextCycle = getNextCycleDate(taskDate, freqCol);
-                            const displayCode =
-                              primaryTask.pmId || 'New Cycle';
-                            return (
-                              <div className="inline-flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  title={`Open ${freqCol} Maintenance checksheet (${displayCode} • ${taskDate}${
-                                    taskStop ? ` to ${taskStop}` : ''
-                                  }${
-                                    nextCycle ? ` • Next Cycle: ${nextCycle}` : ''
-                                  }${
-                                    freqTasks.length > 1
-                                      ? ` • ${freqTasks.length} scheduled cycles`
-                                      : ''
-                                  } • ${primaryTask.status})`}
-                                  onClick={() => {
-                                    if (!inline) handleClose();
-                                    onOpenPmChecksheet(primaryTask);
-                                  }}
-                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                                    primaryTask._isNewCycle ? 'border-dashed' : ''
-                                  } ${chipStyle.chip}`}
-                                >
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${chipStyle.dot}`}
-                                  />
-                                  <span>
-                                    {displayCode}
-                                    {taskDate ? ` • ${taskDate}` : ''}
-                                  </span>
-                                </button>
-                                {canDeleteTask && (
+                      return (
+                        <td
+                          key={freqCol}
+                          className="py-1.5 px-2.5 text-center whitespace-nowrap align-middle"
+                        >
+                          <div className="h-[64px] max-h-[64px] overflow-y-auto pr-1 [scrollbar-width:thin] flex flex-col justify-center items-center gap-1">
+                            {primaryTask ? (() => {
+                              const chipStyle = getChipStyleForStatus(primaryTask.status);
+                              const canDeleteTask =
+                                canSchedulePm &&
+                                Boolean(onDeletePmTask) &&
+                                !primaryTask._isNewCycle &&
+                                (primaryTask.status === 'Scheduled' ||
+                                  primaryTask.status === 'In Progress' ||
+                                  primaryTask.status === 'Draft');
+                              const taskDate =
+                                primaryTask.startDate || primaryTask.scheduledDate || '';
+                              const taskStop =
+                                primaryTask.stopDate || primaryTask.endDate || '';
+                              const nextCycle = getNextCycleDate(taskDate, freqCol);
+                              const displayCode =
+                                primaryTask.pmId || 'New Cycle';
+                              return (
+                                <div className="inline-flex items-center gap-1 shrink-0">
                                   <button
                                     type="button"
-                                    aria-label={`Delete schedule ${primaryTask.pmId}`}
-                                    title={`Delete ${primaryTask.pmId}`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onDeletePmTask(primaryTask);
+                                    title={`Open ${freqCol} Maintenance checksheet (${displayCode} • ${taskDate}${taskStop ? ` to ${taskStop}` : ''
+                                      }${nextCycle ? ` • Next Cycle: ${nextCycle}` : ''
+                                      }${freqTasks.length > 1
+                                        ? ` • ${freqTasks.length} scheduled cycles`
+                                        : ''
+                                      } • ${primaryTask.status})`}
+                                    onClick={() => {
+                                      if (!inline) handleClose();
+                                      onOpenPmChecksheet(primaryTask);
                                     }}
-                                    className="p-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white transition-colors cursor-pointer"
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${primaryTask._isNewCycle ? 'border-dashed' : ''
+                                      } ${chipStyle.chip}`}
                                   >
-                                    <Trash2 className="w-3 h-3" />
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${chipStyle.dot}`}
+                                    />
+                                    <span>
+                                      {displayCode}
+                                      {taskDate ? ` • ${taskDate}` : ''}
+                                    </span>
                                   </button>
-                                )}
-                              </div>
+                                  {canDeleteTask && (
+                                    <button
+                                      type="button"
+                                      aria-label={`Delete schedule ${primaryTask.pmId}`}
+                                      title={`Delete ${primaryTask.pmId}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onDeletePmTask(primaryTask);
+                                      }}
+                                      className="p-1 rounded-lg bg-[#feeceb] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
                               );
                             })() : (
                               <span className="text-[#cbd5e1] font-bold">-</span>

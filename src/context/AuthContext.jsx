@@ -4,7 +4,7 @@ import {
   clearToken,
   getMe,
   getToken,
-} from '../features/auth/authService';
+} from '../features/maintenance/auth/authService';
 
 const AuthContext = createContext(null);
 

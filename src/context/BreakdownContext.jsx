@@ -7,16 +7,16 @@ import {
   useMemo,
 } from 'react';
 import { useAuth } from './AuthContext';
-import { calculateDowntimeMinutes } from '../features/breakdowns/breakdownData';
+import { calculateDowntimeMinutes } from '../features/maintenance/breakdowns/breakdownData';
 import {
   breakdownService,
   extractBreakdownApiError,
-} from '../features/breakdowns/breakdownService';
+} from '../features/maintenance/breakdowns/breakdownService';
 import {
   rcaService,
   buildRcaApiPayload,
   extractRcaApiError,
-} from '../features/breakdowns/rcaService';
+} from '../features/maintenance/breakdowns/rcaService';
 
 const BreakdownContext = createContext(null);
 

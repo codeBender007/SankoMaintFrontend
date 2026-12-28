@@ -9,8 +9,8 @@ import { useAuth } from './AuthContext';
 import {
   inventoryService,
   extractSparePartApiError,
-} from '../features/inventory/inventoryService';
-import { getStockStatus } from '../features/inventory/inventoryData';
+} from '../features/maintenance/inventory/inventoryService';
+import { getStockStatus } from '../features/maintenance/inventory/inventoryData';
 
 const InventoryContext = createContext(null);
 

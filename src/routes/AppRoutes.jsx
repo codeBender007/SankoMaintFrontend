@@ -2,33 +2,31 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import ProtectedRoute from './ProtectedRoute';
 import DashboardLayout from '../components/layout/DashboardLayout';
+import ModuleHomePage from '../components/common/ModuleHomePage';
 import NotFound from '../components/common/NotFound';
 import { useAuth } from '../context/AuthContext';
+import MouldsRoutes from '../features/moulds/routes/MouldsRoutes';
 
-import Login from '../features/auth/Login';
-import Dashboard from '../features/dashboard/Dashboard';
-import MachineStatus from '../features/machines/MachineStatus';
-import MachineDetails from '../features/machines/MachineDetails';
-import DailyChecksheet from '../features/machines/DailyChecksheet';
-import PMChecksheet from '../features/machines/PMChecksheet';
-import BreakdownManagement from '../features/breakdowns/BreakdownManagement';
-import RCAManagement from '../features/breakdowns/RCAManagement';
-import RCAForm from '../features/breakdowns/RCAForm';
-import RCAReportView from '../features/breakdowns/RCAReportView';
-import ProductionMonitoring from '../features/production/ProductionMonitoring';
-import ProductionPlan from '../features/production/ProductionPlan';
-import PMCalendar from '../features/maintenance/PMCalendar';
-import MaintenanceHistory from '../features/maintenance/MaintenanceHistory';
-import SparePartsInventory from '../features/inventory/SparePartsInventory';
-import ToolManagement from '../features/tools/ToolManagement';
-import ToolDetails from '../features/tools/ToolDetails';
-import UserManagement from '../features/users/UserManagement';
-import RolesPermissions from '../features/roles/RolesPermissions';
-import MouldStatus from '../features/assets/moulds/MouldStatus';
-import MouldDetails from '../features/assets/moulds/MouldDetails';
-import MouldBreakdownPage from '../features/assets/moulds/MouldBreakdownPage';
-import MouldRCAPage from '../features/assets/moulds/MouldRCAPage';
-import MachineQRPage from '../features/machineQR/MachineQRPage';
+import Login from '../features/maintenance/auth/Login';
+import Dashboard from '../features/maintenance/dashboard/Dashboard';
+import MachineStatus from '../features/maintenance/machines/MachineStatus';
+import MachineDetails from '../features/maintenance/machines/MachineDetails';
+import DailyChecksheet from '../features/maintenance/machines/DailyChecksheet';
+import PMChecksheet from '../features/maintenance/machines/PMChecksheet';
+import BreakdownManagement from '../features/maintenance/breakdowns/BreakdownManagement';
+import RCAManagement from '../features/maintenance/breakdowns/RCAManagement';
+import RCAForm from '../features/maintenance/breakdowns/RCAForm';
+import RCAReportView from '../features/maintenance/breakdowns/RCAReportView';
+import ProductionMonitoring from '../features/maintenance/production/ProductionMonitoring';
+import ProductionPlan from '../features/maintenance/production/ProductionPlan';
+import PMCalendar from '../features/maintenance/pm/PMCalendar';
+import MaintenanceHistory from '../features/maintenance/pm/MaintenanceHistory';
+import SparePartsInventory from '../features/maintenance/inventory/SparePartsInventory';
+import ToolManagement from '../features/maintenance/tools/ToolManagement';
+import ToolDetails from '../features/maintenance/tools/ToolDetails';
+import UserManagement from '../features/maintenance/users/UserManagement';
+import RolesPermissions from '../features/maintenance/roles/RolesPermissions';
+import MachineQRPage from '../features/maintenance/machineQR/MachineQRPage';
 
 // Route-level permission guard driven by backend permissions in AuthContext
 const PermissionRoute = ({
@@ -106,54 +104,21 @@ const AppRoutes = () => (
     <Route path="/" element={<Login />} />
     <Route path="/login" element={<Login />} />
 
-    {/* Protected Dashboard Routes */}
+    {/* Protected Routes */}
     <Route element={<ProtectedRoute />}>
+      {/* Post-Login 2-Card Module Selector Hub (No Maintenance Sidebar) */}
+      <Route path="/modules" element={<ModuleHomePage />} />
+
+      {/* Moulds Module Routes (Separate from Maintenance Layout) */}
+      <Route path="/moulds/*" element={<MouldsRoutes />} />
+
+      {/* Existing Maintenance Module Routes (100% Untouched) */}
       <Route element={<DashboardLayout />}>
         <Route
           path="/dashboard"
           element={
             <PermissionRoute permission="dashboard.view">
               <Dashboard />
-            </PermissionRoute>
-          }
-        />
-        {/* Asset Management - Moulds Management */}
-        <Route
-          path="/assets/moulds"
-          element={
-            <PermissionRoute
-              anyPermissions={['machines.view_status', 'inventory.view_tools']}
-            >
-              <MouldStatus />
-            </PermissionRoute>
-          }
-        />
-        <Route
-          path="/assets/moulds/details"
-          element={
-            <PermissionRoute
-              anyPermissions={['machines.view_status', 'inventory.view_tools']}
-            >
-              <MouldDetails />
-            </PermissionRoute>
-          }
-        />
-        <Route
-          path="/assets/moulds/breakdowns"
-          element={
-            <PermissionRoute permission="breakdowns.view" excludedRoles={['Technician']}>
-              <MouldBreakdownPage />
-            </PermissionRoute>
-          }
-        />
-        <Route
-          path="/assets/moulds/rca"
-          element={
-            <PermissionRoute
-              anyPermissions={['breakdowns.submit_rca', 'breakdowns.close']}
-              excludedRoles={['Technician']}
-            >
-              <MouldRCAPage />
             </PermissionRoute>
           }
         />

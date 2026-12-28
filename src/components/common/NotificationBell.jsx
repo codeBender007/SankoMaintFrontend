@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useNotifications } from '../../context/NotificationContext';
 import { useInventory } from '../../context/InventoryContext';
-import { getReorderStatus } from '../../features/inventory/inventoryData';
+import { getReorderStatus } from '../../features/maintenance/inventory/inventoryData';
 
 const TYPE_META = {
   success: {

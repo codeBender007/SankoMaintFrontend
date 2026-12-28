@@ -1,15 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Menu, ChevronDown, LogOut } from 'lucide-react';
+import { Menu, ChevronDown, LayoutGrid, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../common/NotificationBell';
 
 const pageTitles = {
   '/dashboard': 'Dashboard',
-  '/assets/moulds': 'Moulds Status',
-  '/assets/moulds/details': 'Mould Details',
-  '/assets/moulds/breakdowns': 'Mould Breakdown Management',
-  '/assets/moulds/rca': 'Mould RCA Management',
   '/machines': 'Machine Status',
   '/machines/inspection-schedule': 'Maintenance Calendar',
   '/machines/checksheet': 'Machine Checksheet',
@@ -38,7 +34,11 @@ const pageTitles = {
 const Navbar = ({ onOpenMobileSidebar }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, activeRole, logout } = useAuth();
+  const isAdmin =
+    String(activeRole || user?.role || '')
+      .trim()
+      .toLowerCase() === 'admin';
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef(null);
@@ -82,8 +82,20 @@ const Navbar = ({ onOpenMobileSidebar }) => {
         </h1>
       </div>
 
-      {/* Right: Notification Bell + User Profile */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      {/* Right: Switch Module (Admin only) + Notification Bell + User Profile */}
+      <div className="flex items-center gap-2.5 sm:gap-3.5">
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => navigate('/modules')}
+            title="Switch between Maintenance and Moulds"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#d6deeb] bg-[#f8fafc] hover:bg-[#eef4ff] hover:text-[#0c1bd6] hover:border-[#c7d9ff] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Switch Module</span>
+          </button>
+        )}
+
         <NotificationBell />
 
         {/* User Profile Dropdown */}
