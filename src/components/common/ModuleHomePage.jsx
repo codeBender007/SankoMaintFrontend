@@ -129,7 +129,7 @@ const ModuleHomePage = () => {
                   <Icon className="w-7 h-7" strokeWidth={1.9} />
                 </div>
 
-                <h2 className="text-lg font-extrabold text-[#0f172a] tracking-tight mb-6">
+                <h2 className="text-lg font-bold text-[#0f172a] tracking-tight mb-6">
                   {card.title}
                 </h2>
 
