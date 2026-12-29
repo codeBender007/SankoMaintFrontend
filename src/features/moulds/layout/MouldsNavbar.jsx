@@ -8,9 +8,10 @@ const mouldsPageTitles = {
   '/moulds': 'Dashboard',
   '/moulds/dashboard': 'Dashboard',
   '/moulds/status': 'Mould Status',
-  '/moulds/details': 'Mould Details',
+  '/moulds/details': 'Mould History',
   '/moulds/breakdowns': 'Breakdown Management',
   '/moulds/breakdowns/rca': 'RCA Management',
+  '/moulds/rca': 'RCA Management',
   '/moulds/production': 'Production Monitoring',
   '/moulds/production/plan': 'Production Plan',
   '/moulds/pm/calendar': 'Schedule Maintenance',
@@ -34,7 +35,9 @@ const MouldsNavbar = ({ onOpenMobileSidebar }) => {
   const profileRef = useRef(null);
 
   const normalizedPath = location.pathname.replace(/\/+$/, '') || '/moulds';
-  const currentTitle = mouldsPageTitles[normalizedPath] || 'Moulds';
+  const currentTitle = normalizedPath.startsWith('/moulds/history/')
+    ? 'Mould History'
+    : mouldsPageTitles[normalizedPath] || 'Moulds';
 
   useEffect(() => {
     const handleClickOutside = (e) => {

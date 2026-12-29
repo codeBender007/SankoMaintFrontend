@@ -117,15 +117,15 @@ const RCAManagement = () => {
       const hasHandover = Boolean(handoverEnd);
       const calcMins = hasHandover
         ? calculateDowntimeMinutes(
-            b.startTime || b.breakdownStartTime,
-            handoverEnd,
-            null
-          )
+          b.startTime || b.breakdownStartTime,
+          handoverEnd,
+          null
+        )
         : calculateDowntimeMinutes(
-            b.startTime || b.breakdownStartTime,
-            null,
-            nowMs
-          );
+          b.startTime || b.breakdownStartTime,
+          null,
+          nowMs
+        );
       const downtimeMins = hasHandover
         ? calcMins ?? b.downtimeMinutes
         : calcMins;
@@ -390,7 +390,7 @@ const RCAManagement = () => {
                       key={row.rcaId}
                       className="hover:bg-[#f8fafc]/80 transition-colors"
                     >
-                      <td className="py-3.5 px-5 font-extrabold text-[#0f172a] whitespace-nowrap">
+                      <td className="py-3.5 px-5 font-bold text-[#0f172a] whitespace-nowrap">
                         {row.rcaId}
                       </td>
                       <td className="py-3.5 px-5 font-bold text-[#0f172a] whitespace-nowrap">

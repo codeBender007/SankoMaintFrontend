@@ -1,6 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import MouldsLayout from '../layout/MouldsLayout';
 import MouldsPlaceholderPage from '../dashboard/MouldsPlaceholderPage';
+import MouldBreakdownManagement from '../breakdowns/MouldBreakdownManagement';
+import MouldRCAManagement from '../breakdowns/MouldRCAManagement';
+import MouldSparePartsInventory from '../inventory/MouldSparePartsInventory';
+import MouldDetails from '../moulds/MouldDetails';
 import MouldStatus from '../moulds/MouldStatus';
 
 const MouldsRoutes = () => (
@@ -12,18 +16,11 @@ const MouldsRoutes = () => (
         element={<MouldsPlaceholderPage title="Dashboard" />}
       />
       <Route path="status" element={<MouldStatus />} />
-      <Route
-        path="details"
-        element={<MouldsPlaceholderPage title="Mould Details" />}
-      />
-      <Route
-        path="breakdowns"
-        element={<MouldsPlaceholderPage title="Breakdown Management" />}
-      />
-      <Route
-        path="breakdowns/rca"
-        element={<MouldsPlaceholderPage title="RCA Management" />}
-      />
+      <Route path="history/:mouldId" element={<MouldDetails />} />
+      <Route path="details" element={<MouldDetails />} />
+      <Route path="breakdowns" element={<MouldBreakdownManagement />} />
+      <Route path="breakdowns/rca" element={<MouldRCAManagement />} />
+      <Route path="rca" element={<MouldRCAManagement />} />
       <Route
         path="production/plan"
         element={<MouldsPlaceholderPage title="Production Plan" />}
@@ -42,7 +39,7 @@ const MouldsRoutes = () => (
       />
       <Route
         path="inventory/spare-parts"
-        element={<MouldsPlaceholderPage title="Spare Parts Inventory" />}
+        element={<MouldSparePartsInventory />}
       />
       <Route
         path="admin/users"

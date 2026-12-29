@@ -56,6 +56,7 @@ const mouldsMenus = [
         path: '/moulds/breakdowns/rca',
         activePaths: [
           '/moulds/breakdowns/rca',
+          '/moulds/rca',
           '/moulds/breakdowns/rca/form',
           '/moulds/breakdowns/rca/report',
         ],
@@ -218,6 +219,12 @@ const MouldsSidebar = ({
     .filter(Boolean);
 
   const isLeafActive = (item, pathname) => {
+    if (
+      item.path === '/moulds/status' &&
+      pathname.startsWith('/moulds/history/')
+    ) {
+      return true;
+    }
     if (Array.isArray(item.activePaths)) {
       return item.activePaths.includes(pathname);
     }
