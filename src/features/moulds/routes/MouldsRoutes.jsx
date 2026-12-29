@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import MouldsLayout from '../layout/MouldsLayout';
 import MouldsPlaceholderPage from '../dashboard/MouldsPlaceholderPage';
+import MouldStatus from '../moulds/MouldStatus';
 
 const MouldsRoutes = () => (
   <Routes>
@@ -10,10 +11,7 @@ const MouldsRoutes = () => (
         path="dashboard"
         element={<MouldsPlaceholderPage title="Dashboard" />}
       />
-      <Route
-        path="status"
-        element={<MouldsPlaceholderPage title="Mould Status" />}
-      />
+      <Route path="status" element={<MouldStatus />} />
       <Route
         path="details"
         element={<MouldsPlaceholderPage title="Mould Details" />}
