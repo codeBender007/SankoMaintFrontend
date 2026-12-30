@@ -32,6 +32,7 @@ import {
   extractMouldApiError,
   getMouldBreakdownById,
   listMouldBreakdowns,
+  listMouldRCAs,
   MOULD_MINOR_THRESHOLD_MINUTES,
   resolveMouldBreakdown,
   updateMouldBreakdown,
@@ -178,6 +179,7 @@ const MouldBreakdownManagement = () => {
 
   // Data state
   const [breakdowns, setBreakdowns] = useState([]);
+  const [rcaByBreakdownId, setRcaByBreakdownId] = useState({});
   const [moulds, setMoulds] = useState([]);
   const [mouldSpareParts, setMouldSpareParts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -215,28 +217,42 @@ const MouldBreakdownManagement = () => {
       setIsLoading(true);
       setLoadError('');
       try {
-        const result = await listMouldBreakdowns({
-          search: debouncedSearch,
-          status: statusFilter,
-          category: categoryFilter,
-          requiresRca: requiresRcaFilter,
-          page: 1,
-          pageSize: 200,
-          signal,
-        });
-        if (!signal?.aborted) {
-          setBreakdowns(result.items);
+        const [bdResult, rcaResult] = await Promise.allSettled([
+          listMouldBreakdowns({
+            search: debouncedSearch,
+            status: statusFilter,
+            category: categoryFilter,
+            requiresRca: requiresRcaFilter,
+            page: 1,
+            pageSize: 200,
+            signal,
+          }),
+          listMouldRCAs({ page: 1, pageSize: 500, signal }),
+        ]);
+        if (signal?.aborted) return;
+
+        if (bdResult.status === 'fulfilled') {
+          setBreakdowns(bdResult.value.items);
+        } else {
+          const err = bdResult.reason;
+          if (err?.isAborted || err?.name === 'AbortError') return;
+          setLoadError(
+            extractMouldApiError(
+              err,
+              'Unable to load mould breakdowns from the server.'
+            )
+          );
         }
-      } catch (err) {
-        if (err?.isAborted || err?.name === 'AbortError' || signal?.aborted) {
-          return;
+
+        if (rcaResult.status === 'fulfilled') {
+          const map = {};
+          for (const r of rcaResult.value.items || []) {
+            if (r?.mouldBreakdownId) {
+              map[r.mouldBreakdownId] = r;
+            }
+          }
+          setRcaByBreakdownId(map);
         }
-        setLoadError(
-          extractMouldApiError(
-            err,
-            'Unable to load mould breakdowns from the server.'
-          )
-        );
       } finally {
         if (!signal?.aborted) {
           setIsLoading(false);
@@ -287,34 +303,46 @@ const MouldBreakdownManagement = () => {
     let isMounted = true;
     (async () => {
       try {
-        const result = await listMouldBreakdowns({
-          search: debouncedSearch,
-          status: statusFilter,
-          category: categoryFilter,
-          requiresRca: requiresRcaFilter,
-          page: 1,
-          pageSize: 200,
-          signal: controller.signal,
-        });
-        if (isMounted && !controller.signal.aborted) {
-          setBreakdowns(result.items);
+        const [bdResult, rcaResult] = await Promise.allSettled([
+          listMouldBreakdowns({
+            search: debouncedSearch,
+            status: statusFilter,
+            category: categoryFilter,
+            requiresRca: requiresRcaFilter,
+            page: 1,
+            pageSize: 200,
+            signal: controller.signal,
+          }),
+          listMouldRCAs({
+            page: 1,
+            pageSize: 500,
+            signal: controller.signal,
+          }),
+        ]);
+        if (!isMounted || controller.signal.aborted) return;
+
+        if (bdResult.status === 'fulfilled') {
+          setBreakdowns(bdResult.value.items);
           setLoadError('');
-        }
-      } catch (err) {
-        if (
-          err?.isAborted ||
-          err?.name === 'AbortError' ||
-          controller.signal.aborted
-        ) {
-          return;
-        }
-        if (isMounted) {
+        } else {
+          const err = bdResult.reason;
+          if (err?.isAborted || err?.name === 'AbortError') return;
           setLoadError(
             extractMouldApiError(
               err,
               'Unable to load mould breakdowns from the server.'
             )
           );
+        }
+
+        if (rcaResult.status === 'fulfilled') {
+          const map = {};
+          for (const r of rcaResult.value.items || []) {
+            if (r?.mouldBreakdownId) {
+              map[r.mouldBreakdownId] = r;
+            }
+          }
+          setRcaByBreakdownId(map);
         }
       } finally {
         if (isMounted && !controller.signal.aborted) {
@@ -389,13 +417,28 @@ const MouldBreakdownManagement = () => {
   const handleOpenStageSlip = async (breakdown, mode) => {
     setSlipError('');
     setSlipMode(mode);
-    setSlipForm(breakdownToSlipForm(breakdown, user?.name || '', mode));
+    const linkedRca = rcaByBreakdownId[breakdown.mould_breakdown_id] || null;
+    const enriched = linkedRca
+      ? {
+          ...breakdown,
+          mould_rca_id: breakdown.mould_rca_id || linkedRca.mouldRcaId,
+          rcaStatus: breakdown.rcaStatus || linkedRca.status,
+        }
+      : breakdown;
+    setSlipForm(breakdownToSlipForm(enriched, user?.name || '', mode));
     setIsSlipOpen(true);
 
     try {
       const fresh = await getMouldBreakdownById(breakdown.mould_breakdown_id);
       if (fresh) {
-        setSlipForm(breakdownToSlipForm(fresh, user?.name || '', mode));
+        const freshEnriched = linkedRca
+          ? {
+              ...fresh,
+              mould_rca_id: fresh.mould_rca_id || linkedRca.mouldRcaId,
+              rcaStatus: fresh.rcaStatus || linkedRca.status,
+            }
+          : fresh;
+        setSlipForm(breakdownToSlipForm(freshEnriched, user?.name || '', mode));
       }
     } catch {
       // Keep row values as fallback
@@ -839,6 +882,12 @@ const MouldBreakdownManagement = () => {
                 </tr>
               ) : (
                 paginatedBreakdowns.map((b) => {
+                  const linkedRca =
+                    rcaByBreakdownId[b.mould_breakdown_id] || null;
+                  const effectiveRcaId =
+                    b.mould_rca_id || linkedRca?.mouldRcaId || null;
+                  const effectiveRcaStatus =
+                    b.rcaStatus || linkedRca?.status || null;
                   const isMajor =
                     Boolean(b.requires_rca) ||
                     b.category === 'Major' ||
@@ -847,9 +896,10 @@ const MouldBreakdownManagement = () => {
                   const isAwaitingEngineer =
                     b.status === 'Pending Engineer Update';
                   const isRcaClosed =
-                    String(b.rcaStatus || '')
+                    String(effectiveRcaStatus || '')
                       .trim()
-                      .toUpperCase() === 'CLOSED';
+                      .toUpperCase() === 'CLOSED' ||
+                    (isMajor && b.status === 'Pending Prod Eng Sign-off');
                   const isAwaitingSignoffStatus =
                     b.status === 'Pending Prod Eng Sign-off' ||
                     b.status === 'Pending Admin Approval';
@@ -1009,7 +1059,7 @@ const MouldBreakdownManagement = () => {
                             >
                               <FileText className="w-3.5 h-3.5" />
                               <span>
-                                {b.mould_rca_id ? 'Open RCA' : 'Fill RCA'}
+                                {effectiveRcaId ? 'Open RCA' : 'Fill RCA'}
                               </span>
                             </button>
                           )}

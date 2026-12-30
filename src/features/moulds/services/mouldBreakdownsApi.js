@@ -13,6 +13,25 @@ export const MOULD_MINOR_THRESHOLD_MINUTES = 45;
 export { extractMouldApiError };
 
 /**
+ * Formats a compact, human-readable Mould breakdown code (e.g. MBD-001),
+ * shortening legacy MBD-YYYYMMDD-XXXXX codes via the numeric ID when present.
+ */
+export const formatShortBreakdownCode = (rawCode, id) => {
+  const clean = String(rawCode || '').trim();
+  if (clean && /^MBD?-\d{1,6}$/i.test(clean)) {
+    return clean.toUpperCase();
+  }
+  if (id !== undefined && id !== null && String(id).trim() !== '') {
+    const num = Number(id);
+    if (Number.isFinite(num) && num > 0) {
+      return `MBD-${String(num).padStart(3, '0')}`;
+    }
+    return `MBD-${id}`;
+  }
+  return clean;
+};
+
+/**
  * Formats an unambiguous display label for a mould using part_no + mould_name.
  */
 export const formatMouldDisplayLabel = (partNo, mouldName, mouldId) => {
@@ -41,8 +60,8 @@ export const normalizeMouldBreakdown = (raw) => {
         ? Number(raw.downtimeMinutes)
         : null;
 
-  const breakdownCode =
-    raw.breakdown_code ?? raw.breakdownCode ?? (id ? `MBD-${id}` : '');
+  const rawBreakdownCode = raw.breakdown_code ?? raw.breakdownCode ?? '';
+  const breakdownCode = formatShortBreakdownCode(rawBreakdownCode, id);
   const category =
     raw.category ??
     (downtimeMinutes !== null &&
@@ -169,8 +188,10 @@ export const normalizeMouldRCA = (raw) => {
     mouldRcaId: id,
     rcaCode: raw.rca_code ?? raw.rcaCode ?? (id ? `MRCA-${id}` : ''),
     mouldBreakdownId: breakdownId,
-    breakdownCode:
+    breakdownCode: formatShortBreakdownCode(
       raw.breakdown_code ?? raw.breakdownCode ?? raw.breakdown?.breakdown_code ?? '',
+      breakdownId
+    ),
     mouldId,
     partNo,
     mouldName,
@@ -434,6 +455,27 @@ export const updateMouldRCA = async (identifier, payload) => {
   };
 };
 
+export const patchMouldRCA = async (identifier, payload) => {
+  const response = await apiClient.patch(
+    `${RCA_BASE}/${encodeURIComponent(identifier)}`,
+    payload
+  );
+  return {
+    rca: normalizeMouldRCA(response?.data ?? response),
+    message: response?.message || 'Mould RCA updated successfully.',
+  };
+};
+
+export const deleteMouldRCA = async (identifier) => {
+  const response = await apiClient.delete(
+    `${RCA_BASE}/${encodeURIComponent(identifier)}`
+  );
+  return {
+    success: Boolean(response?.success ?? true),
+    message: response?.message || 'Mould RCA deleted successfully.',
+  };
+};
+
 export const submitMouldRCA = async (identifier, payload = {}) => {
   const response = await apiClient.post(
     `${RCA_BASE}/${encodeURIComponent(identifier)}/submit`,
@@ -464,6 +506,19 @@ export const rejectMouldRCA = async (identifier, payload) => {
   return {
     rca: normalizeMouldRCA(response?.data ?? response),
     message: response?.message || 'Mould RCA rejected.',
+  };
+};
+
+export const approveMouldRCA = async (identifier, payload = {}) => {
+  const response = await apiClient.post(
+    `${RCA_BASE}/${encodeURIComponent(identifier)}/approve`,
+    payload
+  );
+  return {
+    rca: normalizeMouldRCA(response?.data ?? response),
+    message:
+      response?.message ||
+      'Mould RCA approved & closed. Production Engineer sign-off unlocked.',
   };
 };
 

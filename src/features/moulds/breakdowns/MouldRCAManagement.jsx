@@ -7,13 +7,13 @@ import {
   FileText,
   Loader2,
   Lock,
-  Plus,
   Printer,
   RefreshCw,
   RotateCcw,
   Save,
   Send,
   ShieldCheck,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import Modal from '../../../components/common/Modal';
@@ -23,13 +23,13 @@ import { useAuth } from '../../../context/AuthContext';
 import { usePagination } from '../../../hooks/usePagination';
 import { listMoulds } from '../services/mouldsApi';
 import {
-  closeMouldRCA,
+  approveMouldRCA,
   createMouldRCA,
+  deleteMouldRCA,
   extractMouldApiError,
   getMouldBreakdownById,
   getMouldRCAByBreakdown,
   getMouldRCAById,
-  listMouldBreakdowns,
   listMouldRCAs,
   MOULD_MINOR_THRESHOLD_MINUTES,
   rejectMouldRCA,
@@ -46,6 +46,7 @@ import {
 } from './mouldProblemAnalysisSheetData';
 
 const RCA_STATUSES = ['DRAFT', 'PENDING_REVIEW', 'OPEN', 'REJECTED', 'CLOSED'];
+const ADMIN_RCA_STATUSES = ['PENDING_REVIEW', 'OPEN', 'REJECTED', 'CLOSED'];
 
 const getRcaStatusStyle = (status) => {
   switch (status) {
@@ -87,7 +88,6 @@ const MouldRCAManagement = () => {
 
   // Queue state
   const [rcas, setRcas] = useState([]);
-  const [pendingRcaBreakdowns, setPendingRcaBreakdowns] = useState([]);
   const [moulds, setMoulds] = useState([]);
   const [isLoading, setIsLoading] = useState(!isDeepLinkMode);
   const [loadError, setLoadError] = useState('');
@@ -114,6 +114,11 @@ const MouldRCAManagement = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
 
+  // Admin Soft-Delete RCA Modal state
+  const [deletingRca, setDeletingRca] = useState(null);
+  const [isDeletingRca, setIsDeletingRca] = useState(false);
+  const [deleteRcaError, setDeleteRcaError] = useState('');
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery.trim());
@@ -126,49 +131,27 @@ const MouldRCAManagement = () => {
       setIsLoading(true);
       setLoadError('');
       try {
-        const [rcaRes, bdRes] = await Promise.allSettled([
-          listMouldRCAs({
-            search: debouncedSearch,
-            status: statusFilter,
-            mouldId: mouldFilter,
-            page: 1,
-            pageSize: 200,
-            signal,
-          }),
-          listMouldBreakdowns({
-            requiresRca: true,
-            page: 1,
-            pageSize: 200,
-            signal,
-          }),
-        ]);
-        if (signal?.aborted) return;
-
-        const rcaItems =
-          rcaRes.status === 'fulfilled' ? rcaRes.value.items : [];
-        const bdItems = bdRes.status === 'fulfilled' ? bdRes.value.items : [];
-
-        setRcas(rcaItems);
-        const rcaBreakdownIds = new Set(
-          rcaItems.map((r) => r.mouldBreakdownId)
-        );
-        setPendingRcaBreakdowns(
-          bdItems.filter(
-            (b) =>
-              b.status !== 'Closed' &&
-              !b.rcaId &&
-              !rcaBreakdownIds.has(b.mouldBreakdownId)
+        const rcaRes = await listMouldRCAs({
+          search: debouncedSearch,
+          status: statusFilter,
+          mouldId: mouldFilter,
+          page: 1,
+          pageSize: 200,
+          signal,
+        });
+        if (!signal?.aborted) {
+          setRcas(rcaRes.items);
+        }
+      } catch (err) {
+        if (err?.isAborted || err?.name === 'AbortError' || signal?.aborted) {
+          return;
+        }
+        setLoadError(
+          extractMouldApiError(
+            err,
+            'Unable to load Mould RCAs from the server.'
           )
         );
-
-        if (rcaRes.status === 'rejected' && bdRes.status === 'rejected') {
-          setLoadError(
-            extractMouldApiError(
-              rcaRes.reason,
-              'Unable to load Mould RCAs from the server.'
-            )
-          );
-        }
       } finally {
         if (!signal?.aborted) {
           setIsLoading(false);
@@ -209,50 +192,32 @@ const MouldRCAManagement = () => {
     let isMounted = true;
     (async () => {
       try {
-        const [rcaRes, bdRes] = await Promise.allSettled([
-          listMouldRCAs({
-            search: debouncedSearch,
-            status: statusFilter,
-            mouldId: mouldFilter,
-            page: 1,
-            pageSize: 200,
-            signal: controller.signal,
-          }),
-          listMouldBreakdowns({
-            requiresRca: true,
-            page: 1,
-            pageSize: 200,
-            signal: controller.signal,
-          }),
-        ]);
+        const rcaRes = await listMouldRCAs({
+          search: debouncedSearch,
+          status: statusFilter,
+          mouldId: mouldFilter,
+          page: 1,
+          pageSize: 200,
+          signal: controller.signal,
+        });
         if (!isMounted || controller.signal.aborted) return;
-
-        const rcaItems =
-          rcaRes.status === 'fulfilled' ? rcaRes.value.items : [];
-        const bdItems = bdRes.status === 'fulfilled' ? bdRes.value.items : [];
-
-        setRcas(rcaItems);
-        const rcaBreakdownIds = new Set(
-          rcaItems.map((r) => r.mouldBreakdownId)
-        );
-        setPendingRcaBreakdowns(
-          bdItems.filter(
-            (b) =>
-              b.status !== 'Closed' &&
-              !b.rcaId &&
-              !rcaBreakdownIds.has(b.mouldBreakdownId)
-          )
-        );
-
-        if (rcaRes.status === 'rejected' && bdRes.status === 'rejected') {
+        setRcas(rcaRes.items);
+        setLoadError('');
+      } catch (err) {
+        if (
+          err?.isAborted ||
+          err?.name === 'AbortError' ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+        if (isMounted) {
           setLoadError(
             extractMouldApiError(
-              rcaRes.reason,
+              err,
               'Unable to load Mould RCAs from the server.'
             )
           );
-        } else {
-          setLoadError('');
         }
       } finally {
         if (isMounted && !controller.signal.aborted) {
@@ -410,10 +375,6 @@ const MouldRCAManagement = () => {
     } finally {
       setIsLoadingSheet(false);
     }
-  };
-
-  const handleCreateForBreakdown = (bd) => {
-    openSheetState(null, bd);
   };
 
   const handleBackToQueue = () => {
@@ -689,7 +650,7 @@ const MouldRCAManagement = () => {
     setIsSaving(true);
     setSheetError('');
     try {
-      const res = await closeMouldRCA(activeMeta.rcaId, {
+      const res = await approveMouldRCA(activeMeta.rcaId, {
         approved_by_name: user?.fullName || user?.name || null,
         admin_remarks: activeMeta.adminRemarks || null,
       });
@@ -710,9 +671,30 @@ const MouldRCAManagement = () => {
           'Mould RCA approved & closed. Production Engineer sign-off is now unlocked on the Breakdown Sheet.',
       });
     } catch (err) {
-      setSheetError(extractMouldApiError(err, 'Failed to close Mould RCA.'));
+      setSheetError(extractMouldApiError(err, 'Failed to approve & close Mould RCA.'));
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteRca = async () => {
+    if (!isAdmin || !deletingRca || isDeletingRca) return;
+    setIsDeletingRca(true);
+    setDeleteRcaError('');
+    try {
+      const res = await deleteMouldRCA(deletingRca.mouldRcaId);
+      setDeletingRca(null);
+      setFeedbackBanner({
+        type: 'success',
+        message: res.message || `Mould RCA ${deletingRca.rcaCode} deleted.`,
+      });
+      await fetchQueue();
+    } catch (err) {
+      setDeleteRcaError(
+        extractMouldApiError(err, 'Failed to delete Mould RCA.')
+      );
+    } finally {
+      setIsDeletingRca(false);
     }
   };
 
@@ -1068,61 +1050,25 @@ const MouldRCAManagement = () => {
         </div>
       )}
 
-      {/* Pending RCA Breakdowns awaiting RCA creation */}
-      {pendingRcaBreakdowns.length > 0 && canEditRca && (
-        <section className="bg-white rounded-2xl border border-[#fecaca] p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-3">
-          <div>
-            <h4 className="text-sm font-extrabold text-[#b91c1c]">
-              Major Breakdowns Awaiting RCA ({pendingRcaBreakdowns.length})
-            </h4>
-            <p className="text-xs text-[#64748b]">
-              These breakdowns exceeded {MOULD_MINOR_THRESHOLD_MINUTES} minutes
-              downtime and require a STD/QA/F13 Problem Analysis Sheet.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {pendingRcaBreakdowns.map((bd) => (
-              <div
-                key={bd.mouldBreakdownId}
-                className="rounded-xl border border-[#f1f5f9] bg-[#f8fafc] p-3.5 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#0f172a] truncate">
-                    {bd.breakdownCode} • {bd.mouldLabel}
-                  </p>
-                  <p className="text-[11px] text-[#475569] truncate mt-0.5">
-                    {bd.problemDescription}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCreateForBreakdown(bd)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-[11px] font-bold shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Fill RCA</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Main RCA Queue Table */}
+      {/* Main RCA Queue Table (Exact Maintenance RCAManagement Parity) */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden">
         <div className="p-6 border-b border-[#f1f5f9] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-lg font-extrabold text-[#0f172a]">
-                Mould RCA Management (STD/QA/F13)
+                {isAdminView ? 'RCA Reports' : 'RCA Action Plans'}
               </h3>
               <p className="text-xs font-medium text-[#64748b] mt-0.5">
-                Track, edit, review, and close Problem Analysis Sheets for major
-                (&gt; {MOULD_MINOR_THRESHOLD_MINUTES} min) mould breakdowns
+                {isAdminView
+                  ? 'Root Cause Analysis reports submitted for mould breakdowns.'
+                  : `Root Cause Analysis reports for major (> ${MOULD_MINOR_THRESHOLD_MINUTES} min) mould breakdowns.`}
               </p>
             </div>
 
             <div className="ml-auto flex flex-wrap items-center gap-2.5 shrink-0">
+              <span className="px-3.5 py-1.5 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
+                Total Records: {visibleRcas.length}
+              </span>
               {hasActiveFilters && (
                 <button
                   type="button"
@@ -1156,7 +1102,7 @@ const MouldRCAManagement = () => {
             <SearchInput
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder="Search RCA code, breakdown code, Part No, Mould Name..."
+              placeholder="Search RCA ID, Breakdown ID, Part No, Mould Name..."
               className="w-full lg:w-80"
             />
 
@@ -1166,8 +1112,8 @@ const MouldRCAManagement = () => {
               aria-label="Filter RCA by Status"
               className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a]"
             >
-              <option value="">All Statuses</option>
-              {RCA_STATUSES.map((st) => (
+              <option value="">All Status</option>
+              {(isAdminView ? ADMIN_RCA_STATUSES : RCA_STATUSES).map((st) => (
                 <option key={st} value={st}>
                   {st}
                 </option>
@@ -1255,7 +1201,9 @@ const MouldRCAManagement = () => {
                   >
                     {hasActiveFilters
                       ? 'No Mould RCAs match the current filters.'
-                      : 'No Mould RCAs created yet.'}
+                      : isAdminView
+                        ? 'Pending Engineer RCA submission — no submitted RCA reports yet.'
+                        : 'No Mould RCAs created yet. Start an RCA from Breakdown Management via Fill RCA.'}
                   </td>
                 </tr>
               ) : isAdminView ? (
@@ -1294,7 +1242,7 @@ const MouldRCAManagement = () => {
                         {r.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                    <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
                       <button
                         type="button"
                         onClick={() => handleOpenExistingRca(r)}
@@ -1307,6 +1255,20 @@ const MouldRCAManagement = () => {
                             : 'View Report'}
                         </span>
                       </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteRcaError('');
+                            setDeletingRca(r);
+                          }}
+                          title={`Delete ${r.rcaCode}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#fecaca] bg-[#fff5f5] hover:bg-[#dc2626] text-[#b91c1c] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -1388,6 +1350,55 @@ const MouldRCAManagement = () => {
           onPageChange={setCurrentPage}
         />
       </section>
+
+      {/* Admin Soft-Delete Mould RCA Confirmation Modal */}
+      <Modal
+        isOpen={isAdmin && Boolean(deletingRca)}
+        onClose={() => !isDeletingRca && setDeletingRca(null)}
+        title="Delete Mould RCA Report"
+        subtitle={deletingRca ? `RCA ID: ${deletingRca.rcaCode}` : ''}
+        maxWidth="max-w-md"
+      >
+        <div className="p-6 space-y-4 text-xs">
+          {deleteRcaError && (
+            <div className="p-3 rounded-xl bg-[#feeceb] border border-red-200 text-[#b91c1c] font-bold">
+              {deleteRcaError}
+            </div>
+          )}
+          <p className="text-[#334155] font-medium leading-relaxed">
+            Are you sure you want to soft-delete Mould RCA report{' '}
+            <strong className="text-[#0f172a]">{deletingRca?.rcaCode}</strong>{' '}
+            (Breakdown{' '}
+            <strong className="text-[#0c1bd6]">
+              {deletingRca?.breakdownCode || `#${deletingRca?.mouldBreakdownId}`}
+            </strong>
+            )?
+          </p>
+          <div className="flex justify-end gap-2.5 pt-2 border-t border-[#f1f5f9]">
+            <button
+              type="button"
+              disabled={isDeletingRca}
+              onClick={() => setDeletingRca(null)}
+              className="px-4 py-2 rounded-xl border border-[#d6deeb] font-bold text-[#475569] hover:bg-[#f8fafc] cursor-pointer disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isDeletingRca}
+              onClick={handleConfirmDeleteRca}
+              className="px-4 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {isDeletingRca ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="w-3.5 h-3.5" />
+              )}
+              <span>{isDeletingRca ? 'Deleting...' : 'Delete RCA'}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
