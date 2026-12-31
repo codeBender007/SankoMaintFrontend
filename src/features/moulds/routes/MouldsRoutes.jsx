@@ -4,6 +4,10 @@ import MouldsPlaceholderPage from '../dashboard/MouldsPlaceholderPage';
 import MouldBreakdownManagement from '../breakdowns/MouldBreakdownManagement';
 import MouldRCAManagement from '../breakdowns/MouldRCAManagement';
 import MouldSparePartsInventory from '../inventory/MouldSparePartsInventory';
+import MouldPMCalendar from '../maintenance/MouldPMCalendar';
+import MouldDailyChecksheet from '../maintenance/MouldDailyChecksheet';
+import MouldPMChecksheet from '../maintenance/MouldPMChecksheet';
+import MouldPMHistory from '../maintenance/MouldPMHistory';
 import MouldDetails from '../moulds/MouldDetails';
 import MouldStatus from '../moulds/MouldStatus';
 
@@ -29,14 +33,10 @@ const MouldsRoutes = () => (
         path="production"
         element={<MouldsPlaceholderPage title="Production Monitoring" />}
       />
-      <Route
-        path="pm/calendar"
-        element={<MouldsPlaceholderPage title="Schedule Maintenance" />}
-      />
-      <Route
-        path="maintenance/history"
-        element={<MouldsPlaceholderPage title="Maintenance History" />}
-      />
+      <Route path="pm/calendar" element={<MouldPMCalendar />} />
+      <Route path="pm/daily-checksheet" element={<MouldDailyChecksheet />} />
+      <Route path="pm/checksheet" element={<MouldPMChecksheet />} />
+      <Route path="maintenance/history" element={<MouldPMHistory />} />
       <Route
         path="inventory/spare-parts"
         element={<MouldSparePartsInventory />}

@@ -58,9 +58,8 @@ const DatePickerCell = ({ value, onChange, disabled }) => {
   return (
     <div
       onClick={openPicker}
-      className={`relative flex items-center justify-center w-full h-full min-h-[28px] px-1 ${
-        disabled ? 'cursor-default' : 'cursor-pointer'
-      }`}
+      className={`relative flex items-center justify-center w-full h-full min-h-[28px] px-1 ${disabled ? 'cursor-default' : 'cursor-pointer'
+        }`}
     >
       {normalized ? (
         <span className="text-[10.5px] font-medium text-black whitespace-nowrap pr-4">
@@ -69,9 +68,8 @@ const DatePickerCell = ({ value, onChange, disabled }) => {
       ) : null}
       {!disabled && (
         <Calendar
-          className={`w-3.5 h-3.5 text-[#475569] shrink-0 ${
-            normalized ? 'absolute right-1' : ''
-          }`}
+          className={`w-3.5 h-3.5 text-[#475569] shrink-0 ${normalized ? 'absolute right-1' : ''
+            }`}
         />
       )}
       <input
@@ -406,11 +404,10 @@ const MouldProblemAnalysisSheet = ({
                 )}
               </td>
               <td
-                className={`border px-1.5 py-1 align-middle ${
-                  validationErrors?.teamMembers
-                    ? 'border-2 border-[#dc2626] bg-[#fef2f2]'
-                    : 'border-[#d1d5db]'
-                }`}
+                className={`border px-1.5 py-1 align-middle ${validationErrors?.teamMembers
+                  ? 'border-2 border-[#dc2626] bg-[#fef2f2]'
+                  : 'border-[#d1d5db]'
+                  }`}
               >
                 <textarea
                   rows={2}
@@ -439,9 +436,8 @@ const MouldProblemAnalysisSheet = ({
         {/* ==================== PROBLEM SKETCH / PHOTO + IMMEDIATE ACTION ==================== */}
         <div className="grid grid-cols-12 gap-3 mt-1">
           <div
-            className={`col-span-7 border-2 flex flex-col ${
-              validationErrors?.photo ? 'border-[#dc2626]' : 'border-black'
-            }`}
+            className={`col-span-7 border-2 flex flex-col ${validationErrors?.photo ? 'border-[#dc2626]' : 'border-black'
+              }`}
           >
             <div className="text-center text-[13px] font-bold py-1 border-b border-[#e5e7eb]">
               PROBLEM SKETCH / PHOTO
@@ -562,11 +558,10 @@ const MouldProblemAnalysisSheet = ({
                 </div>
               ) : (
                 <div
-                  className={`h-40 border border-dashed rounded flex flex-col items-center justify-center gap-1.5 ${
-                    validationErrors?.photo
-                      ? 'border-[#dc2626] bg-[#fef2f2]'
-                      : 'border-[#cbd5e1] bg-[#f8fafc]'
-                  }`}
+                  className={`h-40 border border-dashed rounded flex flex-col items-center justify-center gap-1.5 ${validationErrors?.photo
+                    ? 'border-[#dc2626] bg-[#fef2f2]'
+                    : 'border-[#cbd5e1] bg-[#f8fafc]'
+                    }`}
                 >
                   <button
                     type="button"
@@ -1001,9 +996,8 @@ const MouldProblemAnalysisSheet = ({
                         sheet.overallStatus === 'OPEN' ? '' : 'OPEN',
                     })
                   }
-                  className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${
-                    !isReadOnly ? 'cursor-pointer' : ''
-                  } ${sheet.overallStatus === 'OPEN' ? 'bg-[#ecfdf5]/60' : ''}`}
+                  className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${!isReadOnly ? 'cursor-pointer' : ''
+                    } ${sheet.overallStatus === 'OPEN' ? 'bg-[#ecfdf5]/60' : ''}`}
                 >
                   OPEN -
                 </td>
@@ -1017,11 +1011,9 @@ const MouldProblemAnalysisSheet = ({
                         sheet.overallStatus === 'CLOSED' ? '' : 'CLOSED',
                     })
                   }
-                  className={`p-1.5 text-[10px] font-bold align-middle ${
-                    !isReadOnly ? 'cursor-pointer' : ''
-                  } ${
-                    sheet.overallStatus === 'CLOSED' ? 'bg-[#dcfce7]/60' : ''
-                  }`}
+                  className={`p-1.5 text-[10px] font-bold align-middle ${!isReadOnly ? 'cursor-pointer' : ''
+                    } ${sheet.overallStatus === 'CLOSED' ? 'bg-[#dcfce7]/60' : ''
+                    }`}
                 >
                   CLOSED -
                 </td>

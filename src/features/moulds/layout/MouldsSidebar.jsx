@@ -95,6 +95,8 @@ const mouldsMenus = [
         path: '/moulds/pm/calendar',
         activePaths: [
           '/moulds/pm/calendar',
+          '/moulds/pm/daily-checksheet',
+          '/moulds/pm/checksheet',
           '/moulds/machines/checksheet',
           '/moulds/machines/pm-checksheet',
           '/moulds/pm/checklist',

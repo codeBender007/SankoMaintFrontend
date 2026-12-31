@@ -15,6 +15,8 @@ const mouldsPageTitles = {
   '/moulds/production': 'Production Monitoring',
   '/moulds/production/plan': 'Production Plan',
   '/moulds/pm/calendar': 'Schedule Maintenance',
+  '/moulds/pm/daily-checksheet': 'Daily Mould Checksheet',
+  '/moulds/pm/checksheet': 'Mould PM Checksheet',
   '/moulds/maintenance/history': 'Maintenance History',
   '/moulds/inventory/spare-parts': 'Spare Parts Inventory',
   '/moulds/admin/users': 'User Management',
