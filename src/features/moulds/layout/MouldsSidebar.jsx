@@ -354,7 +354,7 @@ const MouldsSidebar = ({
             <button
               type="button"
               onClick={() => setIsCollapsed(true)}
-              className="hidden lg:flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] hover:text-[#0c1bd6] hover:border-[#cbd5e1] shadow-2xs transition-all cursor-pointer shrink-0"
+              className="hidden lg:flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] hover:text-[#059669] hover:border-[#cbd5e1] shadow-2xs transition-all cursor-pointer shrink-0"
               aria-label="Collapse sidebar"
               title="Collapse Sidebar"
             >
@@ -399,7 +399,7 @@ const MouldsSidebar = ({
                           isCollapsed ? 'justify-center' : ''
                         } ${
                           isActive
-                            ? 'bg-[#0c1bd6] text-white font-semibold shadow-[0_6px_16px_rgba(12,27,214,0.25)]'
+                            ? 'bg-[#059669] text-white font-semibold shadow-[0_6px_16px_rgba(5,150,105,0.25)]'
                             : 'text-[#334155] font-medium hover:bg-[#f4f7fb] hover:text-[#0f172a]'
                         }`
                       }
@@ -433,9 +433,9 @@ const MouldsSidebar = ({
                       isCollapsed ? 'justify-center' : ''
                     } ${
                       isParentActive
-                        ? 'bg-[#0c1bd6] text-white font-semibold shadow-[0_6px_16px_rgba(12,27,214,0.25)]'
+                        ? 'bg-[#059669] text-white font-semibold shadow-[0_6px_16px_rgba(5,150,105,0.25)]'
                         : isExpanded
-                          ? 'bg-[#eef4ff] text-[#0c1bd6] font-semibold'
+                          ? 'bg-[#ecfdf5] text-[#059669] font-semibold'
                           : 'text-[#334155] font-medium hover:bg-[#f4f7fb] hover:text-[#0f172a]'
                     }`}
                   >
@@ -445,7 +445,7 @@ const MouldsSidebar = ({
                           isParentActive
                             ? 'text-white'
                             : isExpanded
-                              ? 'text-[#0c1bd6]'
+                              ? 'text-[#059669]'
                               : 'text-[#475569] group-hover:text-[#0f172a]'
                         }`}
                       />
@@ -459,7 +459,7 @@ const MouldsSidebar = ({
                         {isExpanded ? (
                           <ChevronDown
                             className={`w-4 h-4 transition-transform duration-200 ${
-                              isParentActive ? 'text-white' : 'text-[#0c1bd6]'
+                              isParentActive ? 'text-white' : 'text-[#059669]'
                             }`}
                           />
                         ) : (
@@ -500,7 +500,7 @@ const MouldsSidebar = ({
                                     }
                                     className={`w-full group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] transition-all cursor-pointer ${
                                       isSectionActive
-                                        ? 'bg-[#eef4ff] text-[#0c1bd6] font-bold'
+                                        ? 'bg-[#ecfdf5] text-[#059669] font-bold'
                                         : isSectionExpanded
                                           ? 'bg-[#f8fafc] text-[#0f172a] font-semibold'
                                           : 'text-[#475569] font-semibold hover:bg-[#f8fafc] hover:text-[#0f172a]'
@@ -510,7 +510,7 @@ const MouldsSidebar = ({
                                       <SubIcon
                                         className={`w-4 h-4 shrink-0 ${
                                           isSectionActive
-                                            ? 'text-[#0c1bd6]'
+                                            ? 'text-[#059669]'
                                             : 'text-[#64748b] group-hover:text-[#0f172a]'
                                         }`}
                                       />
@@ -519,7 +519,7 @@ const MouldsSidebar = ({
                                       </span>
                                     </span>
                                     {isSectionExpanded ? (
-                                      <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#0c1bd6]" />
+                                      <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#059669]" />
                                     ) : (
                                       <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#94a3b8]" />
                                     )}
@@ -550,14 +550,14 @@ const MouldsSidebar = ({
                                                 }
                                                 className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all ${
                                                   leafActive
-                                                    ? 'bg-[#0c1bd6]/10 text-[#0c1bd6] font-bold'
+                                                    ? 'bg-[#059669]/10 text-[#059669] font-bold'
                                                     : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
                                                 }`}
                                               >
                                                 <LeafIcon
                                                   className={`w-3.5 h-3.5 shrink-0 ${
                                                     leafActive
-                                                      ? 'text-[#0c1bd6]'
+                                                      ? 'text-[#059669]'
                                                       : 'text-[#94a3b8] group-hover:text-[#475569]'
                                                   }`}
                                                 />
@@ -587,14 +587,14 @@ const MouldsSidebar = ({
                                   onClick={() => setIsMobileOpen(false)}
                                   className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition-all ${
                                     subActive
-                                      ? 'bg-[#eef4ff] text-[#0c1bd6] font-bold'
+                                      ? 'bg-[#ecfdf5] text-[#059669] font-bold'
                                       : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
                                   }`}
                                 >
                                   <SubIcon
                                     className={`w-4 h-4 shrink-0 transition-colors ${
                                       subActive
-                                        ? 'text-[#0c1bd6]'
+                                        ? 'text-[#059669]'
                                         : 'text-[#94a3b8] group-hover:text-[#475569]'
                                     }`}
                                   />

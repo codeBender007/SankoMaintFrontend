@@ -55,7 +55,7 @@ const getRcaStatusStyle = (status) => {
     case 'PENDING_REVIEW':
       return 'bg-[#fff7ed] border-[#fed7aa] text-[#c2410c]';
     case 'OPEN':
-      return 'bg-[#eef4ff] border-[#c7d7fe] text-[#0c1bd6]';
+      return 'bg-[#ecfdf5] border-[#a7f3d0] text-[#059669]';
     case 'REJECTED':
       return 'bg-[#fef2f2] border-[#fecaca] text-[#b91c1c]';
     case 'CLOSED':
@@ -727,7 +727,7 @@ const MouldRCAManagement = () => {
   if (isLoadingSheet && !sheet) {
     return (
       <div className="bg-white rounded-2xl border border-[#edf1f7] p-10 text-center space-y-3 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0c1bd6] mx-auto" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#059669] mx-auto" />
         <p className="text-sm font-semibold text-[#64748b]">
           Loading Problem Analysis Sheet (STD/QA/F13)...
         </p>
@@ -777,7 +777,7 @@ const MouldRCAManagement = () => {
             <button
               type="button"
               onClick={handleBackToQueue}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>RCA Queue</span>
@@ -785,7 +785,7 @@ const MouldRCAManagement = () => {
             <button
               type="button"
               onClick={() => navigate('/moulds/breakdowns')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-[#f8fafc] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-[#f8fafc] hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
             >
               <span>Breakdowns</span>
             </button>
@@ -826,7 +826,7 @@ const MouldRCAManagement = () => {
                 type="button"
                 disabled={isSaving}
                 onClick={handleSaveDraft}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
               >
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -843,7 +843,7 @@ const MouldRCAManagement = () => {
                   type="button"
                   disabled={isSaving}
                   onClick={handleSubmitForReview}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Submit for Review</span>
@@ -857,7 +857,7 @@ const MouldRCAManagement = () => {
                   type="button"
                   disabled={isSaving}
                   onClick={handleVerify}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Verify (Open)</span>
@@ -906,7 +906,7 @@ const MouldRCAManagement = () => {
         </div>
 
         {isProductionEngineerRole && currentStatus !== 'CLOSED' && (
-          <div className="print:hidden rounded-2xl border border-[#c7d7fe] bg-[#eef4ff] px-5 py-3 text-xs font-semibold text-[#0c1bd6] flex items-center gap-2">
+          <div className="print:hidden rounded-2xl border border-[#a7f3d0] bg-[#ecfdf5] px-5 py-3 text-xs font-semibold text-[#059669] flex items-center gap-2">
             <Lock className="w-4 h-4 shrink-0" />
             <span>
               Production Engineer view is read-only. Final Breakdown Sign-Off
@@ -1066,7 +1066,7 @@ const MouldRCAManagement = () => {
             </div>
 
             <div className="ml-auto flex flex-wrap items-center gap-2.5 shrink-0">
-              <span className="px-3.5 py-1.5 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-extrabold">
+              <span className="px-3.5 py-1.5 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-extrabold">
                 Total Records: {visibleRcas.length}
               </span>
               {hasActiveFilters && (
@@ -1078,7 +1078,7 @@ const MouldRCAManagement = () => {
                     setStatusFilter('');
                     setMouldFilter('');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
@@ -1088,7 +1088,7 @@ const MouldRCAManagement = () => {
                 type="button"
                 onClick={() => fetchQueue()}
                 disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -1188,7 +1188,7 @@ const MouldRCAManagement = () => {
                     className="py-12 px-5 text-center text-xs font-semibold text-[#64748b]"
                   >
                     <div className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
                       <span>Loading Mould RCAs...</span>
                     </div>
                   </td>
@@ -1212,7 +1212,7 @@ const MouldRCAManagement = () => {
                     key={r.mouldRcaId}
                     className="hover:bg-[#f8fafc] transition-colors"
                   >
-                    <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-[#059669] whitespace-nowrap">
                       {r.rcaCode}
                     </td>
                     <td className="py-3.5 px-5 font-semibold text-[#334155] whitespace-nowrap">
@@ -1246,7 +1246,7 @@ const MouldRCAManagement = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenExistingRca(r)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0c1bd6] text-[11px] font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#059669] hover:bg-[#ecfdf5] text-[#334155] hover:text-[#059669] text-[11px] font-bold cursor-pointer"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         <span>
@@ -1283,7 +1283,7 @@ const MouldRCAManagement = () => {
                       key={r.mouldRcaId}
                       className="hover:bg-[#f8fafc] transition-colors"
                     >
-                      <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
+                      <td className="py-3.5 px-5 font-bold text-[#059669] whitespace-nowrap">
                         {r.breakdownCode || `#${r.mouldBreakdownId}`}
                       </td>
                       <td className="py-3.5 px-5">
@@ -1320,7 +1320,7 @@ const MouldRCAManagement = () => {
                           className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                             isEngineerReadOnlyRow
                               ? 'border border-[#d6deeb] bg-[#f8fafc] hover:bg-[#e2e8f0] text-[#334155]'
-                              : 'bg-[#0c1bd6] hover:bg-[#0915ad] text-white'
+                              : 'bg-[#059669] hover:bg-[#047857] text-white'
                           }`}
                         >
                           <FileText className="w-3.5 h-3.5" />
@@ -1369,7 +1369,7 @@ const MouldRCAManagement = () => {
             Are you sure you want to soft-delete Mould RCA report{' '}
             <strong className="text-[#0f172a]">{deletingRca?.rcaCode}</strong>{' '}
             (Breakdown{' '}
-            <strong className="text-[#0c1bd6]">
+            <strong className="text-[#059669]">
               {deletingRca?.breakdownCode || `#${deletingRca?.mouldBreakdownId}`}
             </strong>
             )?

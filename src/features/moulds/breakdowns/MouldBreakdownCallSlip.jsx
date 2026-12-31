@@ -69,7 +69,7 @@ const MouldBreakdownCallSlip = ({
   const getCellBg = (isFieldEditable) => {
     if (mode === 'view') return 'bg-white';
     return isFieldEditable
-      ? 'bg-white focus-within:bg-[#eef4ff]/45'
+      ? 'bg-white focus-within:bg-[#ecfdf5]/45'
       : 'bg-[#f1f5f9]/70 print:bg-white';
   };
 
@@ -187,7 +187,7 @@ const MouldBreakdownCallSlip = ({
                   onChange={(e) => setMouldFilterText(e.target.value)}
                   placeholder="Filter by Part No / Mould Name..."
                   aria-label="Filter Moulds"
-                  className="md:col-span-4 h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-medium text-black focus:outline-none focus:border-[#0c1bd6]"
+                  className="md:col-span-4 h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-medium text-black focus:outline-none focus:border-[#059669]"
                 />
                 <select
                   id="mould-callslip-select"
@@ -195,7 +195,7 @@ const MouldBreakdownCallSlip = ({
                   value={value.mouldId || ''}
                   onChange={(e) => handleFieldChange('mouldId', e.target.value)}
                   aria-label="Mould Name / No"
-                  className="md:col-span-8 h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-bold text-black focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+                  className="md:col-span-8 h-8 px-2.5 bg-[#f8fafc] border border-[#cbd5e1] rounded-lg text-xs font-bold text-black focus:outline-none focus:border-[#059669] cursor-pointer"
                 >
                   <option value="">
                     Select Mould ({filteredMoulds.length} available)
@@ -481,7 +481,7 @@ const MouldBreakdownCallSlip = ({
                         { part_id: '', quantity_used: '1' },
                       ])
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#dbeafe] disabled:opacity-50 text-[#0c1bd6] text-[11px] font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecfdf5] hover:bg-[#d1fae5] disabled:opacity-50 text-[#059669] text-[11px] font-bold cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Add Part</span>

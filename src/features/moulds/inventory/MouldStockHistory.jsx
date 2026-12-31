@@ -24,7 +24,7 @@ const getTypeBadgeStyle = (type) => {
   if (t === 'OUT' || t === 'DEDUCT') {
     return 'bg-[#fef2f2] text-[#b91c1c]';
   }
-  return 'bg-[#eef4ff] text-[#0c1bd6]';
+  return 'bg-[#ecfdf5] text-[#059669]';
 };
 
 const MouldStockHistory = ({
@@ -251,7 +251,7 @@ const MouldStockHistory = ({
 
       {/* Active Part Filter Banner (Clear Filter / Show All Parts) */}
       {selectedPartId && (
-        <div className="print:hidden rounded-2xl border border-[#c7d7fe] bg-[#eef4ff] px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[#0c1bd6]">
+        <div className="print:hidden rounded-2xl border border-[#a7f3d0] bg-[#ecfdf5] px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[#059669]">
           <span>
             Showing stock history for:{' '}
             <strong>{selectedPartLabel || `Part #${selectedPartId}`}</strong>
@@ -259,7 +259,7 @@ const MouldStockHistory = ({
           <button
             type="button"
             onClick={onClearPartFilter}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#c7d7fe] hover:bg-[#dbeafe] text-[#0c1bd6] text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#a7f3d0] hover:bg-[#d1fae5] text-[#059669] text-xs font-bold cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             <span>Clear Filter / Show All Parts</span>
@@ -285,7 +285,7 @@ const MouldStockHistory = ({
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
@@ -295,7 +295,7 @@ const MouldStockHistory = ({
                 type="button"
                 disabled={isLoading}
                 onClick={() => fetchTransactions()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -306,7 +306,7 @@ const MouldStockHistory = ({
                 type="button"
                 disabled={filteredTransactions.length === 0}
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] disabled:opacity-50 text-[#334155] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] disabled:opacity-50 text-[#334155] text-xs font-bold cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export CSV</span>
@@ -314,7 +314,7 @@ const MouldStockHistory = ({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print</span>
@@ -413,7 +413,7 @@ const MouldStockHistory = ({
                     className="py-12 text-center text-xs font-semibold text-[#64748b]"
                   >
                     <div className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
                       <span>Loading stock history from server...</span>
                     </div>
                   </td>
@@ -435,7 +435,7 @@ const MouldStockHistory = ({
                     key={txn.transaction_id}
                     className="hover:bg-[#f8fafc] transition-colors"
                   >
-                    <td className="py-3 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
+                    <td className="py-3 px-4 font-bold text-[#059669] whitespace-nowrap">
                       {txn.transaction_code}
                     </td>
                     <td className="py-3 px-4 font-bold text-[#0f172a]">

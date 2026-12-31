@@ -14,9 +14,9 @@ import sankoLogo from '../../../assets/images/login-logo.png';
 import { createDefaultMouldProblemAnalysisSheet } from './mouldProblemAnalysisSheetData';
 
 const cellInputCls =
-  'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 disabled:cursor-default';
+  'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#ecfdf5]/60 px-1 py-0.5 disabled:cursor-default';
 const cellTextareaCls =
-  'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 px-1 py-0.5 resize-none disabled:cursor-default';
+  'w-full bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#ecfdf5]/60 px-1 py-0.5 resize-none disabled:cursor-default';
 
 const toDateInputValue = (val) => {
   if (!val) return '';
@@ -338,7 +338,7 @@ const MouldProblemAnalysisSheet = ({
                               disabled={isReadOnly}
                               checked={Boolean(sheet.foundAt?.[item])}
                               onChange={() => handleToggleFoundAt(item)}
-                              className="w-3 h-3 accent-[#0c1bd6]"
+                              className="w-3 h-3 accent-[#059669]"
                             />
                             <span>{item}</span>
                           </label>
@@ -353,7 +353,7 @@ const MouldProblemAnalysisSheet = ({
                             disabled={isReadOnly}
                             checked={Boolean(sheet.foundAt?.INPROCESS)}
                             onChange={() => handleToggleFoundAt('INPROCESS')}
-                            className="w-3 h-3 accent-[#0c1bd6]"
+                            className="w-3 h-3 accent-[#059669]"
                           />
                           <span>INPROCESS</span>
                         </label>
@@ -365,7 +365,7 @@ const MouldProblemAnalysisSheet = ({
                             disabled={isReadOnly}
                             checked={Boolean(sheet.foundAt?.CUSTOMER)}
                             onChange={() => handleToggleFoundAt('CUSTOMER')}
-                            className="w-3 h-3 accent-[#0c1bd6]"
+                            className="w-3 h-3 accent-[#059669]"
                           />
                           <span>CUSTOMER</span>
                         </label>
@@ -477,7 +477,7 @@ const MouldProblemAnalysisSheet = ({
                           <button
                             type="button"
                             onClick={() => retryPhotoLoad(problemPhotoUrl)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#eef4ff] text-[#0c1bd6] font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ecfdf5] text-[#059669] font-bold cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>Retry</span>
@@ -486,7 +486,7 @@ const MouldProblemAnalysisSheet = ({
                             href={problemPhotoUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[#0c1bd6] underline font-semibold inline-flex items-center gap-1"
+                            className="text-[#059669] underline font-semibold inline-flex items-center gap-1"
                           >
                             <span>Open URL</span>
                             <ExternalLink className="w-3 h-3" />
@@ -525,7 +525,7 @@ const MouldProblemAnalysisSheet = ({
                     )}
 
                     {isUploadingPhoto && (
-                      <div className="print:hidden absolute inset-0 bg-white/75 flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#0c1bd6]">
+                      <div className="print:hidden absolute inset-0 bg-white/75 flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#059669]">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         <span>Uploading...</span>
                       </div>
@@ -538,7 +538,7 @@ const MouldProblemAnalysisSheet = ({
                         type="button"
                         disabled={isUploadingPhoto}
                         onClick={() => photoInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecfdf5] hover:bg-[#059669] text-[#059669] hover:text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <Upload className="w-3 h-3" />
                         <span>Replace</span>
@@ -572,7 +572,7 @@ const MouldProblemAnalysisSheet = ({
                     type="button"
                     disabled={isUploadingPhoto}
                     onClick={() => photoInputRef.current?.click()}
-                    className="print:hidden flex flex-col items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#0c1bd6] cursor-pointer disabled:opacity-60"
+                    className="print:hidden flex flex-col items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#059669] cursor-pointer disabled:opacity-60"
                   >
                     <Upload className="w-5 h-5" />
                     <span>Upload Problem Photo (1 Image)</span>
@@ -917,7 +917,7 @@ const MouldProblemAnalysisSheet = ({
                             )
                           }
                           aria-label="Status"
-                          className="w-full h-full appearance-none bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#eef4ff]/60 pl-1.5 pr-5 py-0.5 text-center cursor-pointer disabled:cursor-default"
+                          className="w-full h-full appearance-none bg-transparent text-[11px] leading-[1.35] text-black font-normal focus:outline-none focus:bg-[#ecfdf5]/60 pl-1.5 pr-5 py-0.5 text-center cursor-pointer disabled:cursor-default"
                         >
                           <option value="" />
                           <option value="Open">Open</option>
@@ -1003,7 +1003,7 @@ const MouldProblemAnalysisSheet = ({
                   }
                   className={`border-r border-black p-1.5 text-[10px] font-bold align-middle ${
                     !isReadOnly ? 'cursor-pointer' : ''
-                  } ${sheet.overallStatus === 'OPEN' ? 'bg-[#eef4ff]/60' : ''}`}
+                  } ${sheet.overallStatus === 'OPEN' ? 'bg-[#ecfdf5]/60' : ''}`}
                 >
                   OPEN -
                 </td>
@@ -1365,7 +1365,7 @@ const MouldProblemAnalysisSheet = ({
                   href={enlargedPhotoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] hover:bg-[#0c1bd6] hover:text-white text-xs font-bold transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecfdf5] text-[#059669] hover:bg-[#059669] hover:text-white text-xs font-bold transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open in New Tab</span>

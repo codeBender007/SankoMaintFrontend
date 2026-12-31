@@ -80,7 +80,7 @@ const getStatusBadgeStyle = (status) => {
     case 'Pending Engineer Update':
       return 'bg-[#fff7ed] border-[#fed7aa] text-[#c2410c]';
     case 'Pending Prod Eng Sign-off':
-      return 'bg-[#eef4ff] border-[#c7d7fe] text-[#0c1bd6]';
+      return 'bg-[#ecfdf5] border-[#a7f3d0] text-[#059669]';
     case 'Pending RCA':
       return 'bg-[#fef2f2] border-[#fecaca] text-[#b91c1c]';
     case 'Pending Admin Approval':
@@ -672,7 +672,7 @@ const MouldBreakdownManagement = () => {
               {isLoading ? '—' : kpis.total}
             </p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
             <AlertTriangle className="w-5 h-5" />
           </div>
         </div>
@@ -740,7 +740,7 @@ const MouldBreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
@@ -750,7 +750,7 @@ const MouldBreakdownManagement = () => {
                 type="button"
                 onClick={() => fetchBreakdowns()}
                 disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold transition-all cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -761,7 +761,7 @@ const MouldBreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/moulds/breakdowns/rca')}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ecfdf5] hover:bg-[#059669] text-[#059669] hover:text-white text-xs font-bold transition-all cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
                   <span>RCA Management</span>
@@ -771,7 +771,7 @@ const MouldBreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={handleOpenCreateSlip}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Breakdown</span>
@@ -793,7 +793,7 @@ const MouldBreakdownManagement = () => {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter by Status"
-              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#059669] cursor-pointer"
             >
               <option value="">All Statuses</option>
               {STATUS_OPTIONS.map((st) => (
@@ -807,7 +807,7 @@ const MouldBreakdownManagement = () => {
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               aria-label="Filter by Category"
-              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#059669] cursor-pointer"
             >
               <option value="">All Categories</option>
               <option value="Minor">
@@ -822,7 +822,7 @@ const MouldBreakdownManagement = () => {
               value={requiresRcaFilter}
               onChange={(e) => setRequiresRcaFilter(e.target.value)}
               aria-label="Filter by RCA Requirement"
-              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer"
+              className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#059669] cursor-pointer"
             >
               <option value="">RCA: All</option>
               <option value="true">Requires RCA</option>
@@ -864,7 +864,7 @@ const MouldBreakdownManagement = () => {
                     className="py-12 px-5 text-center text-xs font-semibold text-[#64748b]"
                   >
                     <div className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
                       <span>Loading mould breakdowns...</span>
                     </div>
                   </td>
@@ -920,7 +920,7 @@ const MouldBreakdownManagement = () => {
                         : 'hover:bg-[#f8fafc]'
                     }`}
                   >
-                    <td className="py-3.5 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-[#059669] whitespace-nowrap">
                       {b.breakdown_code}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
@@ -931,13 +931,21 @@ const MouldBreakdownManagement = () => {
                         ID #{b.mould_id ?? '—'}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 max-w-xs">
-                      <div className="font-bold text-[#0f172a]">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div
+                        className="font-bold text-[#0f172a] whitespace-nowrap"
+                        title={b.mould_name || ''}
+                      >
                         {b.mould_name || '—'}
                       </div>
-                      <p className="text-[11px] font-medium text-[#475569] line-clamp-1 mt-0.5">
-                        {b.problemDescription}
-                      </p>
+                      {b.problemDescription && (
+                        <p
+                          className="text-[11px] font-medium text-[#475569] whitespace-nowrap truncate max-w-[260px] mt-0.5"
+                          title={b.problemDescription}
+                        >
+                          {b.problemDescription}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="font-semibold text-[#334155]">
@@ -980,7 +988,7 @@ const MouldBreakdownManagement = () => {
                               className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                 b.category === 'Major'
                                   ? 'bg-[#fee2e2] text-[#b91c1c]'
-                                  : 'bg-[#eef4ff] text-[#0c1bd6]'
+                                  : 'bg-[#ecfdf5] text-[#059669]'
                               }`}
                             >
                               {b.category}
@@ -1068,7 +1076,7 @@ const MouldBreakdownManagement = () => {
                           type="button"
                           onClick={() => handleOpenStageSlip(b, 'view')}
                           title="View / Print Breakdown Call Slip (STD/TR/F07)"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#ecfdf5] hover:bg-[#059669] text-[#059669] hover:text-white text-xs font-bold transition-all cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Slip</span>
@@ -1190,7 +1198,7 @@ const MouldBreakdownManagement = () => {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Call Slip</span>
@@ -1200,7 +1208,7 @@ const MouldBreakdownManagement = () => {
               <button
                 type="submit"
                 disabled={isSubmittingSlip}
-                className="px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+                className="px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
               >
                 {isSubmittingSlip && (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

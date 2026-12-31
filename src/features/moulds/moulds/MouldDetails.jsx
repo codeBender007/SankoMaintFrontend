@@ -324,7 +324,7 @@ const MouldDetails = () => {
           <button
             type="button"
             onClick={() => navigate('/moulds/status')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Mould Status</span>
@@ -344,7 +344,7 @@ const MouldDetails = () => {
             type="button"
             disabled={isLoading}
             onClick={() => fetchAll()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#d6deeb] bg-white hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -354,7 +354,7 @@ const MouldDetails = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print Card</span>
@@ -373,7 +373,7 @@ const MouldDetails = () => {
               {mould?.pmCycleTarget || '—'}
             </p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
             <Boxes className="w-5 h-5" />
           </div>
         </div>
@@ -406,11 +406,11 @@ const MouldDetails = () => {
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
               RCA Reports
             </p>
-            <p className="text-2xl font-extrabold text-[#0c1bd6] mt-1">
+            <p className="text-2xl font-extrabold text-[#059669] mt-1">
               {isLoading ? '—' : rcas.length}
             </p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
             <FileText className="w-5 h-5" />
           </div>
         </div>
@@ -451,7 +451,7 @@ const MouldDetails = () => {
       </div>
 
       {isLoading && (
-        <div className="print:hidden flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#eff6ff] border border-[#bfdbfe] text-[#1d4ed8] text-xs font-semibold">
+        <div className="print:hidden flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#047857] text-xs font-semibold">
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
           <span>Fetching live mould history records...</span>
         </div>
@@ -597,7 +597,7 @@ const MouldDetails = () => {
                     onClick={isClickable ? () => handleRowClick(row) : undefined}
                     className={`border-b border-black text-[11.5px] align-top ${
                       isClickable
-                        ? 'hover:bg-[#eef4ff]/60 cursor-pointer'
+                        ? 'hover:bg-[#ecfdf5]/60 cursor-pointer'
                         : 'h-8'
                     }`}
                   >

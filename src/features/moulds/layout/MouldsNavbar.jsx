@@ -80,7 +80,7 @@ const MouldsNavbar = ({ onOpenMobileSidebar }) => {
             type="button"
             onClick={() => navigate('/modules')}
             title="Switch between Maintenance and Moulds"
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#d6deeb] bg-[#f8fafc] hover:bg-[#eef4ff] hover:text-[#0c1bd6] hover:border-[#c7d9ff] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#d6deeb] bg-[#f8fafc] hover:bg-[#ecfdf5] hover:text-[#059669] hover:border-[#a7f3d0] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Switch Module</span>
@@ -96,7 +96,7 @@ const MouldsNavbar = ({ onOpenMobileSidebar }) => {
             onClick={() => setIsProfileOpen(!isProfileOpen)}
             className="flex items-center gap-3 py-1 px-1.5 rounded-full hover:bg-[#f8fafc] transition-colors cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-full bg-[#0c1bd6] text-white font-bold text-xs flex items-center justify-center shadow-[0_4px_10px_rgba(12,27,214,0.22)]">
+            <div className="w-9 h-9 rounded-full bg-[#059669] text-white font-bold text-xs flex items-center justify-center shadow-[0_4px_10px_rgba(5,150,105,0.22)]">
               {user?.initials || 'U'}
             </div>
             <div className="hidden sm:flex flex-col items-start text-left">
@@ -120,7 +120,7 @@ const MouldsNavbar = ({ onOpenMobileSidebar }) => {
                   {user?.email || user?.employeeCode || ''}
                 </p>
                 {user?.plant && (
-                  <span className="inline-block mt-2 px-2.5 py-0.5 text-[10.5px] font-bold rounded-md bg-[#0c1bd6]/10 text-[#0c1bd6]">
+                  <span className="inline-block mt-2 px-2.5 py-0.5 text-[10.5px] font-bold rounded-md bg-[#059669]/10 text-[#059669]">
                     {user.plant}
                   </span>
                 )}

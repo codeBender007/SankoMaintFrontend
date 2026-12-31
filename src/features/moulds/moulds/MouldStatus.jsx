@@ -625,7 +625,7 @@ const MouldStatus = () => {
               {isLoading ? '—' : moulds.length}
             </p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
             <Boxes className="w-5 h-5" />
           </div>
         </div>
@@ -678,7 +678,7 @@ const MouldStatus = () => {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset Filters</span>
@@ -689,7 +689,7 @@ const MouldStatus = () => {
                 onClick={handleRefresh}
                 disabled={isLoading}
                 title="Refresh mould status"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -715,7 +715,7 @@ const MouldStatus = () => {
               <button
                 type="button"
                 onClick={handleOpenUploadModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold transition-all cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
                 <span>Upload Excel</span>
@@ -723,7 +723,7 @@ const MouldStatus = () => {
               <button
                 type="button"
                 onClick={handleOpenAddModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Mould</span>
@@ -745,7 +745,7 @@ const MouldStatus = () => {
                 value={pmCycleFilter}
                 onChange={(e) => setPmCycleFilter(e.target.value)}
                 aria-label="Filter by PM Cycle / Target"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer sm:w-56"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#059669] cursor-pointer sm:w-56"
               >
                 <option value="">All PM Cycles / Targets</option>
                 {pmCycleOptions.map((cycle) => (
@@ -759,7 +759,7 @@ const MouldStatus = () => {
                 value={materialFilter}
                 onChange={(e) => setMaterialFilter(e.target.value)}
                 aria-label="Filter by Plastic Raw Material"
-                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0c1bd6] cursor-pointer sm:w-56"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#059669] cursor-pointer sm:w-56"
               >
                 <option value="">All Raw Materials</option>
                 {materialOptions.map((mat) => (
@@ -797,7 +797,7 @@ const MouldStatus = () => {
                     className="py-12 px-5 text-center text-xs font-semibold text-[#64748b]"
                   >
                     <div className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
                       <span>Loading mould records...</span>
                     </div>
                   </td>
@@ -822,7 +822,7 @@ const MouldStatus = () => {
                     <td className="py-3.5 px-5 text-center font-bold text-[#334155] whitespace-nowrap">
                       {mould.slNo}
                     </td>
-                    <td className="py-3.5 px-5 font-bold text-[#0c1bd6] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-[#059669] whitespace-nowrap">
                       {mould.partNo}
                     </td>
                     <td className="py-3.5 px-5 font-bold text-[#0f172a]">
@@ -830,7 +830,7 @@ const MouldStatus = () => {
                     </td>
                     <td className="py-3.5 px-5 font-semibold text-[#334155] whitespace-nowrap">
                       {mould.pmCycleTarget ? (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0c1bd6] text-[11px] font-bold">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#ecfdf5] text-[#059669] text-[11px] font-bold">
                           {mould.pmCycleTarget}
                         </span>
                       ) : (
@@ -857,7 +857,7 @@ const MouldStatus = () => {
                             )
                           }
                           aria-label={`View history for ${mould.mouldName || mould.id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0c1bd6] text-[#0c1bd6] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ecfdf5] hover:bg-[#059669] text-[#059669] hover:text-white text-xs font-bold transition-all cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View History</span>
@@ -866,7 +866,7 @@ const MouldStatus = () => {
                           type="button"
                           onClick={() => handleOpenEditModal(mould)}
                           title="Edit Mould"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:bg-[#eef4ff] text-[#334155] hover:text-[#0c1bd6] text-[11px] font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#059669] hover:bg-[#ecfdf5] text-[#334155] hover:text-[#059669] text-[11px] font-bold transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -914,7 +914,7 @@ const MouldStatus = () => {
       >
         <form onSubmit={handleFormSubmit} className="p-6 space-y-4">
           {isLoadingEditDetails && (
-            <div className="p-2.5 rounded-xl bg-[#eef4ff] border border-[#c7d7fe] text-[11px] font-semibold text-[#0c1bd6] flex items-center gap-2">
+            <div className="p-2.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[11px] font-semibold text-[#059669] flex items-center gap-2">
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               <span>Refreshing latest mould details...</span>
             </div>
@@ -944,7 +944,7 @@ const MouldStatus = () => {
                 setFormData((prev) => ({ ...prev, partNo: e.target.value }));
               }}
               placeholder="e.g. 73822-55R00"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#0c1bd6] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#059669] disabled:opacity-60"
             />
           </div>
 
@@ -965,7 +965,7 @@ const MouldStatus = () => {
                 setFormData((prev) => ({ ...prev, mouldName: e.target.value }));
               }}
               placeholder="e.g. YSD GARNISH IP RH"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#0c1bd6] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#059669] disabled:opacity-60"
             />
           </div>
 
@@ -989,7 +989,7 @@ const MouldStatus = () => {
                 }));
               }}
               placeholder="e.g. 35.000 / Three Month"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#0c1bd6] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#059669] disabled:opacity-60"
             />
           </div>
 
@@ -1013,7 +1013,7 @@ const MouldStatus = () => {
                 }));
               }}
               placeholder="e.g. APIP4K - 5PK"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#0c1bd6] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#059669] disabled:opacity-60"
             />
           </div>
 
@@ -1029,7 +1029,7 @@ const MouldStatus = () => {
             <button
               type="submit"
               disabled={isSubmittingForm}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed"
             >
               {isSubmittingForm && (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1212,11 +1212,11 @@ const MouldStatus = () => {
                     {uploadSummary.createdCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[#eef4ff] border border-[#c7d7fe] p-2">
-                  <p className="text-[10px] font-bold uppercase text-[#0c1bd6]">
+                <div className="rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] p-2">
+                  <p className="text-[10px] font-bold uppercase text-[#059669]">
                     Updated
                   </p>
-                  <p className="text-sm font-extrabold text-[#0c1bd6]">
+                  <p className="text-sm font-extrabold text-[#059669]">
                     {uploadSummary.updatedCount}
                   </p>
                 </div>
@@ -1268,7 +1268,7 @@ const MouldStatus = () => {
               disabled={isUploadingExcel}
               value={uploadMode}
               onChange={(e) => setUploadMode(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#0c1bd6] disabled:opacity-60"
+              className="w-full h-10 px-3 rounded-xl border border-[#d6deeb] bg-[#f8fafc] text-xs font-semibold text-[#0f172a] focus:outline-none focus:bg-white focus:border-[#059669] disabled:opacity-60"
             >
               {UPLOAD_MODES.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -1279,7 +1279,7 @@ const MouldStatus = () => {
           </div>
 
           <div className="rounded-xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] p-6 text-center space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-[#ecfdf5] text-[#059669] flex items-center justify-center mx-auto">
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div>
@@ -1305,7 +1305,7 @@ const MouldStatus = () => {
               type="button"
               disabled={isUploadingExcel}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{selectedFile ? 'Change File' : 'Browse File'}</span>
@@ -1325,7 +1325,7 @@ const MouldStatus = () => {
               type="button"
               disabled={!selectedFile || isUploadingExcel}
               onClick={handleUploadExcelSubmit}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-50 text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-50 text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] transition-all cursor-pointer disabled:cursor-not-allowed"
             >
               {isUploadingExcel && (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

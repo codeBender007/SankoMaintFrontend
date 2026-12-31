@@ -418,7 +418,7 @@ const MouldSparePartsInventory = () => {
               {isLoading ? '—' : kpis.totalParts}
             </p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-[#eef4ff] text-[#0c1bd6] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
             <Package className="w-5 h-5" />
           </div>
         </div>
@@ -477,7 +477,7 @@ const MouldSparePartsInventory = () => {
           onClick={() => setActiveTab('parts')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'parts'
-              ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+              ? 'bg-[#059669] text-white shadow-[0_4px_12px_rgba(5,150,105,0.22)]'
               : 'text-[#475569] hover:bg-[#f4f7fb] hover:text-[#0f172a]'
           }`}
         >
@@ -489,7 +489,7 @@ const MouldSparePartsInventory = () => {
           onClick={() => setActiveTab('history')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'history'
-              ? 'bg-[#0c1bd6] text-white shadow-[0_4px_12px_rgba(12,27,214,0.22)]'
+              ? 'bg-[#059669] text-white shadow-[0_4px_12px_rgba(5,150,105,0.22)]'
               : 'text-[#475569] hover:bg-[#f4f7fb] hover:text-[#0f172a]'
           }`}
         >
@@ -538,7 +538,7 @@ const MouldSparePartsInventory = () => {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] text-[#334155] text-xs font-bold cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print</span>
@@ -547,7 +547,7 @@ const MouldSparePartsInventory = () => {
                 type="button"
                 onClick={() => fetchParts()}
                 disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#0c1bd6] hover:text-[#0c1bd6] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#d6deeb] hover:border-[#059669] hover:text-[#059669] disabled:opacity-60 text-[#334155] text-xs font-bold cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -558,7 +558,7 @@ const MouldSparePartsInventory = () => {
                 <button
                   type="button"
                   onClick={handleOpenAddModal}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] text-white text-xs font-bold shadow-[0_6px_16px_rgba(12,27,214,0.22)] cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-[0_6px_16px_rgba(5,150,105,0.22)] cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Spare Part</span>
@@ -604,7 +604,7 @@ const MouldSparePartsInventory = () => {
                     setCategoryFilter('');
                     setStatusFilter('');
                   }}
-                  className="inline-flex items-center gap-1 px-3 h-9 rounded-xl border border-[#d6deeb] bg-white text-xs font-bold text-[#334155] hover:text-[#0c1bd6] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 h-9 rounded-xl border border-[#d6deeb] bg-white text-xs font-bold text-[#334155] hover:text-[#059669] cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
@@ -612,7 +612,7 @@ const MouldSparePartsInventory = () => {
               )}
             </div>
 
-            <span className="px-3 py-1 rounded-full bg-[#eef4ff] text-[#0c1bd6] text-xs font-bold self-start lg:self-auto">
+            <span className="px-3 py-1 rounded-full bg-[#ecfdf5] text-[#059669] text-xs font-bold self-start lg:self-auto">
               {filteredParts.length} Parts Listed
             </span>
           </div>
@@ -707,7 +707,7 @@ const MouldSparePartsInventory = () => {
                     className="py-12 text-center text-xs font-semibold text-[#64748b]"
                   >
                     <div className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#0c1bd6]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
                       <span>Loading mould spare parts from server...</span>
                     </div>
                   </td>
@@ -729,7 +729,7 @@ const MouldSparePartsInventory = () => {
                     key={part.part_id}
                     className="hover:bg-[#f8fafc] transition-colors"
                   >
-                    <td className="py-3 px-4 font-bold text-[#0c1bd6] whitespace-nowrap">
+                    <td className="py-3 px-4 font-bold text-[#059669] whitespace-nowrap">
                       {part.partCode}
                     </td>
                     <td className="py-3 px-4 font-bold text-[#0f172a]">
@@ -740,7 +740,7 @@ const MouldSparePartsInventory = () => {
                         className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold ${
                           part.category === 'Critical'
                             ? 'bg-[#fee2e2] text-[#b91c1c]'
-                            : 'bg-[#eef4ff] text-[#0c1bd6]'
+                            : 'bg-[#ecfdf5] text-[#059669]'
                         }`}
                       >
                         {part.category}
@@ -792,7 +792,7 @@ const MouldSparePartsInventory = () => {
                             setActiveTab('history');
                           }}
                           title="View Stock History"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#0c1bd6] hover:text-[#0c1bd6] text-[#334155] text-[11px] font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#059669] hover:text-[#059669] text-[#334155] text-[11px] font-bold cursor-pointer"
                         >
                           <History className="w-3.5 h-3.5" />
                           <span>View Stock History</span>
@@ -812,7 +812,7 @@ const MouldSparePartsInventory = () => {
                                 setAdjustingPart(part);
                               }}
                               title="Stock In / Out / Adjust"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#c7d7fe] bg-[#eef4ff] hover:bg-[#dbeafe] text-[#0c1bd6] text-[11px] font-bold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#059669] text-[11px] font-bold cursor-pointer"
                             >
                               <ArrowUpDown className="w-3.5 h-3.5" />
                               <span>Stock</span>
@@ -821,7 +821,7 @@ const MouldSparePartsInventory = () => {
                               type="button"
                               onClick={() => handleOpenEditModal(part)}
                               title="Edit Part"
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#0c1bd6] text-[#334155] hover:text-[#0c1bd6] text-[11px] font-bold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#d6deeb] bg-white hover:border-[#059669] text-[#334155] hover:text-[#059669] text-[11px] font-bold cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -1022,7 +1022,7 @@ const MouldSparePartsInventory = () => {
             <button
               type="submit"
               disabled={isSavingPart}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
             >
               {isSavingPart && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>
@@ -1135,7 +1135,7 @@ const MouldSparePartsInventory = () => {
             <button
               type="submit"
               disabled={isAdjusting}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0c1bd6] hover:bg-[#0915ad] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
             >
               {isAdjusting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>Update Stock</span>
