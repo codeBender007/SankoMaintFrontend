@@ -920,7 +920,7 @@ const MouldBreakdownManagement = () => {
                         : 'hover:bg-[#f8fafc]'
                     }`}
                   >
-                    <td className="py-3.5 px-4 font-bold text-[#059669] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-gray-900 whitespace-nowrap">
                       {b.breakdown_code}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">

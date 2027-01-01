@@ -36,6 +36,7 @@ import {
   MOULD_PM_STATUS_BADGE_STYLES,
   MOULD_PM_STATUSES,
   MOULD_PM_TECHNICIANS_POOL_LABEL,
+  projectMouldPmDatesInMonth,
 } from './mouldPmData';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -109,7 +110,7 @@ const MouldPMCalendar = () => {
     try {
       const [mouldRes, pmRes] = await Promise.allSettled([
         listMoulds({ page: 1, pageSize: 500, signal }),
-        listMouldPmSchedules({ page: 1, pageSize: 200, signal }),
+        listMouldPmSchedules({ page: 1, pageSize: 500, signal }),
       ]);
       if (signal?.aborted) return;
 
@@ -147,7 +148,7 @@ const MouldPMCalendar = () => {
           listMoulds({ page: 1, pageSize: 500, signal: controller.signal }),
           listMouldPmSchedules({
             page: 1,
-            pageSize: 200,
+            pageSize: 500,
             signal: controller.signal,
           }),
         ]);
@@ -262,24 +263,59 @@ const MouldPMCalendar = () => {
 
   const schedulesByDate = useMemo(() => {
     const map = {};
+    const seenKeys = new Set();
+    const viewYear = viewMonthDate.getFullYear();
+    const viewMonth = viewMonthDate.getMonth();
+
+    // 1. Place all real persisted schedules on their exact scheduledDate first
     filteredSchedules.forEach((item) => {
       const key = String(item.scheduledDate || '').slice(0, 10);
       if (!key) return;
+      const dedupKey = `${item.mouldId ?? ''}|${item.frequency}|${key}`;
+      if (seenKeys.has(dedupKey)) return;
+      seenKeys.add(dedupKey);
       if (!map[key]) map[key] = [];
-      map[key].push(item);
+      map[key].push({ ...item, isProjected: false });
     });
+
+    // 2. Project future recurring cycle occurrences (Daily, Quarterly, Yearly)
+    //    inside the visible month only when no live row already covers that date
+    filteredSchedules.forEach((item) => {
+      const projectedDates = projectMouldPmDatesInMonth(
+        item,
+        viewYear,
+        viewMonth
+      );
+      projectedDates.forEach((occ) => {
+        if (!occ.isProjected) return;
+        const dedupKey = `${item.mouldId ?? ''}|${item.frequency}|${occ.isoDate}`;
+        if (seenKeys.has(dedupKey)) return;
+        seenKeys.add(dedupKey);
+        if (!map[occ.isoDate]) map[occ.isoDate] = [];
+        map[occ.isoDate].push({
+          ...item,
+          scheduledDate: occ.isoDate,
+          status: 'Scheduled',
+          isProjected: true,
+        });
+      });
+    });
+
     return map;
-  }, [filteredSchedules]);
+  }, [filteredSchedules, viewMonthDate]);
 
   const todayIso = formatLocalIsoDate(new Date());
 
   const handleOpenChecksheet = (item) => {
     const params = new URLSearchParams();
-    if (item.scheduleId) params.set('scheduleId', String(item.scheduleId));
+    // Never pass an earlier anchor day's scheduleId/pmCode for projected dates
+    if (!item.isProjected && item.scheduleId) {
+      params.set('scheduleId', String(item.scheduleId));
+    }
     if (item.mouldId) params.set('mouldId', String(item.mouldId));
     if (item.frequency) params.set('frequency', item.frequency);
     if (item.scheduledDate) params.set('date', item.scheduledDate);
-    if (item.pmCode) params.set('pmCode', item.pmCode);
+    if (!item.isProjected && item.pmCode) params.set('pmCode', item.pmCode);
 
     const targetRoute =
       item.frequency === 'Daily'
@@ -374,9 +410,9 @@ const MouldPMCalendar = () => {
 
   const hasActiveFilters = Boolean(
     searchQuery.trim() ||
-      frequencyFilter !== 'All Frequencies' ||
-      statusFilter !== 'All Status' ||
-      mouldFilter
+    frequencyFilter !== 'All Frequencies' ||
+    statusFilter !== 'All Status' ||
+    mouldFilter
   );
 
   if (!canViewPm) {
@@ -400,11 +436,10 @@ const MouldPMCalendar = () => {
     <div className="space-y-5">
       {feedbackBanner && (
         <div
-          className={`rounded-2xl border px-5 py-3 flex items-center justify-between gap-3 text-xs font-semibold ${
-            feedbackBanner.type === 'error'
-              ? 'bg-[#feeceb] border-red-200 text-[#b91c1c]'
-              : 'bg-[#ecfdf5] border-[#a7f3d0] text-[#047857]'
-          }`}
+          className={`rounded-2xl border px-5 py-3 flex items-center justify-between gap-3 text-xs font-semibold ${feedbackBanner.type === 'error'
+            ? 'bg-[#feeceb] border-red-200 text-[#b91c1c]'
+            : 'bg-[#ecfdf5] border-[#a7f3d0] text-[#047857]'
+            }`}
         >
           <span className="flex items-center gap-2">
             {feedbackBanner.type === 'error' ? (
@@ -462,11 +497,10 @@ const MouldPMCalendar = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('calendar')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'calendar'
-                      ? 'bg-[#059669] text-white shadow-xs'
-                      : 'text-[#475569] hover:text-[#0f172a]'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'calendar'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-[#475569] hover:text-[#0f172a]'
+                    }`}
                 >
                   <CalendarDays className="w-3.5 h-3.5" />
                   <span>Calendar</span>
@@ -474,11 +508,10 @@ const MouldPMCalendar = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('table')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'table'
-                      ? 'bg-[#059669] text-white shadow-xs'
-                      : 'text-[#475569] hover:text-[#0f172a]'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'table'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-[#475569] hover:text-[#0f172a]'
+                    }`}
                 >
                   <Table2 className="w-3.5 h-3.5" />
                   <span>Schedule Table</span>
@@ -633,6 +666,26 @@ const MouldPMCalendar = () => {
               </button>
             </div>
 
+            {/* Status Color Legend */}
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#475569]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-blue-50 border border-blue-300" />
+                <span>Scheduled / Pending Fill</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#fef3c7] border border-[#fde68a]" />
+                <span>In Review / Pending Approval</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#fef2f2] border border-[#fecaca]" />
+                <span>Rejected</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#d1fae5] border border-[#6ee7b7]" />
+                <span>Approved / Closed</span>
+              </span>
+            </div>
+
             <div className="grid grid-cols-7 border border-[#e2e8f0] rounded-xl overflow-hidden">
               {WEEKDAYS.map((dayName) => (
                 <div
@@ -657,17 +710,15 @@ const MouldPMCalendar = () => {
                 return (
                   <div
                     key={cell.iso}
-                    className={`min-h-[104px] p-2 border-b border-r border-[#e2e8f0] flex flex-col gap-1 ${
-                      isToday ? 'bg-[#ecfdf5]/50' : 'bg-white'
-                    }`}
+                    className={`min-h-[104px] p-2 border-b border-r border-[#e2e8f0] flex flex-col gap-1 ${isToday ? 'bg-[#ecfdf5]/50' : 'bg-white'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <span
-                        className={`text-xs font-extrabold w-6 h-6 rounded-full flex items-center justify-center ${
-                          isToday
-                            ? 'bg-[#059669] text-white'
-                            : 'text-[#334155]'
-                        }`}
+                        className={`text-xs font-extrabold w-6 h-6 rounded-full flex items-center justify-center ${isToday
+                          ? 'bg-[#059669] text-white'
+                          : 'text-[#334155]'
+                          }`}
                       >
                         {cell.day}
                       </span>
@@ -678,20 +729,28 @@ const MouldPMCalendar = () => {
                       )}
                     </div>
                     <div className="space-y-1 overflow-y-auto max-h-[80px]">
-                      {dayItems.map((item) => (
-                        <button
-                          key={item.mouldPmId || `${item.pmCode}-${cell.iso}`}
-                          type="button"
-                          onClick={() => handleOpenChecksheet(item)}
-                          title={`${item.mouldLabel} • ${item.frequency} • ${item.status}`}
-                          className={`w-full text-left px-1.5 py-1 rounded-md border text-[10px] font-bold truncate cursor-pointer transition-opacity hover:opacity-85 ${
-                            MOULD_PM_STATUS_BADGE_STYLES[item.status] ||
-                            'bg-[#ecfdf5] border-[#a7f3d0] text-[#047857]'
-                          }`}
-                        >
-                          [{item.frequency[0]}] {item.partNo || item.mouldName}
-                        </button>
-                      ))}
+                      {dayItems.map((item) => {
+                        const isPendingFill =
+                          item.status === 'Scheduled' ||
+                          item.status === 'Draft';
+                        const statusLabel = isPendingFill
+                          ? `${item.status} (Pending Fill)`
+                          : item.status;
+                        return (
+                          <button
+                            key={`${item.mouldPmId || item.pmCode}-${cell.iso}-${item.isProjected ? 'proj' : 'live'}`}
+                            type="button"
+                            onClick={() => handleOpenChecksheet(item)}
+                            title={`${item.mouldLabel} • ${item.frequency} • ${statusLabel}${item.isProjected ? ' (Projected Cycle)' : ''}`}
+                            className={`w-full text-left px-1.5 py-1 rounded-md border text-[10px] font-bold truncate cursor-pointer transition-opacity hover:opacity-85 ${item.isProjected ? 'border-dashed opacity-85 ' : ''
+                              }${MOULD_PM_STATUS_BADGE_STYLES[item.status] ||
+                              'bg-blue-50 border-blue-200 text-blue-700'
+                              }`}
+                          >
+                            [{item.frequency[0]}] {item.partNo || item.mouldName}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -750,7 +809,7 @@ const MouldPMCalendar = () => {
                         key={item.mouldPmId || item.pmCode}
                         className="hover:bg-[#f8fafc] transition-colors"
                       >
-                        <td className="py-3.5 px-4 font-bold text-[#059669] whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-bold text-gray-900 whitespace-nowrap">
                           {item.pmCode}
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
@@ -775,10 +834,9 @@ const MouldPMCalendar = () => {
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-flex px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
-                              MOULD_PM_STATUS_BADGE_STYLES[item.status] ||
+                            className={`inline-flex px-2.5 py-1 rounded-lg border text-[11px] font-bold ${MOULD_PM_STATUS_BADGE_STYLES[item.status] ||
                               'bg-[#f8fafc] border-[#e2e8f0] text-[#475569]'
-                            }`}
+                              }`}
                           >
                             {item.status}
                           </span>

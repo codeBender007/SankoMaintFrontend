@@ -1212,7 +1212,7 @@ const MouldRCAManagement = () => {
                     key={r.mouldRcaId}
                     className="hover:bg-[#f8fafc] transition-colors"
                   >
-                    <td className="py-3.5 px-5 font-bold text-[#059669] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-gray-900 whitespace-nowrap">
                       {r.rcaCode}
                     </td>
                     <td className="py-3.5 px-5 font-semibold text-[#334155] whitespace-nowrap">
@@ -1283,7 +1283,7 @@ const MouldRCAManagement = () => {
                       key={r.mouldRcaId}
                       className="hover:bg-[#f8fafc] transition-colors"
                     >
-                      <td className="py-3.5 px-5 font-bold text-[#059669] whitespace-nowrap">
+                      <td className="py-3.5 px-5 font-bold text-gray-900 whitespace-nowrap">
                         {r.breakdownCode || `#${r.mouldBreakdownId}`}
                       </td>
                       <td className="py-3.5 px-5">
@@ -1369,7 +1369,7 @@ const MouldRCAManagement = () => {
             Are you sure you want to soft-delete Mould RCA report{' '}
             <strong className="text-[#0f172a]">{deletingRca?.rcaCode}</strong>{' '}
             (Breakdown{' '}
-            <strong className="text-[#059669]">
+            <strong className="text-gray-900">
               {deletingRca?.breakdownCode || `#${deletingRca?.mouldBreakdownId}`}
             </strong>
             )?

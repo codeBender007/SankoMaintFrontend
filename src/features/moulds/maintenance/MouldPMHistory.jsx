@@ -380,7 +380,7 @@ const MouldPMHistory = () => {
                     key={rec.inspectionId || rec.pmCode}
                     className="hover:bg-[#f8fafc] transition-colors"
                   >
-                    <td className="py-3.5 px-4 font-bold text-[#059669] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-gray-900 whitespace-nowrap">
                       {rec.pmCode}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">

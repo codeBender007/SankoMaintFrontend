@@ -822,7 +822,7 @@ const MouldStatus = () => {
                     <td className="py-3.5 px-5 text-center font-bold text-[#334155] whitespace-nowrap">
                       {mould.slNo}
                     </td>
-                    <td className="py-3.5 px-5 font-bold text-[#059669] whitespace-nowrap">
+                    <td className="py-3.5 px-5 font-bold text-gray-900 whitespace-nowrap">
                       {mould.partNo}
                     </td>
                     <td className="py-3.5 px-5 font-bold text-[#0f172a]">

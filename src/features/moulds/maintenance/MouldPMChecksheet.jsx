@@ -412,7 +412,7 @@ const MouldPMChecksheet = () => {
             <span>PM Schedule</span>
           </button>
 
-          <span className="px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-[#047857] text-xs font-extrabold">
+          <span className="px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-gray-900 text-xs font-extrabold">
             {displayPmCode}
           </span>
 

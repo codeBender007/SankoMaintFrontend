@@ -435,7 +435,7 @@ const MouldStockHistory = ({
                     key={txn.transaction_id}
                     className="hover:bg-[#f8fafc] transition-colors"
                   >
-                    <td className="py-3 px-4 font-bold text-[#059669] whitespace-nowrap">
+                    <td className="py-3 px-4 font-bold text-gray-900 whitespace-nowrap">
                       {txn.transaction_code}
                     </td>
                     <td className="py-3 px-4 font-bold text-[#0f172a]">
